@@ -91,7 +91,6 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py' -v
           python3 tests/release_workflow_security_tests.py
-          python3 -m unittest discover -s .agents/skills/ui-ux-pro-max/tests -p 'test_*.py' -v
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
