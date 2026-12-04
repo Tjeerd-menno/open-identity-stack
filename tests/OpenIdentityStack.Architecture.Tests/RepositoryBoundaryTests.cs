@@ -21,8 +21,50 @@ public sealed class RepositoryBoundaryTests
     };
 
     private static readonly Regex RepositoryName = new(
-        @"\b(?<name>I(?:User|Session|Role|Group|UpstreamProvider|AuthenticationSettings|Application|ApplicationPermissionRegistry|ResourceAccess)Repository)\b",
+        @"\b(?<name>I[A-Z][A-Za-z0-9]*Repository)\b",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex RepositoryDeclaration = new(
+        @"^(?<modifiers>(?:public|internal|protected|private|file|partial|new)\s+)*interface\s+(?<name>I[A-Z][A-Za-z0-9]*Repository)\b",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    [Fact]
+    public void ApplicationRepositories_AreInternal()
+    {
+        string repoRoot = FindRepositoryRoot();
+        string applicationDirectory = Path.Combine(repoRoot, "src", "OpenIdentityStack.Application");
+        var violations = new List<string>();
+
+        foreach (string file in Directory.EnumerateFiles(applicationDirectory, "*.cs", SearchOption.AllDirectories))
+        {
+            if (SourceText.IsUnderSkippedDirectory(repoRoot, file))
+            {
+                continue;
+            }
+
+            string source = File.ReadAllText(file);
+            string relativePath = Path.GetRelativePath(repoRoot, file).Replace('\\', '/');
+            foreach (Match match in RepositoryDeclaration.Matches(source))
+            {
+                string declaration = match.Value;
+                if (declaration.Contains("internal", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string name = match.Groups["name"].Value;
+                int line = SourceText.LineAt(source, match.Index);
+                violations.Add(
+                    $"{relativePath}:{line}: {name} must stay internal to Application. Declare it as 'internal interface {name}'.");
+            }
+        }
+
+        violations.Sort(StringComparer.Ordinal);
+        violations.ShouldBeEmpty(
+            "Repository ports stay internal to Application so Api cannot inject them."
+            + Environment.NewLine
+            + string.Join(Environment.NewLine, violations));
+    }
 
     [Fact]
     public void ApiAndAuthentication_DoNotReferenceRepositoryInterfaces()
@@ -32,6 +74,11 @@ public sealed class RepositoryBoundaryTests
         var violations = new List<string>();
         foreach (string file in Directory.EnumerateFiles(apiDirectory, "*.cs", SearchOption.AllDirectories))
         {
+            if (SourceText.IsUnderSkippedDirectory(repoRoot, file))
+            {
+                continue;
+            }
+
             string[] lines = File.ReadAllLines(file);
             string relativePath = Path.GetRelativePath(repoRoot, file).Replace('\\', '/');
             for (int index = 0; index < lines.Length; index++)
@@ -39,9 +86,11 @@ public sealed class RepositoryBoundaryTests
                 foreach (Match match in RepositoryName.Matches(lines[index]))
                 {
                     string repository = match.Groups["name"].Value;
-                    string handler = HandlerToCall[repository];
+                    string hint = HandlerToCall.TryGetValue(repository, out string? handler)
+                        ? $"Call {handler} instead."
+                        : "Call the use case or query handler instead.";
                     violations.Add(
-                        $"{relativePath}:{index + 1}: references {repository}. Call {handler} instead.");
+                        $"{relativePath}:{index + 1}: references {repository}. {hint}");
                 }
             }
         }

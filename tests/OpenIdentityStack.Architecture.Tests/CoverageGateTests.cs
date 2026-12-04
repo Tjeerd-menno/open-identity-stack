@@ -44,24 +44,50 @@ public sealed class CoverageGateTests
 
     private static (int ExitCode, string Output) RunGate(string repoRoot, string resultsDir)
     {
-        string script = Path.Combine(repoRoot, "scripts", "ci", "verify-coverage.sh");
-        var start = new ProcessStartInfo
+        ProcessStartInfo start;
+        if (OperatingSystem.IsWindows())
         {
-            FileName = "bash",
-            WorkingDirectory = repoRoot,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        start.ArgumentList.Add(script);
-        start.ArgumentList.Add("--results-dir");
-        start.ArgumentList.Add(resultsDir);
-        start.ArgumentList.Add("--minimum-line-rate");
-        start.ArgumentList.Add("0.10");
-        start.ArgumentList.Add("--minimum-overall-line-rate");
-        start.ArgumentList.Add("0.80");
+            string script = Path.Combine(repoRoot, "scripts", "ci", "verify-coverage.ps1");
+            start = new ProcessStartInfo
+            {
+                FileName = "pwsh",
+                WorkingDirectory = repoRoot,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            start.ArgumentList.Add("-NoProfile");
+            start.ArgumentList.Add("-File");
+            start.ArgumentList.Add(script);
+            start.ArgumentList.Add("-ResultsDir");
+            start.ArgumentList.Add(resultsDir);
+            start.ArgumentList.Add("-MinimumLineRate");
+            start.ArgumentList.Add("0.10");
+            start.ArgumentList.Add("-MinimumOverallLineRate");
+            start.ArgumentList.Add("0.80");
+        }
+        else
+        {
+            string script = Path.Combine(repoRoot, "scripts", "ci", "verify-coverage.sh");
+            start = new ProcessStartInfo
+            {
+                FileName = "bash",
+                WorkingDirectory = repoRoot,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            start.ArgumentList.Add(script);
+            start.ArgumentList.Add("--results-dir");
+            start.ArgumentList.Add(resultsDir);
+            start.ArgumentList.Add("--minimum-line-rate");
+            start.ArgumentList.Add("0.10");
+            start.ArgumentList.Add("--minimum-overall-line-rate");
+            start.ArgumentList.Add("0.80");
+        }
+
         using Process process = Process.Start(start)
-            ?? throw new InvalidOperationException("Could not start verify-coverage.sh.");
+            ?? throw new InvalidOperationException("Could not start the coverage gate script.");
         string output = process.StandardOutput.ReadToEnd();
         string error = process.StandardError.ReadToEnd();
         process.WaitForExit();
