@@ -114,7 +114,10 @@ public class ManagementWebAppHostFixture : IAsyncLifetime
 
     private async Task<string> GetManagementWebUrlAsync()
     {
-        if (App is null) throw new InvalidOperationException("App is not initialized.");
+        if (App is null)
+        {
+            throw new InvalidOperationException("App is not initialized.");
+        }
 
         // Get the managementweb resource and its endpoint
         HttpClient client = App.CreateHttpClient("managementweb");
