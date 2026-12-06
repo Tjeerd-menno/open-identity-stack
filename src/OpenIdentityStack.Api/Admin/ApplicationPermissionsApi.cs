@@ -666,7 +666,7 @@ internal static class ApplicationPermissionsApi
             return false;
         }
 
-        if (!parsed.AbsolutePath.EndsWith(wellKnownPermissionsPath, StringComparison.OrdinalIgnoreCase))
+        if (!parsed.AbsolutePath.EndsWith(wellKnownPermissionsPath, StringComparison.Ordinal))
         {
             return false;
         }
