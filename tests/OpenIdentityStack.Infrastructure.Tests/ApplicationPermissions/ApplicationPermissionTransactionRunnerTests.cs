@@ -120,10 +120,9 @@ public sealed class ApplicationPermissionTransactionRunnerTests : IClassFixture<
         var useCases = new ApplicationPermissionManifestUseCases(
             new ApplicationPermissionRegistryRepository(this.dbContext),
             authorization,
-            new ApplicationPermissionAuditWriter(auditLog, actorContext),
             this.dateTimeProvider,
             new RolePermissionAssignmentStore(this.dbContext),
-            this.runner);
+            new ApplicationPermissionTransactions(this.runner, new ApplicationPermissionAuditWriter(auditLog, actorContext)));
         var manifest = new PermissionManifestDocument(
             "1.0.0",
             new PermissionManifestApplicationDeclaration("orders-api", "Orders API", null, "2.0.0"),
@@ -143,6 +142,84 @@ public sealed class ApplicationPermissionTransactionRunnerTests : IClassFixture<
         audit.EntityId.ShouldBe(application.Id.Value.ToString());
         audit.Details.ShouldBe("Denied");
         (await freshContext.RegisteredApplications.SingleAsync()).ManifestVersion.ShouldBe("1.0.0");
+        (await freshContext.ApplicationPermissions.SingleAsync()).IsRemoved.ShouldBeFalse();
+        (await freshContext.Roles.SingleAsync()).Permissions.ShouldBe(["orders-api:order:cancel"]);
+    }
+
+    [Theory]
+    [InlineData("DeletePermission")]
+    [InlineData("DeleteApplication")]
+    public async Task Delete_WhenActorIsNotRegistryAdmin_PersistsDeniedAuditAfterRollback(string action)
+    {
+        RegisteredApplication application = await this.SeedApplicationAsync();
+        ApplicationPermissionMaintenanceUseCases useCases = this.CreateMaintenanceUseCases(canAdministerRegistry: false);
+
+        Result<DestructiveOperationResultDto> result = await DeleteAsync(useCases, action, application);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Error.Code.ShouldBe("Forbidden.ApplicationPermission.Forbidden");
+        await this.ShouldHaveOnlyAuditAsync(action, application, "Denied");
+    }
+
+    [Fact]
+    public async Task DeletePermission_WhenApplicationIsManifestBacked_PersistsRefusalAuditAfterRollback()
+    {
+        RegisteredApplication application = await this.SeedApplicationAsync();
+        ApplicationPermissionMaintenanceUseCases useCases = this.CreateMaintenanceUseCases(canAdministerRegistry: true);
+
+        Result<DestructiveOperationResultDto> result = await DeleteAsync(useCases, "DeletePermission", application);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Error.ShouldBe(ApplicationPermissionMaintenanceUseCases.ManifestBackedApplicationReadOnly);
+        await this.ShouldHaveOnlyAuditAsync("DeletePermission", application, ApplicationPermissionMaintenanceUseCases.ManifestBackedApplicationReadOnly.Code);
+    }
+
+    private async Task<RegisteredApplication> SeedApplicationAsync()
+    {
+        RegisteredApplication application = CreateApplication();
+        Role role = Role.Create("Order cancelers", null).Value;
+        role.SetPermissions(["orders-api:order:cancel"]);
+        this.dbContext.RegisteredApplications.Add(application);
+        this.dbContext.Roles.Add(role);
+        await this.dbContext.SaveChangesAsync();
+        this.dbContext.ChangeTracker.Clear();
+        return application;
+    }
+
+    private ApplicationPermissionMaintenanceUseCases CreateMaintenanceUseCases(bool canAdministerRegistry)
+    {
+        IApplicationPermissionAuthorizationService authorization = Substitute.For<IApplicationPermissionAuthorizationService>();
+        authorization.CanAdministerRegistryAsync("actor-1", Arg.Any<CancellationToken>()).Returns(canAdministerRegistry);
+        IAdministrativeActorContext actorContext = Substitute.For<IAdministrativeActorContext>();
+        actorContext.AuditActorId.Returns("actor-1");
+        var auditLog = new AuditLogService(NullLogger<AuditLogService>.Instance, this.dbContext, this.dateTimeProvider);
+        return new ApplicationPermissionMaintenanceUseCases(
+            new ApplicationPermissionRegistryRepository(this.dbContext),
+            authorization,
+            Substitute.For<IRolePermissionDependencyReader>(),
+            this.dateTimeProvider,
+            new RolePermissionAssignmentStore(this.dbContext),
+            new ApplicationPermissionTransactions(this.runner, new ApplicationPermissionAuditWriter(auditLog, actorContext)));
+    }
+
+    private static Task<Result<DestructiveOperationResultDto>> DeleteAsync(
+        ApplicationPermissionMaintenanceUseCases useCases,
+        string action,
+        RegisteredApplication application)
+    {
+        return action == "DeletePermission"
+            ? useCases.ExecuteAsync(new DeleteApplicationPermissionCommand(application.Permissions.Single().Id.Value, "Retired.", "actor-1", application.ConcurrencyToken))
+            : useCases.ExecuteAsync(new DeleteRegisteredApplicationCommand(application.Id.Value, "Retired.", "actor-1", application.ConcurrencyToken));
+    }
+
+    private async Task ShouldHaveOnlyAuditAsync(string action, RegisteredApplication application, string details)
+    {
+        await using OpenIdentityStackDbContext freshContext = this.fixture.CreateDbContext();
+        AuditLogEntry audit = (await freshContext.AuditLogEntries.ToListAsync()).ShouldHaveSingleItem();
+        audit.Action.ShouldBe(action);
+        audit.UserId.ShouldBe("actor-1");
+        audit.EntityId.ShouldBe(application.Id.Value.ToString());
+        audit.Details.ShouldBe(details);
         (await freshContext.ApplicationPermissions.SingleAsync()).IsRemoved.ShouldBeFalse();
         (await freshContext.Roles.SingleAsync()).Permissions.ShouldBe(["orders-api:order:cancel"]);
     }

@@ -44,18 +44,16 @@ public sealed class ApplicationPermissionRegistryWorkflowTests
         var manifestUseCases = new ApplicationPermissionManifestUseCases(
             this.repository,
             this.authorizationService,
-            this.auditWriter,
             this.dateTimeProvider,
             this.permissionAssignmentStore,
-            new PassthroughTransactionRunner());
+            new ApplicationPermissionTransactions(new PassthroughTransactionRunner(), this.auditWriter));
         var maintenanceUseCases = new ApplicationPermissionMaintenanceUseCases(
             this.repository,
             this.authorizationService,
             this.dependencyReader,
-            this.auditWriter,
             this.dateTimeProvider,
             this.permissionAssignmentStore,
-            new PassthroughTransactionRunner(),
+            new ApplicationPermissionTransactions(new PassthroughTransactionRunner(), this.auditWriter),
             this.diagnosticsReader);
 
         this.workflow = new ApplicationPermissionRegistryWorkflow(registerUseCase, manifestUseCases, maintenanceUseCases);

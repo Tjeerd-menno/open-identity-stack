@@ -20,28 +20,25 @@ public sealed class ApplicationPermissionMaintenanceUseCases
     private readonly IApplicationPermissionAuthorizationService authorizationService;
     private readonly IRolePermissionDependencyReader dependencyReader;
     private readonly IPermissionAssignmentStore permissionAssignmentStore;
-    private readonly IApplicationPermissionAuditWriter auditWriter;
     private readonly IDateTimeProvider dateTimeProvider;
-    private readonly IApplicationPermissionTransactionRunner transactionRunner;
+    private readonly ApplicationPermissionTransactions transactions;
     private readonly IPermissionDiagnosticsReader? diagnosticsReader;
 
     internal ApplicationPermissionMaintenanceUseCases(
         IApplicationPermissionRegistryRepository repository,
         IApplicationPermissionAuthorizationService authorizationService,
         IRolePermissionDependencyReader dependencyReader,
-        IApplicationPermissionAuditWriter auditWriter,
         IDateTimeProvider dateTimeProvider,
         IPermissionAssignmentStore permissionAssignmentStore,
-        IApplicationPermissionTransactionRunner transactionRunner,
+        ApplicationPermissionTransactions transactions,
         IPermissionDiagnosticsReader? diagnosticsReader = null)
     {
         this.repository = repository;
         this.authorizationService = authorizationService;
         this.dependencyReader = dependencyReader;
         this.permissionAssignmentStore = permissionAssignmentStore;
-        this.auditWriter = auditWriter;
         this.dateTimeProvider = dateTimeProvider;
-        this.transactionRunner = transactionRunner;
+        this.transactions = transactions;
         this.diagnosticsReader = diagnosticsReader;
     }
 
@@ -55,7 +52,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
 
         if (!await this.authorizationService.CanManageApplicationAsync(command.ActorId, application, cancellationToken).ConfigureAwait(false))
         {
-            await this.auditWriter.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), "Denied", cancellationToken).ConfigureAwait(false);
+            await this.transactions.Audit.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), "Denied", cancellationToken).ConfigureAwait(false);
             return DomainError.Forbidden("ApplicationPermission.Forbidden", "Actor cannot manage this registered application.");
         }
 
@@ -69,25 +66,25 @@ public sealed class ApplicationPermissionMaintenanceUseCases
         {
             if (!string.IsNullOrWhiteSpace(command.ManifestBaseUrl))
             {
-                await this.auditWriter.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), ManualApplicationCannotBeManifestBacked.Code, cancellationToken).ConfigureAwait(false);
+                await this.transactions.Audit.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), ManualApplicationCannotBeManifestBacked.Code, cancellationToken).ConfigureAwait(false);
                 return ManualApplicationCannotBeManifestBacked;
             }
 
             Result updateResult = application.UpdateMetadata(command.DisplayName, command.Description, command.ActorId, this.dateTimeProvider);
             if (updateResult.IsFailure)
             {
-                await this.auditWriter.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), updateResult.Error.Code, cancellationToken).ConfigureAwait(false);
+                await this.transactions.Audit.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), updateResult.Error.Code, cancellationToken).ConfigureAwait(false);
                 return updateResult.Error;
             }
 
             await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            await this.auditWriter.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), "Succeeded", cancellationToken).ConfigureAwait(false);
+            await this.transactions.Audit.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
             return MapToDto(application);
         }
 
         if (ApplicationMetadataChanged(application, command))
         {
-            await this.auditWriter.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), ManifestBackedApplicationReadOnly.Code, cancellationToken).ConfigureAwait(false);
+            await this.transactions.Audit.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), ManifestBackedApplicationReadOnly.Code, cancellationToken).ConfigureAwait(false);
             return ManifestBackedApplicationReadOnly;
         }
 
@@ -112,12 +109,12 @@ public sealed class ApplicationPermissionMaintenanceUseCases
         Result manifestUrlUpdate = application.UpdateManifestBaseUrl(normalizedManifestBaseUrl, command.ActorId, this.dateTimeProvider);
         if (manifestUrlUpdate.IsFailure)
         {
-            await this.auditWriter.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), manifestUrlUpdate.Error.Code, cancellationToken).ConfigureAwait(false);
+            await this.transactions.Audit.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), manifestUrlUpdate.Error.Code, cancellationToken).ConfigureAwait(false);
             return manifestUrlUpdate.Error;
         }
 
         await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await this.auditWriter.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), "Succeeded", cancellationToken).ConfigureAwait(false);
+        await this.transactions.Audit.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
         return MapToDto(application);
     }
 
@@ -169,8 +166,8 @@ public sealed class ApplicationPermissionMaintenanceUseCases
 
     public async Task<Result<DestructiveOperationResultDto>> ExecuteAsync(DeleteApplicationPermissionCommand command, CancellationToken cancellationToken = default)
     {
-        return await this.transactionRunner
-            .ExecuteAsync(token => this.DeleteApplicationPermissionCoreAsync(command, token), cancellationToken)
+        return await this.transactions
+            .ExecuteAsync((audit, token) => this.DeleteApplicationPermissionCoreAsync(command, audit, token), cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -190,7 +187,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
             return DomainError.NotFound("ApplicationPermission.NotFound", $"Permission '{command.PermissionId}' not found.");
         }
 
-        Result adminResult = await this.RequireRegistryAdminAsync(command.ActorId, application, "PreviewDeletePermission", cancellationToken).ConfigureAwait(false);
+        Result adminResult = await this.RequireRegistryAdminAsync(command.ActorId, application, "PreviewDeletePermission", this.transactions.Audit, cancellationToken).ConfigureAwait(false);
         if (adminResult.IsFailure)
         {
             return adminResult.Error;
@@ -207,7 +204,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
         return new DeletionImpactDto(command.PermissionId, "permission", impacts, []);
     }
 
-    private async Task<Result<DestructiveOperationResultDto>> DeleteApplicationPermissionCoreAsync(DeleteApplicationPermissionCommand command, CancellationToken cancellationToken)
+    private async Task<Result<DestructiveOperationResultDto>> DeleteApplicationPermissionCoreAsync(DeleteApplicationPermissionCommand command, ApplicationPermissionAudit audit, CancellationToken cancellationToken)
     {
         RegisteredApplication? application = await this.repository
             .GetByPermissionIdAsync(new ApplicationPermissionId(command.PermissionId), cancellationToken)
@@ -223,7 +220,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
             return DomainError.NotFound("ApplicationPermission.NotFound", $"Permission '{command.PermissionId}' not found.");
         }
 
-        Result adminResult = await this.RequireRegistryAdminAsync(command.ActorId, application, "DeletePermission", cancellationToken).ConfigureAwait(false);
+        Result adminResult = await this.RequireRegistryAdminAsync(command.ActorId, application, "DeletePermission", audit, cancellationToken).ConfigureAwait(false);
         if (adminResult.IsFailure)
         {
             return adminResult.Error;
@@ -236,7 +233,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
 
         if (!string.IsNullOrWhiteSpace(application.ManifestBaseUrl))
         {
-            await this.auditWriter.WriteAsync("DeletePermission", command.ActorId, application.Id.Value.ToString(), ManifestBackedApplicationReadOnly.Code, cancellationToken).ConfigureAwait(false);
+            await audit.WriteAsync("DeletePermission", command.ActorId, application.Id.Value.ToString(), ManifestBackedApplicationReadOnly.Code, cancellationToken).ConfigureAwait(false);
             return ManifestBackedApplicationReadOnly;
         }
 
@@ -259,14 +256,14 @@ public sealed class ApplicationPermissionMaintenanceUseCases
         }
 
         await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await this.auditWriter.WriteAsync("DeletePermission", command.ActorId, application.Id.Value.ToString(), "Succeeded", cancellationToken).ConfigureAwait(false);
+        await audit.WriteAsync("DeletePermission", command.ActorId, application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
         return BuildDestructiveResult(application, [permission], assignmentResult.Value, metadataUpdated: false, manifestVersionAdvanced: false);
     }
 
     public async Task<Result<DestructiveOperationResultDto>> ExecuteAsync(DeleteRegisteredApplicationCommand command, CancellationToken cancellationToken = default)
     {
-        return await this.transactionRunner
-            .ExecuteAsync(token => this.DeleteRegisteredApplicationCoreAsync(command, token), cancellationToken)
+        return await this.transactions
+            .ExecuteAsync((audit, token) => this.DeleteRegisteredApplicationCoreAsync(command, audit, token), cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -278,7 +275,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
             return DomainError.NotFound("RegisteredApplication.NotFound", $"Application '{command.ApplicationId}' not found.");
         }
 
-        Result adminResult = await this.RequireRegistryAdminAsync(command.ActorId, application, "PreviewDeleteApplication", cancellationToken).ConfigureAwait(false);
+        Result adminResult = await this.RequireRegistryAdminAsync(command.ActorId, application, "PreviewDeleteApplication", this.transactions.Audit, cancellationToken).ConfigureAwait(false);
         if (adminResult.IsFailure)
         {
             return adminResult.Error;
@@ -295,7 +292,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
         return new DeletionImpactDto(command.ApplicationId, "application", impacts, []);
     }
 
-    private async Task<Result<DestructiveOperationResultDto>> DeleteRegisteredApplicationCoreAsync(DeleteRegisteredApplicationCommand command, CancellationToken cancellationToken)
+    private async Task<Result<DestructiveOperationResultDto>> DeleteRegisteredApplicationCoreAsync(DeleteRegisteredApplicationCommand command, ApplicationPermissionAudit audit, CancellationToken cancellationToken)
     {
         RegisteredApplication? application = await this.repository.GetByIdAsync(new RegisteredApplicationId(command.ApplicationId), cancellationToken).ConfigureAwait(false);
         if (application is null)
@@ -303,7 +300,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
             return DomainError.NotFound("RegisteredApplication.NotFound", $"Application '{command.ApplicationId}' not found.");
         }
 
-        Result adminResult = await this.RequireRegistryAdminAsync(command.ActorId, application, "DeleteApplication", cancellationToken).ConfigureAwait(false);
+        Result adminResult = await this.RequireRegistryAdminAsync(command.ActorId, application, "DeleteApplication", audit, cancellationToken).ConfigureAwait(false);
         if (adminResult.IsFailure)
         {
             return adminResult.Error;
@@ -329,7 +326,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
         application.MarkDeleted(command.ActorId, command.Reason, this.dateTimeProvider);
 
         await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await this.auditWriter.WriteAsync("DeleteApplication", command.ActorId, application.Id.Value.ToString(), "Succeeded", cancellationToken).ConfigureAwait(false);
+        await audit.WriteAsync("DeleteApplication", command.ActorId, application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
         return BuildDestructiveResult(application, removals, assignmentResult.Value, metadataUpdated: false, manifestVersionAdvanced: false);
     }
 
@@ -402,7 +399,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
     {
         if (!await this.authorizationService.CanAdministerRegistryAsync(query.ActorId, cancellationToken).ConfigureAwait(false))
         {
-            await this.auditWriter.WriteAsync("ListPermissionDiagnostics", query.ActorId, null, "Denied", cancellationToken).ConfigureAwait(false);
+            await this.transactions.Audit.WriteAsync("ListPermissionDiagnostics", query.ActorId, null, "Denied", cancellationToken).ConfigureAwait(false);
             return DomainError.Forbidden("ApplicationPermission.Forbidden", "Actor cannot administer application permissions.");
         }
 
@@ -418,7 +415,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
     {
         if (!await this.authorizationService.CanAdministerRegistryAsync(query.ActorId, cancellationToken).ConfigureAwait(false))
         {
-            await this.auditWriter.WriteAsync("ListPermissionHistory", query.ActorId, null, "Denied", cancellationToken).ConfigureAwait(false);
+            await this.transactions.Audit.WriteAsync("ListPermissionHistory", query.ActorId, null, "Denied", cancellationToken).ConfigureAwait(false);
             return DomainError.Forbidden("ApplicationPermission.Forbidden", "Actor cannot administer application permissions.");
         }
 
@@ -448,7 +445,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
             return DomainError.NotFound("ApplicationPermission.NotFound", $"Permission '{command.PermissionId}' not found.");
         }
 
-        Result adminResult = await this.RequireRegistryAdminAsync(command.ActorId, application, "UpdatePermissionReplacement", cancellationToken).ConfigureAwait(false);
+        Result adminResult = await this.RequireRegistryAdminAsync(command.ActorId, application, "UpdatePermissionReplacement", this.transactions.Audit, cancellationToken).ConfigureAwait(false);
         if (adminResult.IsFailure)
         {
             return adminResult.Error;
@@ -461,7 +458,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
 
         if (!string.IsNullOrWhiteSpace(application.ManifestBaseUrl))
         {
-            await this.auditWriter.WriteAsync("UpdatePermissionReplacement", command.ActorId, application.Id.Value.ToString(), ManifestBackedApplicationReadOnly.Code, cancellationToken).ConfigureAwait(false);
+            await this.transactions.Audit.WriteAsync("UpdatePermissionReplacement", command.ActorId, application.Id.Value.ToString(), ManifestBackedApplicationReadOnly.Code, cancellationToken).ConfigureAwait(false);
             return ManifestBackedApplicationReadOnly;
         }
 
@@ -482,7 +479,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
         }
 
         await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await this.auditWriter.WriteAsync("UpdatePermissionReplacement", command.ActorId, application.Id.Value.ToString(), "Succeeded", cancellationToken).ConfigureAwait(false);
+        await this.transactions.Audit.WriteAsync("UpdatePermissionReplacement", command.ActorId, application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
         return MapRemovedPermission(application, permission);
     }
 
@@ -513,7 +510,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
     {
         if (!await this.authorizationService.CanManageApplicationAsync(actorId, application, cancellationToken).ConfigureAwait(false))
         {
-            await this.auditWriter.WriteAsync(action, actorId, application.Id.Value.ToString(), "Denied", cancellationToken).ConfigureAwait(false);
+            await this.transactions.Audit.WriteAsync(action, actorId, application.Id.Value.ToString(), "Denied", cancellationToken).ConfigureAwait(false);
             return DomainError.Forbidden("ApplicationPermission.Forbidden", "Actor cannot manage this registered application.");
         }
 
@@ -524,19 +521,19 @@ public sealed class ApplicationPermissionMaintenanceUseCases
 
         if (!string.IsNullOrWhiteSpace(application.ManifestBaseUrl))
         {
-            await this.auditWriter.WriteAsync(action, actorId, application.Id.Value.ToString(), ManifestBackedApplicationReadOnly.Code, cancellationToken).ConfigureAwait(false);
+            await this.transactions.Audit.WriteAsync(action, actorId, application.Id.Value.ToString(), ManifestBackedApplicationReadOnly.Code, cancellationToken).ConfigureAwait(false);
             return ManifestBackedApplicationReadOnly;
         }
 
         Result mutationResult = mutate(application);
         if (mutationResult.IsFailure)
         {
-            await this.auditWriter.WriteAsync(action, actorId, application.Id.Value.ToString(), mutationResult.Error.Code, cancellationToken).ConfigureAwait(false);
+            await this.transactions.Audit.WriteAsync(action, actorId, application.Id.Value.ToString(), mutationResult.Error.Code, cancellationToken).ConfigureAwait(false);
             return mutationResult.Error;
         }
 
         await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await this.auditWriter.WriteAsync(action, actorId, application.Id.Value.ToString(), "Succeeded", cancellationToken).ConfigureAwait(false);
+        await this.transactions.Audit.WriteAsync(action, actorId, application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
         return MapToDto(application);
     }
 
@@ -590,6 +587,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
         string actorId,
         RegisteredApplication application,
         string action,
+        ApplicationPermissionAudit audit,
         CancellationToken cancellationToken)
     {
         if (await this.authorizationService.CanAdministerRegistryAsync(actorId, cancellationToken).ConfigureAwait(false))
@@ -597,7 +595,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
             return Result.Success();
         }
 
-        await this.auditWriter.WriteAsync(action, actorId, application.Id.Value.ToString(), "Denied", cancellationToken).ConfigureAwait(false);
+        await audit.WriteAsync(action, actorId, application.Id.Value.ToString(), "Denied", cancellationToken).ConfigureAwait(false);
         return DomainError.Forbidden("ApplicationPermission.Forbidden", "Actor cannot administer application permissions.");
     }
 

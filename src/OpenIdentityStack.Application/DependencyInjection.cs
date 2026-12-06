@@ -151,6 +151,7 @@ public static class DependencyInjection
         services.AddScopedInternal<IGetRegisteredApplicationQueryHandler, GetRegisteredApplicationQueryHandler>();
         services.AddScopedInternal<IListAssignablePermissionCatalogQueryHandler, ListAssignablePermissionCatalogQueryHandler>();
 
+        services.AddScopedInternal<ApplicationPermissionTransactions>();
         services.AddScopedInternal<ApplicationPermissionManifestUseCases>();
         services.AddScopedInternal<ApplicationPermissionMaintenanceUseCases>();
         services.AddScoped<IApplicationPermissionRegistryWorkflow, ApplicationPermissionRegistryWorkflow>();
