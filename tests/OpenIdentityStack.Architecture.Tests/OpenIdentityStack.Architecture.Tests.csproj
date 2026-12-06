@@ -32,4 +32,8 @@
     <ProjectReference Include="..\..\src\OpenIdentityStack.Application\OpenIdentityStack.Application.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\TestSeedHelpers\RepositoryFiles.cs" Link="Shared\RepositoryFiles.cs" />
+  </ItemGroup>
+
 </Project>

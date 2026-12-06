@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Architecture.Tests;
 
@@ -12,7 +13,7 @@ public sealed class CoverageGateTests
     [Fact]
     public void EmptyModuleReport_FailsTheCoverageGate()
     {
-        string repoRoot = FindRepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string resultsDir = Path.Combine(
             repoRoot,
             "tests",
@@ -29,7 +30,7 @@ public sealed class CoverageGateTests
     [Fact]
     public void MeasuredModuleReport_PassesTheCoverageGate()
     {
-        string repoRoot = FindRepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string resultsDir = Path.Combine(
             repoRoot,
             "tests",
@@ -92,21 +93,5 @@ public sealed class CoverageGateTests
         string error = process.StandardError.ReadToEnd();
         process.WaitForExit();
         return (process.ExitCode, output + error);
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "OpenIdentityStack.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Could not find repository root.");
     }
 }

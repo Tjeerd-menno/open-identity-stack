@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using OpenIdentityStack.Analyzers;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Architecture.Tests;
 
@@ -15,7 +16,7 @@ public sealed class StringComparisonAnalyzerTests
     [Fact]
     public async Task HistoricalErrorCodeContains_FailsTheAnalyzer()
     {
-        string repoRoot = FindRepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string source = File.ReadAllText(Path.Combine(
             repoRoot,
             "tests",
@@ -76,21 +77,5 @@ public sealed class StringComparisonAnalyzerTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var analyzers = ImmutableArray.Create<DiagnosticAnalyzer>(new StringComparisonAnalyzer());
         return await compilation.WithAnalyzers(analyzers).GetAnalyzerDiagnosticsAsync();
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "OpenIdentityStack.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Could not find repository root.");
     }
 }

@@ -1,3 +1,5 @@
+using OpenIdentityStack.TestSupport;
+
 namespace OpenIdentityStack.Architecture.Tests;
 
 /// <summary>
@@ -68,7 +70,7 @@ public sealed class AgentShapeTests
     [Fact]
     public void ApplicationsOpenApi_LivesOnlyUnderContracts()
     {
-        string repoRoot = FindRepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         var copies = Directory
             .EnumerateFiles(repoRoot, "applications.openapi.yaml", SearchOption.AllDirectories)
             .Where(path => !IsUnderSkippedDirectory(repoRoot, path))
@@ -86,7 +88,7 @@ public sealed class AgentShapeTests
     [Fact]
     public void ManagementWeb_ImportsGeneratedPermissionConstants()
     {
-        string repoRoot = FindRepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string[] permissionValues = ReadPermissionConstantValues(repoRoot)
             .Where(value => value.Contains(':', StringComparison.Ordinal))
             .ToArray();
@@ -126,7 +128,7 @@ public sealed class AgentShapeTests
 
     private static List<string> FindLines(string relativeRoot, Func<string, bool> includeFile, Func<string, bool> lineMatches)
     {
-        string repoRoot = FindRepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string scanRoot = Path.Combine(repoRoot, relativeRoot);
         var hits = new List<string>();
 
@@ -255,21 +257,5 @@ public sealed class AgentShapeTests
         string error = process.StandardError.ReadToEnd();
         process.WaitForExit();
         process.ExitCode.ShouldBe(0, output + error);
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "OpenIdentityStack.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Could not find repository root.");
     }
 }

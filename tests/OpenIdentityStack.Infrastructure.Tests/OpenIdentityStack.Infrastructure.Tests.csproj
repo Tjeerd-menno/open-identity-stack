@@ -25,4 +25,8 @@
     <ProjectReference Include="..\..\src\OpenIdentityStack.DbMigrator\OpenIdentityStack.DbMigrator.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\TestSeedHelpers\RepositoryFiles.cs" Link="Shared\RepositoryFiles.cs" />
+  </ItemGroup>
+
 </Project>

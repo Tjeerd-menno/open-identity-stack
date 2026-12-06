@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Xml.Linq;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Architecture.Tests;
 
@@ -31,7 +32,7 @@ public sealed class PackageDisciplineTests
     [Fact]
     public void DisallowedPackages_AreNotReferenced()
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         var violations = new List<string>();
 
         string packagesProps = Path.Combine(repoRoot, "Directory.Packages.props");
@@ -57,7 +58,7 @@ public sealed class PackageDisciplineTests
     [Fact]
     public void Projects_UseCentralPackageManagement()
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         var props = XDocument.Load(Path.Combine(repoRoot, "Directory.Packages.props"));
         bool cpmEnabled = props
             .Descendants("ManagePackageVersionsCentrally")
@@ -94,7 +95,7 @@ public sealed class PackageDisciplineTests
     [Fact]
     public void ContractTests_DoNotDependOnRuntimeHostingOrDatabase()
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string csproj = Path.Combine(
             repoRoot,
             "tests",
@@ -122,7 +123,7 @@ public sealed class PackageDisciplineTests
     [Fact]
     public void ManagementWeb_PinsVitestAndCoverageToSameVersion()
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string packageJsonPath = Path.Combine(repoRoot, "src", "OpenIdentityStack.ManagementWeb", "package.json");
         using var doc = JsonDocument.Parse(File.ReadAllText(packageJsonPath));
         JsonElement devDeps = doc.RootElement.GetProperty("devDependencies");

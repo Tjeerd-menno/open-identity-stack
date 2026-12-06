@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Architecture.Tests;
 
@@ -16,7 +17,7 @@ public sealed partial class LogoutTokenSignatureTests
     [Fact]
     public void LogoutTokenTests_AssertASignature()
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         List<string> problems = FindProblems(ReadProduction(repoRoot), ReadTests(repoRoot));
 
         problems.ShouldBeEmpty(
@@ -29,7 +30,7 @@ public sealed partial class LogoutTokenSignatureTests
     public void HistoricalLogoutTokenTests_DoNotAssertASignature()
     {
         string fixtures = Path.Combine(
-            SourceText.RepositoryRoot(),
+            RepositoryFiles.Root,
             "tests",
             "OpenIdentityStack.Architecture.Tests",
             "Fixtures");

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Architecture.Tests;
 
@@ -36,7 +37,7 @@ public sealed class CrudRoutePolicyTests
     [Fact]
     public void CrudRoutes_UseEndpointAuthorizationPolicy()
     {
-        string repoRoot = FindRepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         List<string> mismatches = FindMismatches(repoRoot, fixtureOnly: false);
         mismatches.ShouldBeEmpty(
             "A single-permission CRUD route uses the policy generated from RequireAuthorization. "
@@ -494,21 +495,5 @@ public sealed class CrudRoutePolicyTests
         string error = process.StandardError.ReadToEnd();
         process.WaitForExit();
         process.ExitCode.ShouldBe(0, output + error);
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "OpenIdentityStack.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Could not find repository root.");
     }
 }

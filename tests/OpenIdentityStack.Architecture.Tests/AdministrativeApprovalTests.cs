@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Architecture.Tests;
 
@@ -15,7 +16,7 @@ public sealed partial class AdministrativeApprovalTests
     [Fact]
     public void UnrestrictedApprovalUseCases_AreCoveredByUnrestrictedMutationTests()
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string applicationDir = Path.Combine(repoRoot, "src", "OpenIdentityStack.Application");
         string testFilePath = Path.Combine(
             repoRoot,
@@ -64,7 +65,7 @@ public sealed partial class AdministrativeApprovalTests
     [Fact]
     public void ApprovalProtectedUseCases_CaptureAuthorityBeforeRepositoryReads()
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string applicationDir = Path.Combine(repoRoot, "src", "OpenIdentityStack.Application");
         var violations = new List<string>();
 

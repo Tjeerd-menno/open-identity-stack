@@ -9,21 +9,8 @@ internal static partial class SourceText
 
     internal readonly record struct TestMethod(string Name, int Line, string Body);
 
-    internal static string RepositoryRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "OpenIdentityStack.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Could not find repository root.");
-    }
+    /// <summary>Same as <see cref="TestSupport.RepositoryFiles.Root"/>; kept so callers on open branches still compile.</summary>
+    internal static string RepositoryRoot() => TestSupport.RepositoryFiles.Root;
 
     internal static string Relative(string repoRoot, string file) =>
         Path.GetRelativePath(repoRoot, file).Replace('\\', '/');

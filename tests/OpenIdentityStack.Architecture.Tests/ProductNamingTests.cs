@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Architecture.Tests;
 
@@ -14,7 +15,7 @@ public sealed partial class ProductNamingTests
     [Fact]
     public void ApplicationType_IsRestrictedToOpenIddictBoundary()
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string[] productRoots =
         [
             Path.Combine(repoRoot, "src", "OpenIdentityStack.Domain"),
@@ -59,7 +60,7 @@ public sealed partial class ProductNamingTests
     [Fact]
     public void ProductRepository_DoesNotContainSampleProjects()
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         Directory.Exists(Path.Combine(repoRoot, "samples")).ShouldBeFalse(
             "Sample projects belong in the separate samples repository, not in this product repository.");
 

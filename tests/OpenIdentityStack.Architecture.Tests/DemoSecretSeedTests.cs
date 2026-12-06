@@ -1,3 +1,5 @@
+using OpenIdentityStack.TestSupport;
+
 namespace OpenIdentityStack.Architecture.Tests;
 
 /// <summary>
@@ -10,7 +12,7 @@ public sealed class DemoSecretSeedTests
     [Fact]
     public void ProductionSeedGuard_RefusesADemoSecret()
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string path = Path.Combine(repoRoot, "src", "OpenIdentityStack.DbMigrator", "Program.cs");
         List<string> problems = FindProblems(SourceText.Relative(repoRoot, path), File.ReadAllText(path));
 
@@ -24,7 +26,7 @@ public sealed class DemoSecretSeedTests
     public void HistoricalProductionSeed_CanRegisterADemoSecret()
     {
         string source = File.ReadAllText(Path.Combine(
-            SourceText.RepositoryRoot(),
+            RepositoryFiles.Root,
             "tests",
             "OpenIdentityStack.Architecture.Tests",
             "Fixtures",

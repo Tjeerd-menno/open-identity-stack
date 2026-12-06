@@ -1,3 +1,5 @@
+using OpenIdentityStack.TestSupport;
+
 namespace OpenIdentityStack.Architecture.Tests;
 
 public sealed class FrontendTopologyTests
@@ -27,7 +29,7 @@ public sealed class FrontendTopologyTests
     [Fact]
     public void ManagementWeb_IsTheOnlyUiModule()
     {
-        string repoRoot = FindRepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
 
         Directory.Exists(Path.Combine(repoRoot, "src", ObsoleteUiModules[0])).ShouldBeFalse();
         Directory.Exists(Path.Combine(repoRoot, "src", ObsoleteUiModules[1])).ShouldBeFalse();
@@ -43,22 +45,6 @@ public sealed class FrontendTopologyTests
             .ToArray();
 
         offendingFiles.ShouldBeEmpty();
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "OpenIdentityStack.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Could not find repository root.");
     }
 
     private static bool IsUnderSkippedDirectory(string repoRoot, string path)

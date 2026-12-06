@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Architecture.Tests;
 
@@ -21,7 +22,7 @@ public sealed class ContainerUserTests
     [Fact]
     public void Dockerfiles_EndAsAppOrNginx()
     {
-        string repoRoot = FindRepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         var hits = new List<string>();
         foreach (string file in Directory.EnumerateFiles(repoRoot, "Dockerfile", SearchOption.AllDirectories))
         {
@@ -95,21 +96,5 @@ public sealed class ContainerUserTests
         }
 
         return false;
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "OpenIdentityStack.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Could not find repository root.");
     }
 }
