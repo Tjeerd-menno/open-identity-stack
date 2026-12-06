@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using OpenIdentityStack.Api.Common;
@@ -18,6 +17,8 @@ namespace OpenIdentityStack.Api.Admin;
 
 internal static class ApplicationPermissionsApi
 {
+    private const string wellKnownPermissionsPath = "/.well-known/permissions";
+
     public static IEndpointRouteBuilder MapApplicationPermissionsApi(this IEndpointRouteBuilder app)
     {
         RouteGroupBuilder group = app.MapGroup("api/admin/application-permissions")
@@ -311,7 +312,7 @@ internal static class ApplicationPermissionsApi
 
     private static async Task<IResult> ImportApplicationManifest(
         [FromServices] IApplicationPermissionRegistryWorkflow workflow,
-        [FromServices] IHttpClientFactory httpClientFactory,
+        [FromServices] IRemotePermissionManifestFetcher manifestFetcher,
         HttpContext context,
         [FromBody] ImportPermissionManifestRequest request,
         CancellationToken cancellationToken)
@@ -321,36 +322,21 @@ internal static class ApplicationPermissionsApi
             return TypedResults.BadRequest(new { error = "PermissionManifest.EndpointInvalid", message = "Endpoint must be an absolute HTTP(S) URL ending in /.well-known/permissions." });
         }
 
-        using HttpClient httpClient = httpClientFactory.CreateClient("PermissionManifest");
-        HttpResponseMessage response;
-        try
+        string endpointPath = endpoint!.GetLeftPart(UriPartial.Path);
+        string manifestBaseUrl = endpointPath[..^wellKnownPermissionsPath.Length];
+        Result<PermissionManifestDocument> manifest = await manifestFetcher
+            .FetchAsync(manifestBaseUrl, expectedApplicationIdentifier: null, cancellationToken)
+            .ConfigureAwait(false);
+        if (manifest.IsFailure)
         {
-            response = await httpClient.GetAsync(endpoint, cancellationToken).ConfigureAwait(false);
-        }
-        catch (HttpRequestException)
-        {
-            return TypedResults.BadRequest(new { error = "PermissionManifest.EndpointFetchFailed", message = "The permissions manifest endpoint could not be fetched." });
-        }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return TypedResults.BadRequest(new { error = "PermissionManifest.EndpointFetchFailed", message = "The permissions manifest endpoint could not be fetched." });
-        }
-
-        using HttpResponseMessage fetchedResponse = response;
-        if (!response.IsSuccessStatusCode)
-        {
-            return TypedResults.BadRequest(new { error = "PermissionManifest.EndpointFetchFailed", message = "The permissions manifest endpoint could not be fetched." });
-        }
-
-        PermissionManifestRequest? manifest = await response.Content.ReadFromJsonAsync<PermissionManifestRequest>(cancellationToken).ConfigureAwait(false);
-        if (manifest is null)
-        {
-            return TypedResults.BadRequest(new { error = "PermissionManifest.InvalidJson", message = "The permissions manifest endpoint did not return a valid manifest." });
+            return manifest.Error.Code == "Validation.PermissionManifest.RemoteInvalidJson"
+                ? TypedResults.BadRequest(new { error = "PermissionManifest.InvalidJson", message = "The permissions manifest endpoint did not return a valid manifest." })
+                : TypedResults.BadRequest(new { error = "PermissionManifest.EndpointFetchFailed", message = "The permissions manifest endpoint could not be fetched." });
         }
 
         string actorId = GetActorId(context);
         var workflowRequest = new ImportManifestRequest(
-            ToManifestDocument(manifest),
+            manifest.Value,
             actorId,
             OwnerType.User,
             endpoint!.GetLeftPart(UriPartial.Authority),
@@ -675,7 +661,7 @@ internal static class ApplicationPermissionsApi
             return false;
         }
 
-        if (!parsed.AbsolutePath.EndsWith("/.well-known/permissions", StringComparison.OrdinalIgnoreCase))
+        if (!parsed.AbsolutePath.EndsWith(wellKnownPermissionsPath, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }

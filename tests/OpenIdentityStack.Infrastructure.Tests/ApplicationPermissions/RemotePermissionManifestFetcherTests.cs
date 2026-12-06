@@ -32,6 +32,17 @@ public sealed class RemotePermissionManifestFetcherTests
         result.Error.Code.ShouldBe("Validation.PermissionManifest.ApplicationIdMismatch");
     }
 
+    [Fact]
+    public async Task FetchAsync_WithoutExpectedApplicationId_AcceptsTheManifestApplication()
+    {
+        RemotePermissionManifestFetcher fetcher = new(new HttpClient(new StubHttpMessageHandler(_ => JsonResponse(Manifest("billing-api")))));
+
+        Result<PermissionManifestDocument> result = await fetcher.FetchAsync("https://orders.example.com", expectedApplicationIdentifier: null);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Application.Id.ShouldBe("billing-api");
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.MovedPermanently)]
     [InlineData(HttpStatusCode.Redirect)]

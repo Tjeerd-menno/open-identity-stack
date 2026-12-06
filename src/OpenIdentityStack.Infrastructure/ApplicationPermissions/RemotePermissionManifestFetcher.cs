@@ -25,7 +25,7 @@ public sealed class RemotePermissionManifestFetcher : IRemotePermissionManifestF
 
     public async Task<Result<PermissionManifestDocument>> FetchAsync(
         string manifestBaseUrl,
-        string expectedApplicationIdentifier,
+        string? expectedApplicationIdentifier,
         CancellationToken cancellationToken = default)
     {
         if (!TryBuildManifestUri(manifestBaseUrl, out Uri? manifestUri))
@@ -78,7 +78,8 @@ public sealed class RemotePermissionManifestFetcher : IRemotePermissionManifestF
                 return Error("RemoteInvalidJson", "Remote manifest endpoint did not return a valid manifest.");
             }
 
-            if (!string.Equals(manifest.Application.Id, expectedApplicationIdentifier, StringComparison.Ordinal))
+            if (expectedApplicationIdentifier is not null
+                && !string.Equals(manifest.Application.Id, expectedApplicationIdentifier, StringComparison.Ordinal))
             {
                 return Error("ApplicationIdMismatch", "Remote manifest application id must match the registered application.");
             }
