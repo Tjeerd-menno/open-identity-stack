@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Architecture.Tests;
 
@@ -31,7 +32,7 @@ public sealed class RepositoryBoundaryTests
     [Fact]
     public void ApplicationRepositories_AreInternal()
     {
-        string repoRoot = FindRepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string applicationDirectory = Path.Combine(repoRoot, "src", "OpenIdentityStack.Application");
         var violations = new List<string>();
 
@@ -69,7 +70,7 @@ public sealed class RepositoryBoundaryTests
     [Fact]
     public void ApiAndAuthentication_DoNotReferenceRepositoryInterfaces()
     {
-        string repoRoot = FindRepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string apiDirectory = Path.Combine(repoRoot, "src", "OpenIdentityStack.Api");
         var violations = new List<string>();
         foreach (string file in Directory.EnumerateFiles(apiDirectory, "*.cs", SearchOption.AllDirectories))
@@ -100,21 +101,5 @@ public sealed class RepositoryBoundaryTests
             "Api and Authentication must not reference a repository interface. Call the use case or query handler instead."
             + Environment.NewLine
             + string.Join(Environment.NewLine, violations));
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "OpenIdentityStack.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Could not find repository root.");
     }
 }

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Architecture.Tests;
 
@@ -15,7 +16,7 @@ public sealed class UseCaseSealingTests
     [Fact]
     public void ApplicationUseCasesAndQueryHandlers_ArePublicSealed()
     {
-        string repoRoot = FindRepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string applicationDirectory = Path.Combine(repoRoot, "src", "OpenIdentityStack.Application");
         var violations = new List<string>();
         foreach (string file in Directory.EnumerateFiles(applicationDirectory, "*.cs", SearchOption.AllDirectories))
@@ -61,20 +62,4 @@ public sealed class UseCaseSealingTests
         name.EndsWith("UseCase", StringComparison.Ordinal)
         || name.EndsWith("UseCases", StringComparison.Ordinal)
         || name.EndsWith("QueryHandler", StringComparison.Ordinal);
-
-    private static string FindRepositoryRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "OpenIdentityStack.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Could not find repository root.");
-    }
 }

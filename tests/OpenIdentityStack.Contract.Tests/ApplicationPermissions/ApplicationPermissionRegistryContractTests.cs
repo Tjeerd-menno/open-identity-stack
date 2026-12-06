@@ -1,3 +1,5 @@
+using OpenIdentityStack.TestSupport;
+
 namespace OpenIdentityStack.Contract.Tests.ApplicationPermissions;
 
 public sealed class ApplicationPermissionRegistryContractTests : ApplicationPermissionRegistryContractTestBase
@@ -152,26 +154,5 @@ public sealed class ApplicationPermissionRegistryContractTests : ApplicationPerm
         response.ShouldContain("#/components/schemas/ProblemDetails");
     }
 
-    private static string ReadContract()
-    {
-        string directory = AppContext.BaseDirectory;
-        while (!string.IsNullOrEmpty(directory))
-        {
-            string candidate = Path.Combine(directory, OpenApiContractPath);
-            if (File.Exists(candidate))
-            {
-                return File.ReadAllText(candidate);
-            }
-
-            string? parent = Directory.GetParent(directory)?.FullName;
-            if (parent == directory)
-            {
-                break;
-            }
-
-            directory = parent ?? string.Empty;
-        }
-
-        throw new FileNotFoundException($"Could not locate contract file '{OpenApiContractPath}'.");
-    }
+    private static string ReadContract() => RepositoryFiles.ReadAllText(OpenApiContractPath);
 }

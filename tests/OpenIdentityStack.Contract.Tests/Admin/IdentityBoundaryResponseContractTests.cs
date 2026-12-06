@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Contract.Tests.Admin;
 
@@ -98,13 +99,6 @@ public sealed class IdentityBoundaryResponseContractTests
     private static string ContractPathBlock(string contract, string path) =>
         Regex.Match(contract, @"^  " + Regex.Escape(path) + @"\r?\n[\s\S]*?(?=^  /|^components:|\z)", RegexOptions.Multiline).Value;
 
-    private static string ReadContract()
-    {
-        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            string path = Path.Combine(directory.FullName, "contracts", "openapi", "001-openiddict-iam", "admin-api.yaml");
-            if (File.Exists(path)) { return File.ReadAllText(path); }
-        }
-        throw new FileNotFoundException("Admin API contract not found.");
-    }
+    private static string ReadContract() =>
+        RepositoryFiles.ReadAllText("contracts", "openapi", "001-openiddict-iam", "admin-api.yaml");
 }

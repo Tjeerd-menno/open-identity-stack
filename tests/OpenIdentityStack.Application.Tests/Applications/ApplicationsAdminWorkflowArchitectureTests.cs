@@ -1,3 +1,5 @@
+using OpenIdentityStack.TestSupport;
+
 namespace OpenIdentityStack.Application.Tests.Applications;
 
 public sealed class ApplicationsAdminWorkflowArchitectureTests
@@ -23,20 +25,5 @@ public sealed class ApplicationsAdminWorkflowArchitectureTests
         workflowSource.ShouldNotContain("public Task<Result<IReadOnlyList<ApplicationProfilePolicyDetails>>> ListProfilePoliciesAsync(");
     }
 
-    private static string ReadSource(params string[] pathParts)
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            string sourcePath = Path.Combine([directory.FullName, .. pathParts]);
-            if (File.Exists(sourcePath))
-            {
-                return File.ReadAllText(sourcePath);
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new FileNotFoundException($"Could not locate source file '{string.Join('/', pathParts)}' from the test output directory.");
-    }
+    private static string ReadSource(params string[] pathParts) => RepositoryFiles.ReadAllText(pathParts);
 }

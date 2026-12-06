@@ -1,3 +1,5 @@
+using OpenIdentityStack.TestSupport;
+
 namespace OpenIdentityStack.Architecture.Tests;
 
 /// <summary>
@@ -10,7 +12,7 @@ public sealed class CompositionTests
     [Fact]
     public void Solution_HasASingleAppHostProject()
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         var appHostProjects = Directory
             .EnumerateFiles(repoRoot, "*AppHost*.csproj", SearchOption.AllDirectories)
             .Where(path => !SourceText.IsUnderSkippedDirectory(repoRoot, path))
@@ -26,7 +28,7 @@ public sealed class CompositionTests
     [Fact]
     public void Infrastructure_DoesNotRegisterApplicationServices()
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string infrastructureDir = Path.Combine(repoRoot, "src", "OpenIdentityStack.Infrastructure");
         var violations = new List<string>();
 

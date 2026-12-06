@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Architecture.Tests;
 
@@ -14,7 +15,7 @@ public sealed partial class S2699ReplayTests
     [Fact]
     public void OverviewSmokeTests_AssertTheOutcome()
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         string path = Path.Combine(
             repoRoot,
             "tests",
@@ -32,7 +33,7 @@ public sealed partial class S2699ReplayTests
     public void HistoricalOverviewSmokeTest_HasNoAssertionS2699Accepts()
     {
         string source = File.ReadAllText(Path.Combine(
-            SourceText.RepositoryRoot(),
+            RepositoryFiles.Root,
             "tests",
             "OpenIdentityStack.Architecture.Tests",
             "Fixtures",

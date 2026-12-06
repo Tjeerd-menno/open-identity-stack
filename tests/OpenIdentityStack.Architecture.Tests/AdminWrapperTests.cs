@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Architecture.Tests;
 
@@ -14,7 +15,7 @@ public sealed partial class AdminWrapperTests
     [Fact]
     public void Source_DoesNotAddAnAdminWrapper()
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         var hits = new List<string>();
         foreach (string file in Directory.EnumerateFiles(Path.Combine(repoRoot, "src"), "*.cs", SearchOption.AllDirectories))
         {
@@ -37,7 +38,7 @@ public sealed partial class AdminWrapperTests
     public void HistoricalUsersAdmin_IsAPassThrough()
     {
         string source = File.ReadAllText(Path.Combine(
-            SourceText.RepositoryRoot(),
+            RepositoryFiles.Root,
             "tests",
             "OpenIdentityStack.Architecture.Tests",
             "Fixtures",

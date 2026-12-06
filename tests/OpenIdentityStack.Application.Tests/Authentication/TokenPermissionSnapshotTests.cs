@@ -7,6 +7,7 @@ using OpenIdentityStack.Application.Users.Queries;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Domain.Roles;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Application.Tests.Authentication;
 
@@ -22,7 +23,7 @@ public sealed class TokenPermissionSnapshotTests
     [Fact]
     public async Task AuthorizeAndRefreshResolveEffectivePermissionsOnceAndKeepNameOverGuidPrecedence()
     {
-        string source = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "OpenIdentityStack.Api", "Authentication", "AuthorizationController.cs"));
+        string source = File.ReadAllText(Path.Combine(RepositoryFiles.Root, "src", "OpenIdentityStack.Api", "Authentication", "AuthorizationController.cs"));
         var sites = new List<string>();
         sites.AddRange(ResolutionSites(source, "public async Task<IActionResult> Authorize()", "public async Task<IActionResult> Exchange()"));
         sites.AddRange(ResolutionSites(source, "public async Task<IActionResult> Exchange()", "public async Task<IActionResult> UserInfo()"));
@@ -239,21 +240,5 @@ public sealed class TokenPermissionSnapshotTests
 
             return new TokenPermissionSnapshotResult(result.Value, Array.Empty<string>());
         }
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "OpenIdentityStack.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Could not find repository root.");
     }
 }

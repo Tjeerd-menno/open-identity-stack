@@ -1,3 +1,5 @@
+using OpenIdentityStack.TestSupport;
+
 namespace OpenIdentityStack.Contract.Tests.CurrentUser;
 
 public sealed class CurrentUserEndpointContractTests
@@ -30,26 +32,6 @@ public sealed class CurrentUserEndpointContractTests
         contract.ShouldContain("- permissions");
     }
 
-    private static string ReadContract()
-    {
-        string directory = AppContext.BaseDirectory;
-        while (!string.IsNullOrEmpty(directory))
-        {
-            string candidate = Path.Combine(directory, "contracts", "openapi", "008-current-user-permissions", "current-user.openapi.yaml");
-            if (File.Exists(candidate))
-            {
-                return File.ReadAllText(candidate);
-            }
-
-            string? parent = Directory.GetParent(directory)?.FullName;
-            if (parent == directory)
-            {
-                break;
-            }
-
-            directory = parent ?? string.Empty;
-        }
-
-        throw new FileNotFoundException("Could not locate current-user OpenAPI contract.");
-    }
+    private static string ReadContract() =>
+        RepositoryFiles.ReadAllText("contracts", "openapi", "008-current-user-permissions", "current-user.openapi.yaml");
 }

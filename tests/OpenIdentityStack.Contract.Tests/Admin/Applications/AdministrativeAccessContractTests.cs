@@ -1,3 +1,5 @@
+using OpenIdentityStack.TestSupport;
+
 namespace OpenIdentityStack.Contract.Tests.Admin.Applications;
 
 public sealed class AdministrativeAccessContractTests
@@ -5,17 +7,7 @@ public sealed class AdministrativeAccessContractTests
     [Fact]
     public void SaveAdministrativeAccess_DocumentsTypedApprovalAndConflictResponses()
     {
-        string contract = File.ReadAllText(Path.GetFullPath(Path.Combine(
-            AppContext.BaseDirectory,
-            "..",
-            "..",
-            "..",
-            "..",
-            "..",
-            "contracts",
-            "openapi",
-            "identity-boundaries",
-            "administrative-access.openapi.yaml")));
+        string contract = RepositoryFiles.ReadAllText("contracts", "openapi", "identity-boundaries", "administrative-access.openapi.yaml");
 
         contract.ShouldContain("application/problem+json:");
         contract.ShouldContain("#/components/schemas/AdministrativeApprovalProblemDetails");
