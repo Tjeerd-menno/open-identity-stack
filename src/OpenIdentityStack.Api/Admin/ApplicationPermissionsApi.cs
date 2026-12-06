@@ -319,7 +319,7 @@ internal static class ApplicationPermissionsApi
     {
         if (!TryCreateWellKnownPermissionsEndpoint(request.Endpoint, out Uri? endpoint))
         {
-            return TypedResults.BadRequest(new { error = "PermissionManifest.EndpointInvalid", message = "Endpoint must be an absolute HTTP(S) URL ending in /.well-known/permissions." });
+            return TypedResults.BadRequest(new { error = "PermissionManifest.EndpointInvalid", message = "Endpoint must be an absolute HTTP(S) URL ending in /.well-known/permissions, with no query or fragment." });
         }
 
         string endpointPath = endpoint!.GetLeftPart(UriPartial.Path);
@@ -657,6 +657,11 @@ internal static class ApplicationPermissionsApi
         }
 
         if (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp)
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrEmpty(parsed.Query) || !string.IsNullOrEmpty(parsed.Fragment))
         {
             return false;
         }

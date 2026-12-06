@@ -355,6 +355,25 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : IAs
         json["error"]!.GetValue<string>().ShouldBe("PermissionManifest.EndpointInvalid");
     }
 
+    [Theory]
+    [InlineData("?tenant=orders")]
+    [InlineData("#section")]
+    public async Task ImportApplicationManifest_WhenEndpointHasQueryOrFragment_ReturnsBadRequest(string suffix)
+    {
+        string applicationIdentifier = $"orders-{Guid.NewGuid():N}"[..20];
+        await using RemoteManifestFixtureServer server = await RemoteManifestFixtureServer.StartAsync(
+            CreateManifestJson(applicationIdentifier, "1.0.0", [("order:read", "Read orders")]));
+
+        HttpResponseMessage response = await this.SendRequestAsync(
+            HttpMethod.Post,
+            "/api/admin/application-permissions/applications/import",
+            new { Endpoint = $"{server.BaseUrl}/.well-known/permissions{suffix}" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        JsonNode json = await ReadJsonAsync(response);
+        json["error"]!.GetValue<string>().ShouldBe("PermissionManifest.EndpointInvalid");
+    }
+
     [Fact]
     public async Task ImportApplicationManifest_WhenEndpointIsLoopbackIp_ReturnsBadRequest()
     {

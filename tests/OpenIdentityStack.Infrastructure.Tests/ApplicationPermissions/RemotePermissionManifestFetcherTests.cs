@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text;
 using OpenIdentityStack.Application.ApplicationPermissions.Validators;
 using OpenIdentityStack.Infrastructure.ApplicationPermissions;
@@ -41,6 +41,21 @@ public sealed class RemotePermissionManifestFetcherTests
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.Application.Id.ShouldBe("billing-api");
+    }
+
+    [Theory]
+    [InlineData("https://orders.example.com?tenant=orders")]
+    [InlineData("https://orders.example.com#section")]
+    public async Task FetchAsync_WithQueryOrFragmentInBaseUrl_ReturnsValidationError(string manifestBaseUrl)
+    {
+        StubHttpMessageHandler handler = new(_ => JsonResponse(Manifest("orders-api")));
+        RemotePermissionManifestFetcher fetcher = new(new HttpClient(handler));
+
+        Result<PermissionManifestDocument> result = await fetcher.FetchAsync(manifestBaseUrl, "orders-api");
+
+        result.IsFailure.ShouldBeTrue();
+        result.Error.Code.ShouldBe("Validation.PermissionManifest.RemoteBaseUrlInvalid");
+        handler.Requests.ShouldBeEmpty();
     }
 
     [Theory]
