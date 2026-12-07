@@ -78,7 +78,7 @@ public sealed class AdministrativeAccessManagementTests(ManagementWebAppHostFixt
         await Page.GetByLabel("Machine permission ceiling", new() { Exact = true }).FillAsync("");
         await Page.GetByRole(AriaRole.Button, new() { Name = "Save administrative access", Exact = true }).ClickAsync();
         await Page.GetByText("Not approved", new() { Exact = true }).WaitForAsync();
-        (await approval.CountAsync()).ShouldBe(0);
+        await Assertions.Expect(approval).ToHaveCountAsync(0);
         JsonNode withdrawn = await ApiGetAsync($"/api/admin/applications/{clientId}/administrative-access");
         withdrawn["approved"]!.GetValue<bool>().ShouldBeFalse();
         withdrawn["revision"]!.GetValue<long>().ShouldBeGreaterThan(approved["revision"]!.GetValue<long>());
