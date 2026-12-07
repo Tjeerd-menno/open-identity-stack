@@ -2,6 +2,7 @@ extern alias AppHostProject;
 
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.Testing;
 
 namespace OpenIdentityStack.ManagementWeb.E2ETests;
@@ -25,7 +26,7 @@ public sealed class AppHostConfigurationTests
                 args, (_, settings) => settings.EnvironmentName = environment, cancellation.Token);
         builder.ExecutionContext.IsRunMode.ShouldBe(!publish);
 
-        ProjectResource migrator = builder.Resources.OfType<ProjectResource>()
+        DotnetProjectResource migrator = builder.Resources.OfType<DotnetProjectResource>()
             .Single(resource => resource.Name == "openidentitystack-db-migrator");
         var variables = new Dictionary<string, object>();
         var context = new EnvironmentCallbackContext(builder.ExecutionContext, migrator, variables, cancellation.Token);
