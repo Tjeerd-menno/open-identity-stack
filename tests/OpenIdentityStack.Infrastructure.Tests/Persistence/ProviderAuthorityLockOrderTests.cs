@@ -42,7 +42,7 @@ public sealed class ProviderAuthorityLockOrderTests(FederationPolicyTestFixture 
         (UpstreamProvider provider, User user) = await this.SeedTrustedUserAsync();
         await using OpenIdentityStackDbContext issuer = fixture.CreateDbContext();
         await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction issuance = await issuer.Database.BeginTransactionAsync();
-        await issuer.Database.ExecuteSqlInterpolatedAsync($"""
+        await issuer.Database.ExecuteSqlAsync($"""
             UPDATE "Users" SET "CredentialRevision" = "CredentialRevision" WHERE "Id" = {user.Id.Value}
             """);
 

@@ -1,3 +1,4 @@
+using Aspire.Hosting.Dotnet;
 using Microsoft.Extensions.Hosting;
 
 IDistributedApplicationBuilder builder = DistributedApplication.CreateBuilder(args);
@@ -35,7 +36,7 @@ string aspNetCoreEnvironment = builder.Environment.EnvironmentName;
 // Run database migrations/seeding outside the APIs
 // The DbMigrator is a generic Host app (not ASP.NET Core), so it reads DOTNET_ENVIRONMENT
 // rather than ASPNETCORE_ENVIRONMENT to determine IHostEnvironment.EnvironmentName.
-IResourceBuilder<ProjectResource> openIdModuleMigrator = builder.AddProject<Projects.OpenIdentityStack_DbMigrator>("openidentitystack-db-migrator")
+IResourceBuilder<DotnetProjectResource> openIdModuleMigrator = builder.AddDotnetProject("openidentitystack-db-migrator", "../OpenIdentityStack.DbMigrator/OpenIdentityStack.DbMigrator.csproj")
     .WithReference(openIdentityStackDb)
     .WithEnvironment("DOTNET_ENVIRONMENT", aspNetCoreEnvironment)
     .WithEnvironment("Seed__DevelopmentData", "true")
@@ -49,7 +50,7 @@ if (builder.ExecutionContext.IsRunMode && builder.Environment.IsDevelopment())
 
 // Add the API project with PostgreSQL dependency
 // Use fixed external ports for consistent OAuth configuration
-IResourceBuilder<ProjectResource> api = builder.AddProject<Projects.OpenIdentityStack_Api>("api")
+IResourceBuilder<DotnetProjectResource> api = builder.AddDotnetProject("api", "../OpenIdentityStack.Api/OpenIdentityStack.Api.csproj")
     .WithReference(openIdentityStackDb)
     .WithEnvironment("ASPNETCORE_ENVIRONMENT", aspNetCoreEnvironment)
     .WaitFor(openIdentityStackDb)
