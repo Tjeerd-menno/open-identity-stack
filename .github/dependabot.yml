@@ -4,7 +4,12 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "daily"
+      interval: "weekly"
+      day: "monday"
+      time: "05:00"
+      timezone: "Europe/Amsterdam"
+    cooldown:
+      default-days: 3
     groups:
       github-actions-major:
         patterns: ["*"]
@@ -17,7 +22,12 @@ updates:
   - package-ecosystem: "nuget"
     directory: "/"
     schedule:
-      interval: "daily"
+      interval: "weekly"
+      day: "monday"
+      time: "05:00"
+      timezone: "Europe/Amsterdam"
+    cooldown:
+      default-days: 3
     groups:
       nuget-major:
         patterns: ["*"]
@@ -30,7 +40,12 @@ updates:
   - package-ecosystem: "npm"
     directory: "/src/OpenIdentityStack.ManagementWeb"
     schedule:
-      interval: "daily"
+      interval: "weekly"
+      day: "monday"
+      time: "05:00"
+      timezone: "Europe/Amsterdam"
+    cooldown:
+      default-days: 3
     groups:
       npm-mantine-major:
         patterns: ["@mantine/*"]
@@ -87,7 +102,12 @@ updates:
   - package-ecosystem: "npm"
     directory: "/e2e"
     schedule:
-      interval: "daily"
+      interval: "weekly"
+      day: "monday"
+      time: "05:00"
+      timezone: "Europe/Amsterdam"
+    cooldown:
+      default-days: 3
     groups:
       npm-major:
         patterns: ["*"]

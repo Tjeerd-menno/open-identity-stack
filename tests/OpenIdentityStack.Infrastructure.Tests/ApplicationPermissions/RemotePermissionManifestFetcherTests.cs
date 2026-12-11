@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text;
 using OpenIdentityStack.Application.ApplicationPermissions.Validators;
 using OpenIdentityStack.Infrastructure.ApplicationPermissions;
