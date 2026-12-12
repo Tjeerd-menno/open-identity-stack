@@ -179,6 +179,8 @@ public sealed class ResourcePermissionService : IResourcePermissionService
             return null;
         }
 
+        if (request.AdministrativeResourceVerified) { return cached; }
+
         // The revision row can still be read when the administrative resource table cannot.
         // Re-read that resource through the batched scope lookup so a store outage fails the
         // request instead of replaying a cached allow.

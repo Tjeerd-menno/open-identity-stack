@@ -22,7 +22,6 @@ public sealed class AuditEntryReader : IAuditEntryReader
 
         entries = ApplyFilters(entries, query);
 
-        int totalCount = await entries.CountAsync(cancellationToken);
         List<AuditEntryListItem> items = await entries
             .OrderByDescending(entry => entry.Timestamp)
             .ThenByDescending(entry => entry.Id)
@@ -40,6 +39,7 @@ public sealed class AuditEntryReader : IAuditEntryReader
                 entry.AfterState))
             .ToListAsync(cancellationToken);
 
+        int totalCount = await entries.CountForPageAsync(query.Page, query.PageSize, items.Count, cancellationToken);
         return new ListAuditEntriesResult(items, totalCount, query.Page, query.PageSize);
     }
 

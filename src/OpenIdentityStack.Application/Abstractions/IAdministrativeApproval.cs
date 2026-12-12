@@ -29,6 +29,10 @@ public interface IAdministrativeAuthoritySnapshot
 {
     /// <summary>Returns the revision captured for this scope. A later capture in the same scope returns that same value.</summary>
     Task<long> CaptureAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Only a live resource check in the same read as the revision can replace the cache-hit lookup.</summary>
+    async Task<(long Revision, bool ResourceVerified)> CaptureForAccessAsync(CancellationToken cancellationToken = default) =>
+        (await this.CaptureAsync(cancellationToken), false);
 }
 
 /// <summary>Persists approval audit independently of the mutation's tracked state.</summary>

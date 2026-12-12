@@ -12,6 +12,11 @@ namespace OpenIdentityStack.Infrastructure.Applications;
 /// </summary>
 public sealed class ApplicationRepository : IApplicationRepository
 {
+    private static readonly CompiledPage<DomainApplication> defaultPage = new((db, skip, take) =>
+        db.Applications.AsNoTracking()
+            .OrderByDescending(application => application.CreatedAt)
+            .Skip(skip).Take(take));
+
     private readonly OpenIdentityStackDbContext dbContext;
 
     public ApplicationRepository(OpenIdentityStackDbContext dbContext)
@@ -74,9 +79,10 @@ public sealed class ApplicationRepository : IApplicationRepository
         string? searchTerm,
         CancellationToken cancellationToken = default)
     {
-        IQueryable<DomainApplication> query = this.dbContext.Applications
+        IQueryable<DomainApplication> unfiltered = this.dbContext.Applications
             .AsNoTracking()
             .AsQueryable();
+        IQueryable<DomainApplication> query = unfiltered;
 
         if (profile.HasValue)
         {
@@ -101,14 +107,15 @@ public sealed class ApplicationRepository : IApplicationRepository
                 EF.Functions.Like(application.DisplayName, pattern));
         }
 
-        int totalCount = await query.CountAsync(cancellationToken);
+        List<DomainApplication> items = ReferenceEquals(query, unfiltered)
+            ? await defaultPage.ReadAsync(this.dbContext, (page - 1) * pageSize, pageSize, cancellationToken)
+            : await query
+                .OrderByDescending(application => application.CreatedAt)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync(cancellationToken);
 
-        List<DomainApplication> items = await query
-            .OrderByDescending(application => application.CreatedAt)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(cancellationToken);
-
+        int totalCount = await query.CountForPageAsync(page, pageSize, items.Count, cancellationToken);
         return (items, totalCount);
     }
 

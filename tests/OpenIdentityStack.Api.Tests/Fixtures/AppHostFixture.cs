@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
+using Npgsql;
 using OpenIdentityStack.Api.Authentication;
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Infrastructure.Persistence;
@@ -29,7 +30,7 @@ namespace OpenIdentityStack.Api.Tests.Fixtures;
 
 /// <summary>
 /// Shared fixture for in-process API integration tests.
-/// Uses WebApplicationFactory with a prefilled SQLite database.
+/// Uses SQLite by default, or a fixture-owned PostgreSQL database for opt-in benchmarks.
 /// </summary>
 public class AppHostFixture : IAsyncLifetime
 {
@@ -38,9 +39,15 @@ public class AppHostFixture : IAsyncLifetime
 
     public AppHostFixture() : this("openidentitystack_api_tests") { }
 
-    internal AppHostFixture(string databaseName)
+    private readonly bool usePostgres;
+
+    internal AppHostFixture(string databaseName, string? postgres = null)
     {
-        this.ConnectionString = new SqliteConnectionStringBuilder { DataSource = "file:" + databaseName, Mode = SqliteOpenMode.Memory, Cache = SqliteCacheMode.Shared }.ToString();
+        this.usePostgres = !string.IsNullOrWhiteSpace(postgres);
+        // Never migrate or drop the database named in the supplied connection string.
+        this.ConnectionString = this.usePostgres
+            ? new NpgsqlConnectionStringBuilder(postgres) { Database = $"ois_benchmark_{Guid.NewGuid():N}" }.ConnectionString
+            : new SqliteConnectionStringBuilder { DataSource = "file:" + databaseName, Mode = SqliteOpenMode.Memory, Cache = SqliteCacheMode.Shared }.ToString();
     }
 
     private SqliteConnection? Connection { get; set; }
@@ -56,8 +63,11 @@ public class AppHostFixture : IAsyncLifetime
         // Quartz retains a process-wide logger factory after an isolated host is disposed.
         // The suite runs hosts sequentially; clear that reference before constructing another.
         Quartz.Diagnostics.LogProvider.SetLogProvider(Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
-        this.Connection = new SqliteConnection(ConnectionString);
-        await this.Connection.OpenAsync();
+        if (!this.usePostgres)
+        {
+            this.Connection = new SqliteConnection(ConnectionString);
+            await this.Connection.OpenAsync();
+        }
 
         this.PreviousConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__openidentitystack");
         this.PreviousOpenIddictIssuer = Environment.GetEnvironmentVariable("OpenIddict__Issuer");
@@ -70,7 +80,7 @@ public class AppHostFixture : IAsyncLifetime
 
         this.TestSeeder = await OpenIdentityStackTestSeeder.CreateAsync(ConnectionString);
 
-        this.Factory = new OpenIdentityStackApiFactory(this.ConnectionString);
+        this.Factory = new OpenIdentityStackApiFactory(this.ConnectionString, this.usePostgres);
         this.HttpClient = this.CreateClient();
         this.HttpClient.Timeout = RequestTimeout;
     }
@@ -379,10 +389,17 @@ public class AppHostFixture : IAsyncLifetime
         }
         Environment.SetEnvironmentVariable("ConnectionStrings__openidentitystack", this.PreviousConnectionString);
         Environment.SetEnvironmentVariable("OpenIddict__Issuer", this.PreviousOpenIddictIssuer);
+        if (this.usePostgres)
+        {
+            DbContextOptions<OpenIdentityStackDbContext> options = new DbContextOptionsBuilder<OpenIdentityStackDbContext>()
+                .UseNpgsql(this.ConnectionString).Options;
+            await using var db = new OpenIdentityStackDbContext(options);
+            await db.Database.EnsureDeletedAsync();
+        }
         GC.SuppressFinalize(this);
     }
 
-    private sealed class OpenIdentityStackApiFactory(string connectionString) : WebApplicationFactory<Program>
+    private sealed class OpenIdentityStackApiFactory(string connectionString, bool usePostgres) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -405,6 +422,8 @@ public class AppHostFixture : IAsyncLifetime
                         (description.RelativePath == "api/admin" ||
                          description.RelativePath?.StartsWith("api/admin/", StringComparison.Ordinal) == true);
                 });
+                if (usePostgres) { return; }
+
                 services.RemoveAll<DbContextOptions<OpenIdentityStackDbContext>>();
                 services.RemoveAll<OpenIdentityStackDbContext>();
 

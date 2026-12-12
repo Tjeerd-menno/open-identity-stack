@@ -11,6 +11,11 @@ namespace OpenIdentityStack.Infrastructure.Persistence.Sessions;
 /// </summary>
 public sealed class SessionRepository : ISessionRepository
 {
+    private static readonly CompiledPage<UserSession> defaultPage = new((db, skip, take) =>
+        db.UserSessions.AsNoTracking().Include(s => s.ClientSessions)
+            .OrderByDescending(s => s.CreatedAt)
+            .Skip(skip).Take(take));
+
     private readonly OpenIdentityStackDbContext context;
 
     /// <summary>
@@ -117,9 +122,10 @@ public sealed class SessionRepository : ISessionRepository
         string? search = null,
         CancellationToken cancellationToken = default)
     {
-        IQueryable<UserSession> query = this.context.UserSessions
+        IQueryable<UserSession> unfiltered = this.context.UserSessions
             .AsNoTracking()
             .Include(s => s.ClientSessions);
+        IQueryable<UserSession> query = unfiltered;
 
         if (userIdFilter.HasValue)
         {
@@ -139,14 +145,15 @@ public sealed class SessionRepository : ISessionRepository
 #pragma warning restore CA1304, CA1311, CA1862
         }
 
-        int totalCount = await query.CountAsync(cancellationToken);
+        List<UserSession> sessions = ReferenceEquals(query, unfiltered)
+            ? await defaultPage.ReadAsync(this.context, (page - 1) * pageSize, pageSize, cancellationToken)
+            : await query
+                .OrderByDescending(s => s.CreatedAt)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync(cancellationToken);
 
-        List<UserSession> sessions = await query
-            .OrderByDescending(s => s.CreatedAt)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(cancellationToken);
-
+        int totalCount = await query.CountForPageAsync(page, pageSize, sessions.Count, cancellationToken);
         return (sessions, totalCount);
     }
 }

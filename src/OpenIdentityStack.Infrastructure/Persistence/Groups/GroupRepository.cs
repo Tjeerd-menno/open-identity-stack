@@ -8,6 +8,11 @@ namespace OpenIdentityStack.Infrastructure.Persistence.Groups;
 
 internal sealed class GroupRepository : IGroupRepository
 {
+    private static readonly CompiledPage<Group> defaultPage = new((db, skip, take) =>
+        db.Groups.AsNoTracking()
+            .OrderBy(g => g.Name)
+            .Skip(skip).Take(take));
+
     private readonly OpenIdentityStackDbContext dbContext;
 
     public GroupRepository(OpenIdentityStackDbContext dbContext)
@@ -55,21 +60,23 @@ internal sealed class GroupRepository : IGroupRepository
 
     public async Task<(IReadOnlyList<Group> Items, int TotalCount)> ListAsync(int page, int pageSize, string? search, CancellationToken cancellationToken = default)
     {
-        IQueryable<Group> query = this.dbContext.Groups.AsNoTracking();
+        IQueryable<Group> unfiltered = this.dbContext.Groups.AsNoTracking();
+        IQueryable<Group> query = unfiltered;
 
         if (!string.IsNullOrWhiteSpace(search))
         {
             query = query.Where(g => g.Name.Contains(search));
         }
 
-        int totalCount = await query.CountAsync(cancellationToken);
+        List<Group> items = ReferenceEquals(query, unfiltered)
+            ? await defaultPage.ReadAsync(this.dbContext, (page - 1) * pageSize, pageSize, cancellationToken)
+            : await query
+                .OrderBy(g => g.Name)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync(cancellationToken);
 
-        List<Group> items = await query
-            .OrderBy(g => g.Name)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(cancellationToken);
-
+        int totalCount = await query.CountForPageAsync(page, pageSize, items.Count, cancellationToken);
         return (items, totalCount);
     }
 

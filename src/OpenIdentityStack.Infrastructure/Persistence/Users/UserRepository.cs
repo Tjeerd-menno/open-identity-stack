@@ -12,6 +12,11 @@ namespace OpenIdentityStack.Infrastructure.Persistence.Users;
 /// </summary>
 public sealed class UserRepository : IUserRepository
 {
+    private static readonly CompiledPage<User> defaultPage = new((db, skip, take) =>
+        db.Users.AsNoTracking()
+            .OrderBy(u => u.NormalizedEmail).ThenBy(u => u.Id)
+            .Skip(skip).Take(take));
+
     private readonly OpenIdentityStackDbContext dbContext;
 
     public UserRepository(OpenIdentityStackDbContext dbContext)
@@ -130,7 +135,8 @@ public sealed class UserRepository : IUserRepository
         string? search = null,
         CancellationToken cancellationToken = default)
     {
-        IQueryable<User> query = this.dbContext.Users.AsNoTracking();
+        IQueryable<User> unfiltered = this.dbContext.Users.AsNoTracking();
+        IQueryable<User> query = unfiltered;
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -142,16 +148,17 @@ public sealed class UserRepository : IUserRepository
 #pragma warning restore CA1304, CA1311, CA1862
         }
 
-        int totalCount = await query.CountAsync(cancellationToken);
+        List<User> items = ReferenceEquals(query, unfiltered)
+            ? await defaultPage.ReadAsync(this.dbContext, (page - 1) * pageSize, pageSize, cancellationToken)
+            : await query
+                // NormalizedEmail is the indexed column; Email itself is not indexed.
+                .OrderBy(u => u.NormalizedEmail)
+                .ThenBy(u => u.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync(cancellationToken);
 
-        List<User> items = await query
-            // NormalizedEmail is the indexed column; Email itself is not indexed.
-            .OrderBy(u => u.NormalizedEmail)
-            .ThenBy(u => u.Id)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(cancellationToken);
-
+        int totalCount = await query.CountForPageAsync(page, pageSize, items.Count, cancellationToken);
         return (items, totalCount);
     }
 

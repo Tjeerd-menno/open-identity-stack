@@ -22,10 +22,11 @@ public sealed class AdministrativeAccessEvaluator(IResourcePermissionService res
         // must reuse this revision rather than accepting a revocation that happened in between.
         // The same revision keys the projection cache. It moves with role, grant, and credential
         // withdrawal, so the next request evaluates current authority with no time-to-live window.
-        long revision = await authoritySnapshot.CaptureAsync(cancellationToken);
+        (long revision, bool verified) = await authoritySnapshot.CaptureForAccessAsync(cancellationToken);
         Result<ResourceTokenProjection> current = await resources.ProjectAsync(new ResourceTokenRequest(request.ClientId,
             [ProtectedResource.AdministrativeScope], [ProtectedResource.AdministrativeAudience], request.UserId,
-            request.TokenPermissions, [ProtectedResource.AdministrativeAudience], AuthorityRevision: revision), cancellationToken);
+            request.TokenPermissions, [ProtectedResource.AdministrativeAudience], AuthorityRevision: revision)
+            { AdministrativeResourceVerified = verified }, cancellationToken);
         if (current.IsFailure) { return current.Error; }
         if (!current.Value.Audiences.SequenceEqual([ProtectedResource.AdministrativeAudience]) || current.Value.Permissions.Count == 0)
         {

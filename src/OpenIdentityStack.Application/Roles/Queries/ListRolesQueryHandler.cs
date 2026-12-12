@@ -50,10 +50,9 @@ public sealed class ListRolesQueryHandler : IListRolesQueryHandler
             query.Search,
             cancellationToken);
 
-        int totalCount = await this.roleRepository.GetCountAsync(
-            query.IncludeInactive,
-            query.Search,
-            cancellationToken);
+        int totalCount = page == 1 && roles.Count < pageSize
+            ? roles.Count
+            : await this.roleRepository.GetCountAsync(query.IncludeInactive, query.Search, cancellationToken);
 
         var items = roles.Select(r => new RoleDto(
             r.Id.Value,
