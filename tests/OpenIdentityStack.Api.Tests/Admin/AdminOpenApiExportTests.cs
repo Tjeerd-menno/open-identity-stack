@@ -6,6 +6,26 @@ namespace OpenIdentityStack.Api.Tests.Admin;
 public sealed class AdminOpenApiExportTests(AppHostFixture fixture)
 {
     [Fact]
+    public async Task UpdateUser_DescribesTheUpdateReceipt()
+    {
+        OpenApiDocument document = await fixture.GetAdminOpenApiDocumentAsync();
+        OpenApiOperation operation = document.Paths["/api/admin/users/{id}"].Operations![HttpMethod.Put];
+        Assert.Equal("UpdateUser", operation.OperationId);
+
+        IOpenApiResponse response = operation.Responses!["200"];
+        Assert.NotNull(response.Content);
+        OpenApiSchemaReference schema = Assert.IsType<OpenApiSchemaReference>(response.Content["application/json"].Schema);
+        Assert.Equal("UpdateUserResponse", schema.Reference.Id);
+        Assert.Equal(JsonSchemaType.Object, schema.Type);
+        Assert.Contains("userId", schema.Required!);
+        Assert.Contains("updatedAt", schema.Required!);
+        Assert.Equal(JsonSchemaType.String, schema.Properties!["userId"].Type);
+        Assert.Equal("uuid", schema.Properties["userId"].Format);
+        Assert.Equal(JsonSchemaType.String, schema.Properties["updatedAt"].Type);
+        Assert.Equal("date-time", schema.Properties["updatedAt"].Format);
+    }
+
+    [Fact]
     public async Task Document_DescribesOnlyAdminApiOperations()
     {
         OpenApiDocument document = await fixture.GetAdminOpenApiDocumentAsync();

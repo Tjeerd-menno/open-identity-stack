@@ -121,6 +121,7 @@ export type {
   UserListParams,
   CreateUserRequest,
   UpdateUserRequest,
+  UpdateUserResponse,
   DisableUserRequest,
   ResetPasswordRequest,
   UserStatusChangeResponse,

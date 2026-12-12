@@ -76,6 +76,15 @@ public sealed record CreateUserResponse(
     DateTimeOffset CreatedAt);
 
 /// <summary>
+/// Receipt for a successful user update.
+/// </summary>
+/// <param name="UserId">The updated user's ID.</param>
+/// <param name="UpdatedAt">When the update completed, in UTC.</param>
+public sealed record UpdateUserResponse(
+    Guid UserId,
+    DateTimeOffset UpdatedAt);
+
+/// <summary>
 /// Response for disable/enable operations.
 /// </summary>
 /// <param name="UserId">The user ID.</param>

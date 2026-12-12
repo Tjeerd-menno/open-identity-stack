@@ -14,6 +14,17 @@ Trusted external tooling and Management Web share the supported HTTP contract un
 
 For example, a client approved to list users can continue sending `GET /api/admin/users` with its existing parameters and reading the documented response. It still needs the `ois.admin` scope, the dedicated Admin API audience, and current permission to perform the operation. A grant withdrawal or a disabled account can change the same request's authorization outcome. [Administrative client access](../security/administrative-client-access.md)
 
+### Update a user
+
+`PUT /api/admin/users/{id}` (`UpdateUser`, requires `users:write`) returns `200 OK` with an `application/json` receipt, not the full user record. Both fields of `UpdateUserResponse` are required:
+
+| Field | JSON type and format | Meaning |
+| --- | --- | --- |
+| `userId` | string (`uuid`) | The ID of the updated user, matching the path parameter. |
+| `updatedAt` | string (`date-time`) | When the server completed the update, in UTC. |
+
+The immutable 1.0.0 snapshot lists only the status for this response. The receipt documents the existing 1.0 wire format. The [release process](../adr/0003-unified-release-train-for-breaking-api-changes.md#maintaining-the-openapi-baseline) captures the schema in the next 1.x snapshot alongside the original.
+
 ## Operator configuration
 
 Documented production settings retain their names, accepted formats, and meanings. Examples include the PostgreSQL connection string, trusted proxy settings, certificate and private key paths, and Management Web's authority and API URLs. A new optional setting preserves the existing behavior when omitted. Consult the release notes for supported platform versions, migration steps, and rotation instructions. [Configuration reference](configuration-reference.md) · [Environment variables](../configuration/environment-variables.md) · [Upgrades](../operations/upgrades.md)
