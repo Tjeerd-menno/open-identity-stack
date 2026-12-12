@@ -52,21 +52,60 @@ class OpenApiComparisonTests(unittest.TestCase):
 
     def run_gate(self, shell, allow=False):
         if shell == "bash":
-            git_bash = Path("C:/Program Files/Git/bin/bash.exe")
-            executable = str(git_bash) if os.name == "nt" and git_bash.exists() else shutil.which("bash")
             args = [str(REPO / "scripts/ci/compare-openapi-breaking-changes.sh"), "--base-ref", "base"]
             if allow:
                 args += ["--allow-removed-spec", CONTRACT]
         else:
-            executable = shutil.which("pwsh")
             args = ["-NoProfile", "-File", str(REPO / "scripts/ci/compare-openapi-breaking-changes.ps1"), "-BaseRef", "base"]
             if allow:
                 args += ["-AllowRemovedSpec", CONTRACT]
+        return self.run_shell(shell, *args)
+
+    def run_shell(self, shell, *args):
+        git_bash = Path("C:/Program Files/Git/bin/bash.exe")
+        executable = shutil.which(shell)
+        if shell == "bash" and os.name == "nt" and git_bash.exists():
+            executable = str(git_bash)
         self.assertIsNotNone(executable, f"{shell} is required to test both CI gate implementations")
         return subprocess.run(
             [executable, *args], cwd=self.root, env=self.env,
             capture_output=True, text=True, timeout=30,
         )
+
+    def run_pr_comparison(self, base_sha):
+        workflow = (REPO / ".github/workflows/pr-validation.yml").read_text(encoding="utf-8")
+        build_test = workflow.split("  build-test:\n", 1)[1]
+        before, step = build_test.split("- name: Check OpenAPI breaking changes", 1)
+        self.assertIn("fetch-depth: 0", before)
+        step = step.split("- name:", 1)[0]
+        self.assertNotIn("git fetch", before + step)
+        self.assertIn("BASE_SHA: ${{ github.event.pull_request.base.sha }}", step)
+        script = step.split("run: |\n", 1)[1]
+        gate = Path("scripts/ci/compare-openapi-breaking-changes.sh")
+        (self.root / gate.parent).mkdir(parents=True)
+        shutil.copyfile(REPO / gate, self.root / gate)
+        self.env["BASE_SHA"] = base_sha
+        return self.run_shell("bash", "-eo", "pipefail", "-c", script)
+
+    def test_pr_comparison_uses_event_base_when_remote_advances(self):
+        base_sha = self.git("rev-parse", "base").stdout.strip()
+        self.git("update-ref", "refs/remotes/origin/main", base_sha)
+        # The newer remote tip no longer has the contract the PR removes.
+        self.git("rm", f"contracts/openapi/{OTHER}")
+        self.git("commit", "--quiet", "-m", "Remove other contract upstream")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("checkout", "--quiet", "base")
+        (self.root / "contracts/openapi" / OTHER).unlink()
+
+        result = self.run_pr_comparison(base_sha)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"'contracts/openapi/{OTHER}' exists on {base_sha} but was removed", result.stdout)
+
+    def test_pr_comparison_rejects_missing_event_base(self):
+        missing = "1" * 40
+        result = self.run_pr_comparison(missing)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"PR base commit {missing} is not in the checkout", result.stderr)
 
     def test_removed_contract_requires_explicit_exception(self):
         (self.root / "contracts/openapi" / CONTRACT).unlink()
