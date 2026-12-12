@@ -54,9 +54,10 @@ internal static class RolesApi
             .WithSummary("Updates a role");
 
         group.MapDelete("{id:guid}", DeleteRole)
-            .RequireAuthorization(Permissions.Roles.Write)
+            .RequireAuthorization(Permissions.Roles.Delete)
             .Produces(StatusCodes.Status204NoContent)
             .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound)
             .WithName("DeleteRole")
             .WithSummary("Deletes a role");

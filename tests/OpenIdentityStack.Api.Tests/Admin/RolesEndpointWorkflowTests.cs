@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using OpenIdentityStack.Api.Tests.Fixtures;
+using OpenIdentityStack.Application.Authorization;
 using OpenIdentityStack.Domain.ApplicationPermissions;
 using OpenIdentityStack.Domain.Common;
 
@@ -495,6 +496,26 @@ public sealed class RolesEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
     }
 
     #endregion
+
+    [Theory]
+    [InlineData(Permissions.Roles.Write, HttpStatusCode.Forbidden)]
+    [InlineData(Permissions.Roles.Delete, HttpStatusCode.NoContent)]
+    [InlineData(Permissions.Roles.Read, HttpStatusCode.Forbidden)]
+    [InlineData(Permissions.Roles.All, HttpStatusCode.NoContent)]
+    [InlineData(Permissions.All, HttpStatusCode.NoContent)]
+    public async Task DeleteRole_RequiresDeletePermission(string permission, HttpStatusCode expected)
+    {
+        Guid roleId = await this.CreateRoleAsync();
+        string url = $"/api/admin/roles/{roleId}";
+        using HttpClient caller = await this._fixture.CreateAuthenticatedClientAsync(
+            $"role-delete-{Guid.NewGuid():N}", "test-secret-123", administrativePermissions: [permission]);
+
+        using HttpResponseMessage response = await caller.DeleteAsync(url);
+
+        response.StatusCode.ShouldBe(expected);
+        using HttpResponseMessage lookup = await this.SendRequestAsync(HttpMethod.Get, url);
+        lookup.StatusCode.ShouldBe(expected == HttpStatusCode.NoContent ? HttpStatusCode.NotFound : HttpStatusCode.OK);
+    }
 
     #region Authentication
 

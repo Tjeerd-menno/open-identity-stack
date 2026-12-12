@@ -248,7 +248,7 @@ public sealed class AdminApiRouteMappingTests
                 new("GetRole", "api/admin/roles/{id:guid}", "GET", Permissions.Roles.Read),
                 new("CreateRole", "api/admin/roles", "POST", Permissions.Roles.Write),
                 new("UpdateRole", "api/admin/roles/{id:guid}", "PUT", Permissions.Roles.Write),
-                new("DeleteRole", "api/admin/roles/{id:guid}", "DELETE", Permissions.Roles.Write),
+                new("DeleteRole", "api/admin/roles/{id:guid}", "DELETE", Permissions.Roles.Delete),
                 new("DisableRole", "api/admin/roles/{id:guid}/disable", "POST", Permissions.Roles.Write),
                 new("EnableRole", "api/admin/roles/{id:guid}/enable", "POST", Permissions.Roles.Write),
                 new("GetRolePermissions", "api/admin/roles/{id:guid}/permissions", "GET", Permissions.Roles.Read),

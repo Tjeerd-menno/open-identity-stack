@@ -15,7 +15,7 @@ import { ConfirmModal } from '@/components/ConfirmModal';
 import { ErrorState, PageHeader } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { rolesWrite } from '@/lib/generated-permissions';
+import { rolesDelete, rolesWrite } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
 
 export function RolesPage() {
@@ -23,6 +23,7 @@ export function RolesPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const canWrite = hasPermission(auth.permissions, rolesWrite);
+  const canDelete = hasPermission(auth.permissions, rolesDelete);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -89,7 +90,7 @@ export function RolesPage() {
               label: 'Delete role',
               icon: 'trash-2',
               danger: true,
-              disabled: !canWrite || role.isSystemRole,
+              disabled: !canDelete || role.isSystemRole,
               onClick: () => setPendingDelete(role),
             },
           ]}
@@ -149,7 +150,7 @@ export function RolesPage() {
 
       {createOpened && <CreateRoleModal onClose={createControls.close} />}
       <ConfirmModal
-        opened={pendingDelete !== null}
+        opened={canDelete && pendingDelete !== null}
         title="Delete role"
         message={`Delete ${pendingDelete?.displayName ?? 'this role'}? Members lose the permissions it grants.`}
         confirmLabel="Delete role"
