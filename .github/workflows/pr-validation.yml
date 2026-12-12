@@ -75,17 +75,19 @@ jobs:
         with:
           node-version: lts/*
 
-      - name: Fetch base branch for OpenAPI comparison
-        shell: bash
-        run: git fetch --no-tags --prune --depth=1 origin refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}
-
       - name: Check OpenAPI breaking changes
         shell: bash
-        # ADR 0005 retires this pre-release workflow; all other contracts remain checked.
-        run: >-
-          env -u DEBUG_SESSION_PORT -u DEBUG_SESSION_TOKEN bash scripts/ci/compare-openapi-breaking-changes.sh
-          --base-ref "origin/${{ github.base_ref }}"
-          --allow-removed-spec identity-boundaries/credential-cutover.openapi.yaml
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ -z "$BASE_SHA" ]] || ! git rev-parse --verify --quiet "${BASE_SHA}^{commit}" >/dev/null; then
+            echo "::error::PR base commit $BASE_SHA is not in the checkout" >&2
+            exit 1
+          fi
+          # ADR 0005 retires this pre-release workflow; all other contracts remain checked.
+          env -u DEBUG_SESSION_PORT -u DEBUG_SESSION_TOKEN bash scripts/ci/compare-openapi-breaking-changes.sh \
+            --base-ref "$BASE_SHA" \
+            --allow-removed-spec identity-boundaries/credential-cutover.openapi.yaml
 
       - name: Test CI policies
         run: |
