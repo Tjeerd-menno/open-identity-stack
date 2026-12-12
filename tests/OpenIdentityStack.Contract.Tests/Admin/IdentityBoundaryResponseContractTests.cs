@@ -6,6 +6,49 @@ namespace OpenIdentityStack.Contract.Tests.Admin;
 public sealed class IdentityBoundaryResponseContractTests
 {
     [Fact]
+    public void UpdateUserUsesPutWithWritePermissionAndReturnsAnUpdateReceipt()
+    {
+        string contract = ReadContract();
+        string path = ContractPathBlock(contract, "/users/{userId}:");
+        path.ShouldNotContain("    patch:");
+        string put = Regex.Match(path, @"^    put:\r?\n[\s\S]*?(?=^    \w|\z)", RegexOptions.Multiline).Value;
+        put.ShouldContain("operationId: updateUser");
+        put.ShouldContain("x-required-permissions: ['users:write']");
+        put.ShouldMatch(@"requestBody:\s+required: true\s+content:\s+application/json:\s+schema:\s+\$ref: '#/components/schemas/UpdateUserRequest'");
+        put.ShouldMatch(@"'200':\s+description: .+\s+content:\s+application/json:\s+schema:\s+\$ref: '#/components/schemas/UpdateUserResponse'");
+        put.ShouldNotContain("#/components/schemas/UserResponse'");
+        foreach (string status in new[] { "400", "404", "409" })
+        {
+            put.ShouldMatch($@"'{status}':\s+description: .+\s+content:\s+application/json:\s+schema:\s+\$ref: '#/components/schemas/ErrorResponse'");
+        }
+
+        string response = Schema(contract, "UpdateUserResponse");
+        response.ShouldContain("required: [userId, updatedAt]");
+        response.ShouldMatch(@"userId:\s+type: string\s+format: uuid");
+        response.ShouldMatch(@"updatedAt:\s+type: string\s+format: date-time");
+    }
+
+    [Fact]
+    public void UpdateUserAcceptsOptionalDisplayNameAndProfileButNotEmailOrVerificationClaims()
+    {
+        string contract = ReadContract();
+        string request = Schema(contract, "UpdateUserRequest");
+        request.ShouldNotContain("required:");
+        request.ShouldContain("additionalProperties: false");
+        request.ShouldNotContain("email:");
+        request.ShouldMatch(@"displayName:\s+type: \[string, 'null'\]");
+        request.ShouldMatch(@"profile:\s+\$ref: '#/components/schemas/UserProfileRequest'");
+
+        string profile = Schema(contract, "UserProfileRequest");
+        profile.ShouldNotContain("email:");
+        profile.ShouldContain("preferredUsername:");
+        profile.ShouldMatch(@"address:\s+\$ref: '#/components/schemas/UserAddressRequest'");
+        Schema(contract, "UserAddressRequest").ShouldContain("streetAddress:");
+        profile.ShouldContain("phoneNumber:");
+        profile.ShouldMatch(@"phoneNumberVerified:\s+type: \[boolean, 'null'\]\s+enum: \[false, null\]");
+    }
+
+    [Fact]
     public void IdentityMigrationInventoryIsPartOfCanonicalAdminContract()
     {
         string contract = ReadContract();
