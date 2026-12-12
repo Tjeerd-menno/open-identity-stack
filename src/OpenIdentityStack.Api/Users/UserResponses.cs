@@ -102,6 +102,12 @@ public sealed record PasswordResetResponse(
     Guid UserId,
     DateTimeOffset ResetAt);
 
+/// <summary>Receipt for a role assigned to a user.</summary>
+public sealed record AssignRoleResponse(Guid UserId, Guid RoleId, DateTimeOffset AssignedAt);
+
+/// <summary>Receipt for a role removed from a user.</summary>
+public sealed record UnassignRoleResponse(Guid UserId, Guid RoleId, DateTimeOffset UnassignedAt);
+
 /// <summary>
 /// Response for a single upstream identity.
 /// </summary>

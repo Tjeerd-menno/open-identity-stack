@@ -1,4 +1,4 @@
-using OpenIdentityStack.TestSupport;
+using static OpenIdentityStack.Contract.Tests.Admin.AdminContract;
 
 namespace OpenIdentityStack.Contract.Tests.Admin;
 
@@ -104,18 +104,23 @@ public sealed class AdministrativeApprovalContractTests
     [InlineData("updateRole", "roles:write")]
     [InlineData("enableRole", "roles:write")]
     [InlineData("deleteRole", "roles:delete")]
-    public void RoleMutationDocumentsRuntimePermission(string operationId, string permission)
+    [InlineData("createUser", "users:write")]
+    [InlineData("disableUser", "users:disable")]
+    [InlineData("enableUser", "users:write")]
+    [InlineData("resetUserPassword", "users:reset-password")]
+    [InlineData("linkUpstreamIdentity", "users:write")]
+    [InlineData("unlinkUpstreamIdentity", "users:write")]
+    public void MutationDocumentsRuntimePermission(string operationId, string permission)
     {
-        string contract = ReadContract();
-        string marker = $"operationId: {operationId}";
-        int operation = contract.IndexOf(marker, StringComparison.Ordinal);
+        string[] lines = ReadContract().Split('\n');
+        int operation = Array.FindIndex(lines, line => line.TrimEnd() == $"      operationId: {operationId}");
         operation.ShouldBeGreaterThan(0);
-        int operationEnd = contract.IndexOf("operationId:", operation + marker.Length, StringComparison.Ordinal);
-        operationEnd.ShouldBeGreaterThan(operation);
 
-        contract[operation..operationEnd].ShouldContain($"x-required-permissions: ['{permission}']");
+        string[] permissions = lines.Skip(operation + 1)
+            .TakeWhile(line => string.IsNullOrWhiteSpace(line) || line.StartsWith("      ", StringComparison.Ordinal))
+            .Where(line => line.StartsWith("      x-required-permissions:", StringComparison.Ordinal))
+            .Select(line => line.Trim())
+            .ToArray();
+        permissions.ShouldBe(new[] { $"x-required-permissions: ['{permission}']" });
     }
-
-    private static string ReadContract() =>
-        RepositoryFiles.ReadAllText("contracts", "openapi", "001-openiddict-iam", "admin-api.yaml");
 }

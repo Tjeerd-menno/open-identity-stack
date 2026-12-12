@@ -461,6 +461,10 @@ public sealed class RolesEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
 
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        JsonNode receipt = (await response.Content.ReadFromJsonAsync<JsonNode>()).ShouldNotBeNull();
+        receipt["userId"].ShouldNotBeNull().GetValue<Guid>().ShouldBe(userId);
+        receipt["roleId"].ShouldNotBeNull().GetValue<Guid>().ShouldBe(roleId);
+        receipt["assignedAt"].ShouldNotBeNull().GetValue<DateTimeOffset>().ShouldNotBe(default);
     }
 
     [Fact]
@@ -477,6 +481,10 @@ public sealed class RolesEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
 
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        JsonNode receipt = (await response.Content.ReadFromJsonAsync<JsonNode>()).ShouldNotBeNull();
+        receipt["userId"].ShouldNotBeNull().GetValue<Guid>().ShouldBe(userId);
+        receipt["roleId"].ShouldNotBeNull().GetValue<Guid>().ShouldBe(roleId);
+        receipt["unassignedAt"].ShouldNotBeNull().GetValue<DateTimeOffset>().ShouldNotBe(default);
     }
 
     [Fact]
@@ -493,6 +501,9 @@ public sealed class RolesEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
 
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        JsonNode result = (await response.Content.ReadFromJsonAsync<JsonNode>()).ShouldNotBeNull();
+        result["userId"].ShouldNotBeNull().GetValue<Guid>().ShouldBe(userId);
+        result["roles"].ShouldNotBeNull().AsArray().ShouldContain(role => role!["id"]!.GetValue<Guid>() == roleId);
     }
 
     #endregion

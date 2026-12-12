@@ -1,5 +1,4 @@
-using System.Text.RegularExpressions;
-using OpenIdentityStack.TestSupport;
+using static OpenIdentityStack.Contract.Tests.Admin.AdminContract;
 
 namespace OpenIdentityStack.Contract.Tests.Admin;
 
@@ -11,7 +10,7 @@ public sealed class IdentityBoundaryResponseContractTests
         string contract = ReadContract();
         string path = ContractPathBlock(contract, "/users/{userId}:");
         path.ShouldNotContain("    patch:");
-        string put = Regex.Match(path, @"^    put:\r?\n[\s\S]*?(?=^    \w|\z)", RegexOptions.Multiline).Value;
+        string put = Operation(path, "put");
         put.ShouldContain("operationId: updateUser");
         put.ShouldContain("x-required-permissions: ['users:write']");
         put.ShouldMatch(@"requestBody:\s+required: true\s+content:\s+application/json:\s+schema:\s+\$ref: '#/components/schemas/UpdateUserRequest'");
@@ -135,13 +134,4 @@ public sealed class IdentityBoundaryResponseContractTests
         unlink.ShouldContain("operationId: unlinkUpstreamIdentity");
         unlink.ShouldContain("code: Forbidden.UpstreamIdentity.QuarantineRetentionRequired");
     }
-
-    private static string Schema(string contract, string name) =>
-        Regex.Match(contract, @"^    " + name + @":\r?\n[\s\S]*?(?=^    \w|\z)", RegexOptions.Multiline).Value;
-
-    private static string ContractPathBlock(string contract, string path) =>
-        Regex.Match(contract, @"^  " + Regex.Escape(path) + @"\r?\n[\s\S]*?(?=^  /|^components:|\z)", RegexOptions.Multiline).Value;
-
-    private static string ReadContract() =>
-        RepositoryFiles.ReadAllText("contracts", "openapi", "001-openiddict-iam", "admin-api.yaml");
 }
