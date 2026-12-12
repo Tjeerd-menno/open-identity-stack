@@ -1,0 +1,79 @@
+# The projects of this repository for CodeAlta: each [projects.<key>] is a folder that is a project of its own.
+# Edit it with `alta project manifest`, or in CodeAlta Desktop with Sub-projects… in the menu of the repository.
+
+[labels.backend]
+name = "Backend"
+color = "#2563EB"
+description = "Identity services and business logic"
+
+[labels.frontend]
+name = "Frontend"
+color = "#9333EA"
+description = "Operator interface and client library"
+
+[labels.platform]
+name = "Platform"
+color = "#059669"
+description = "Runtime orchestration and database lifecycle"
+
+[labels.engineering]
+name = "Engineering"
+color = "#EA580C"
+description = "Development tooling and specialized verification"
+
+[projects.api]
+path = "src/OpenIdentityStack.Api"
+name = "Identity API"
+labels = ["backend"]
+
+[projects.application]
+path = "src/OpenIdentityStack.Application"
+name = "Application"
+labels = ["backend"]
+
+[projects.domain]
+path = "src/OpenIdentityStack.Domain"
+name = "Domain"
+labels = ["backend"]
+
+[projects.infrastructure]
+path = "src/OpenIdentityStack.Infrastructure"
+name = "Infrastructure"
+labels = ["backend"]
+
+[projects.management-web]
+path = "src/OpenIdentityStack.ManagementWeb"
+name = "Management Web"
+labels = ["frontend"]
+
+[projects.admin-api-client]
+path = "src/frontend-packages/admin-api-client"
+name = "Admin API Client"
+labels = ["frontend"]
+
+[projects.apphost]
+path = "src/OpenIdentityStack.AppHost"
+name = "Aspire AppHost"
+labels = ["platform"]
+
+[projects.db-migrator]
+path = "src/OpenIdentityStack.DbMigrator"
+name = "Database Migrator"
+labels = ["platform"]
+
+[projects.analyzers]
+path = "src/OpenIdentityStack.Analyzers"
+name = "Roslyn Analyzers"
+labels = ["engineering"]
+optional = true
+
+[projects.e2e]
+path = "tests/OpenIdentityStack.ManagementWeb.E2ETests"
+name = "Browser E2E Tests"
+labels = ["engineering"]
+
+[projects.conformance]
+path = "tests/OpenIdentityStack.Conformance.Runner"
+name = "Conformance Runner"
+labels = ["engineering"]
+optional = true
