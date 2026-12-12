@@ -67,7 +67,7 @@ dotnet test tests/OpenIdentityStack.Infrastructure.Tests
 
 - [📊 Full Coverage Analysis](CODE_COVERAGE_ANALYSIS.md)
 - [📖 Coverage Guide & Examples](CODE_COVERAGE_GUIDE.md)
-- [🔧 Scripts](https://github.com/Tjeerd-menno/open-identity-stack/tree/main/scripts)
+- 🔧 Coverage scripts: [Linux/macOS](https://github.com/Tjeerd-menno/open-identity-stack/blob/main/scripts/coverage.sh) and [Windows](https://github.com/Tjeerd-menno/open-identity-stack/blob/main/scripts/coverage.ps1)
 
 ## Test Execution Status
 
