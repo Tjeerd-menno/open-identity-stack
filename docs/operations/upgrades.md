@@ -39,6 +39,12 @@ If migration or validation fails, keep traffic disabled and prefer a forward rep
 
 Fresh installations have no old API instances to drain; run the migrator before starting the API as usual.
 
+## Role deletion in 1.0
+
+Review existing operator roles and [administrative client grants](../security/administrative-client-access.md) before deploying the API and Management Web together. Grants are not rewritten. A caller with only `roles:write` now receives HTTP 403 on role deletion. A caller with `roles:delete` can now delete without `roles:write`. Matching wildcard grants retain access.
+
+Grant `roles:delete` only where deletion is intended, checking both the user's roles and the delegated client ceiling, or the machine ceiling for client credentials. See [role management permissions](../administration/users-and-roles.md#role-management-permissions) for console access. Rolling back the API restores the old write-based check.
+
 ## Pay special attention to
 
 - redirect URI changes for management web or integrated applications

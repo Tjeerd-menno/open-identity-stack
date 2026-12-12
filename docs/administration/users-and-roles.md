@@ -21,6 +21,14 @@ Start with a small set of platform roles such as:
 
 Keep day-to-day operator roles narrower than `super-admin`.
 
+## Role management permissions
+
+- `roles:read` opens the role list and details in Management Web.
+- `roles:write` allows creating and editing roles, not deleting them.
+- `roles:delete` allows deleting a custom role by ID. To delete from Management Web, also grant `roles:read`.
+
+Both `roles:*` and `*` include these permissions. System roles cannot be deleted.
+
 ## Permissions you can model
 
 The product currently defines permission families for:

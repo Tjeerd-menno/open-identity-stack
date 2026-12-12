@@ -99,16 +99,21 @@ public sealed class AdministrativeApprovalContractTests
         definition.ShouldContain("$ref: '#/components/schemas/AdministrativeApprovalProblemDetails'");
     }
 
-    [Fact]
-    public void EnableRoleDocumentsRuntimeWritePermission()
+    [Theory]
+    [InlineData("createRole", "roles:write")]
+    [InlineData("updateRole", "roles:write")]
+    [InlineData("enableRole", "roles:write")]
+    [InlineData("deleteRole", "roles:delete")]
+    public void RoleMutationDocumentsRuntimePermission(string operationId, string permission)
     {
         string contract = ReadContract();
-        int operation = contract.IndexOf("operationId: enableRole", StringComparison.Ordinal);
+        string marker = $"operationId: {operationId}";
+        int operation = contract.IndexOf(marker, StringComparison.Ordinal);
         operation.ShouldBeGreaterThan(0);
-        int operationEnd = contract.IndexOf("operationId:", operation + "operationId: enableRole".Length, StringComparison.Ordinal);
+        int operationEnd = contract.IndexOf("operationId:", operation + marker.Length, StringComparison.Ordinal);
         operationEnd.ShouldBeGreaterThan(operation);
 
-        contract[operation..operationEnd].ShouldContain("x-required-permissions: ['roles:write']");
+        contract[operation..operationEnd].ShouldContain($"x-required-permissions: ['{permission}']");
     }
 
     private static string ReadContract() =>

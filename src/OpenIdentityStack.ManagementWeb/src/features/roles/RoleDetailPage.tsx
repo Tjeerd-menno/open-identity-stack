@@ -11,7 +11,7 @@ import { ConfirmModal } from '@/components/ConfirmModal';
 import { BackLink, CenteredState, DetailHeader, ErrorState, MetaStrip, SectionCard } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { rolesWrite } from '@/lib/generated-permissions';
+import { rolesDelete, rolesWrite } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
 import { useSyncedForm } from '@/lib/use-synced-form';
 
@@ -31,7 +31,6 @@ export function RoleDetailPage() {
   const { roleId = '' } = useParams();
   const navigate = useNavigate();
   const auth = useAuth();
-  const canWrite = hasPermission(auth.permissions, rolesWrite);
 
   const roleQuery = useQuery({ queryKey: ['role', roleId], queryFn: () => api.roles.getRole(roleId) });
 
@@ -43,6 +42,8 @@ export function RoleDetailPage() {
   }
 
   const role = roleQuery.data;
+  const canWrite = !role.isSystemRole && hasPermission(auth.permissions, rolesWrite);
+  const canDelete = !role.isSystemRole && hasPermission(auth.permissions, rolesDelete);
 
   return (
     <div>
@@ -75,11 +76,11 @@ export function RoleDetailPage() {
         </Tabs.List>
 
         <Tabs.Panel value="permissions">
-          <RolePermissions role={role} canEdit={canWrite && !role.isSystemRole} />
+          <RolePermissions role={role} canEdit={canWrite} />
         </Tabs.Panel>
 
         <Tabs.Panel value="settings">
-          <RoleSettings role={role} canWrite={canWrite && !role.isSystemRole} onDeleted={() => navigate('/roles')} />
+          <RoleSettings role={role} canWrite={canWrite} canDelete={canDelete} onDeleted={() => navigate('/roles')} />
         </Tabs.Panel>
       </Tabs>
     </div>
@@ -216,7 +217,12 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
   );
 }
 
-function RoleSettings({ role, canWrite, onDeleted }: { role: Role; canWrite: boolean; onDeleted: () => void }) {
+function RoleSettings({ role, canWrite, canDelete, onDeleted }: {
+  role: Role;
+  canWrite: boolean;
+  canDelete: boolean;
+  onDeleted: () => void;
+}) {
   const queryClient = useQueryClient();
   const [confirmDeleteOpened, confirmDeleteControls] = useDisclosure(false);
   const form = useForm({
@@ -270,7 +276,7 @@ function RoleSettings({ role, canWrite, onDeleted }: { role: Role; canWrite: boo
         </form>
       </SectionCard>
 
-      {canWrite && (
+      {canDelete && (
         <SectionCard title="Danger zone" description="Deleting a role removes the permissions it grants from its members." danger>
           <Button
             color="red"
@@ -284,7 +290,7 @@ function RoleSettings({ role, canWrite, onDeleted }: { role: Role; canWrite: boo
       )}
 
       <ConfirmModal
-        opened={confirmDeleteOpened}
+        opened={canDelete && confirmDeleteOpened}
         title="Delete role"
         message={`Permanently delete ${role.displayName}? This cannot be undone.`}
         confirmLabel="Delete role"
