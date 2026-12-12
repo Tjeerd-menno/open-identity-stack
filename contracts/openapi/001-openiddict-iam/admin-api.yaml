@@ -12,7 +12,7 @@ info:
     
     ## Error Responses
     Errors use RFC 7807 Problem Details unless the operation specifies another response.
-  version: 3.0.0
+  version: 4.0.0
   contact:
     name: IAM Team
 
@@ -100,7 +100,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
-      x-required-permissions: ['users:create']
+      x-required-permissions: ['users:write']
 
   /users/identity-migration-inventory:
     get:
@@ -254,7 +254,7 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-      x-required-permissions: ['users:update']
+      x-required-permissions: ['users:disable']
 
   /users/{userId}/enable:
     parameters:
@@ -278,7 +278,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-      x-required-permissions: ['users:update']
+      x-required-permissions: ['users:write']
 
   /users/{userId}/reset-password:
     parameters:
@@ -310,7 +310,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-      x-required-permissions: ['users:update']
+      x-required-permissions: ['users:reset-password']
 
   /users/{userId}/upstream-identities:
     parameters:
@@ -363,7 +363,7 @@ paths:
                 title: Account linking denied
                 code: Forbidden.UpstreamIdentity.ProofRequired
                 detail: Linking an existing account requires proof of account control.
-      x-required-permissions: ['users:update']
+      x-required-permissions: ['users:write']
 
   /users/{userId}/upstream-identities/{providerId}:
     parameters:
@@ -397,7 +397,7 @@ paths:
                 detail: Quarantined identity evidence must be retained until a proof-based disposition is available.
         '404':
           $ref: '#/components/responses/NotFound'
-      x-required-permissions: ['users:update']
+      x-required-permissions: ['users:write']
 
   /users/{userId}/roles:
     parameters:
@@ -407,36 +407,50 @@ paths:
       tags: [Users]
       summary: List roles assigned to user
       operationId: listUserRoles
+      parameters:
+        - name: activeOnly
+          in: query
+          schema:
+            type: boolean
+            default: true
       responses:
         '200':
-          description: List of roles
+          description: User ID and assigned roles
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/RoleResponse'
+                $ref: '#/components/schemas/UserRolesResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-      x-required-permissions: ['users:read']
+      x-required-permissions: ['roles:read']
+
+  /users/{userId}/roles/{roleId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/RoleId'
 
     post:
       tags: [Users]
       summary: Assign role to user
       operationId: assignRoleToUser
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AssignRoleRequest'
+      parameters:
+        - name: X-OIS-Administrative-Approval
+          in: header
+          description: Required only for roles granting unrestricted access. A recently authenticated human administrator with unrestricted authority must acknowledge the grant.
+          schema:
+            type: string
+            enum: [acknowledge]
       responses:
-        '201':
+        '200':
           description: Role assigned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignRoleResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -449,18 +463,17 @@ paths:
           $ref: '#/components/responses/Conflict'
       x-required-permissions: ['roles:assign']
 
-  /users/{userId}/roles/{roleId}:
-    parameters:
-      - $ref: '#/components/parameters/UserId'
-      - $ref: '#/components/parameters/RoleId'
-
     delete:
       tags: [Users]
       summary: Unassign role from user
       operationId: unassignRoleFromUser
       responses:
-        '204':
+        '200':
           description: Role unassigned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnassignRoleResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -492,7 +505,7 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-      x-required-permissions: ['users:read']
+      x-required-permissions: ['groups:read']
 
   # ============================================================================
   # GROUPS
@@ -1936,13 +1949,45 @@ components:
           items:
             $ref: '#/components/schemas/UpstreamIdentityResponse'
 
-    AssignRoleRequest:
+    UserRolesResponse:
       type: object
-      required: [roleId]
+      required: [userId, roles]
       properties:
+        userId:
+          type: string
+          format: uuid
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleResponse'
+
+    AssignRoleResponse:
+      type: object
+      required: [userId, roleId, assignedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
         roleId:
           type: string
           format: uuid
+        assignedAt:
+          type: string
+          format: date-time
+
+    UnassignRoleResponse:
+      type: object
+      required: [userId, roleId, unassignedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        roleId:
+          type: string
+          format: uuid
+        unassignedAt:
+          type: string
+          format: date-time
 
     # Group schemas
     CreateGroupRequest:
@@ -1971,6 +2016,7 @@ components:
 
     GroupResponse:
       type: object
+      required: [id, name, description, parentGroupId, createdAt]
       properties:
         id:
           type: string
@@ -1978,9 +2024,9 @@ components:
         name:
           type: string
         description:
-          type: string
+          type: [string, 'null']
         parentGroupId:
-          type: string
+          type: [string, 'null']
           format: uuid
         createdAt:
           type: string
@@ -2079,19 +2125,25 @@ components:
 
     RoleResponse:
       type: object
+      required: [id, name, displayName, description, isSystemRole, isActive, permissions]
       properties:
         id:
           type: string
           format: uuid
         name:
           type: string
-        description:
+        displayName:
           type: string
+        description:
+          type: [string, 'null']
         isSystemRole:
           type: boolean
-        createdAt:
-          type: string
-          format: date-time
+        isActive:
+          type: boolean
+        permissions:
+          type: array
+          items:
+            type: string
 
     RoleListResponse:
       type: object

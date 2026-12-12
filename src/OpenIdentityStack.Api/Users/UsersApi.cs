@@ -108,7 +108,8 @@ internal static class UsersApi
 
         group.MapPost("{userId:guid}/roles/{roleId:guid}", AssignRole)
             .RequireAuthorization(Permissions.Roles.Assign)
-            .Produces(StatusCodes.Status200OK)
+            .Produces<AssignRoleResponse>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status400BadRequest)
             .Produces<AdministrativeApprovalProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")
             .Produces(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
@@ -117,7 +118,7 @@ internal static class UsersApi
 
         group.MapDelete("{userId:guid}/roles/{roleId:guid}", UnassignRole)
             .RequireAuthorization(Permissions.Roles.Assign)
-            .Produces(StatusCodes.Status200OK)
+            .Produces<UnassignRoleResponse>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound)
             .WithName("UnassignRole")
             .WithSummary("Unassigns a role from a user");
@@ -378,6 +379,8 @@ internal static class UsersApi
     private static async Task<IResult> AssignRole(
         HttpContext context,
         [FromServices] IAssignRoleUseCase assignRoleUseCase,
+        // Advertise the optional header in OpenAPI; AdministrativeActorContext reads it for approval.
+        [FromHeader(Name = Authorization.AdministrativeActorContext.ApprovalHeader)] string? administrativeApproval,
         Guid userId,
         Guid roleId)
     {
@@ -389,7 +392,7 @@ internal static class UsersApi
             return ErrorResultMapper.ToErrorResult(result.Error);
         }
 
-        return TypedResults.Ok(new { userId, roleId, assignedAt = DateTimeOffset.UtcNow });
+        return TypedResults.Ok(new AssignRoleResponse(userId, roleId, DateTimeOffset.UtcNow));
     }
 
     private static async Task<IResult> UnassignRole(
@@ -406,7 +409,7 @@ internal static class UsersApi
             return ErrorResultMapper.ToErrorResult(result.Error);
         }
 
-        return TypedResults.Ok(new { userId, roleId, unassignedAt = DateTimeOffset.UtcNow });
+        return TypedResults.Ok(new UnassignRoleResponse(userId, roleId, DateTimeOffset.UtcNow));
     }
 
     private static async Task<IResult> GetIdentityMigrationInventory(
