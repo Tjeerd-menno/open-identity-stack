@@ -12,6 +12,11 @@ namespace OpenIdentityStack.Infrastructure.Persistence.Roles;
 /// </summary>
 internal sealed class RoleRepository : IRoleRepository
 {
+    private static readonly CompiledPage<Role> defaultPage = new((db, skip, take) =>
+        db.Roles.AsNoTracking().Where(r => r.IsActive)
+            .OrderBy(r => r.Name)
+            .Skip(skip).Take(take));
+
     private readonly OpenIdentityStackDbContext dbContext;
 
     /// <summary>
@@ -98,6 +103,11 @@ internal sealed class RoleRepository : IRoleRepository
         string? search = null,
         CancellationToken cancellationToken = default)
     {
+        if (!includeInactive && string.IsNullOrWhiteSpace(search))
+        {
+            return await defaultPage.ReadAsync(this.dbContext, skip, take, cancellationToken);
+        }
+
         IQueryable<Role> query = this.dbContext.Roles.AsNoTracking();
 
         if (!includeInactive)

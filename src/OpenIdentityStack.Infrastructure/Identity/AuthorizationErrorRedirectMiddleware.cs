@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using OpenIddict.Server.AspNetCore;
@@ -21,7 +22,7 @@ public sealed class AuthorizationErrorRedirectMiddleware(RequestDelegate next)
     /// Intercepts OpenIddict authorization errors before they are written to the client and
     /// re-encodes them using the response mode the request asked for.
     /// </summary>
-    public async Task InvokeAsync(HttpContext context, IOpenIddictApplicationManager applicationManager)
+    public async Task InvokeAsync(HttpContext context)
     {
         if (!HttpMethods.IsGet(context.Request.Method)
             && !HttpMethods.IsPost(context.Request.Method))
@@ -36,6 +37,7 @@ public sealed class AuthorizationErrorRedirectMiddleware(RequestDelegate next)
             return;
         }
 
+        IOpenIddictApplicationManager applicationManager = context.RequestServices.GetRequiredService<IOpenIddictApplicationManager>();
         Stream originalBody = context.Response.Body;
         await using var responseBuffer = new MemoryStream();
         context.Response.Body = responseBuffer;

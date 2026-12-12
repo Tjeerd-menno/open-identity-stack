@@ -1,7 +1,10 @@
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage;
 using OpenIdentityStack.Domain.Groups;
+using OpenIdentityStack.Domain.Resources;
 using OpenIdentityStack.Domain.Roles;
 using OpenIdentityStack.Domain.Users;
 using AuthenticationSettingsEntity = OpenIdentityStack.Domain.Settings.AuthenticationSettings;
@@ -10,18 +13,39 @@ namespace OpenIdentityStack.Infrastructure.Persistence;
 
 public partial class OpenIdentityStackDbContext
 {
+    private sealed record AccessSnapshot(long Revision, bool ResourceVerified);
+
+    private static readonly ConditionalWeakTable<IModel, Func<OpenIdentityStackDbContext, CancellationToken, Task<AccessSnapshot>>> accessQueries = new();
     private long? authoritySnapshot;
 
-    internal async Task<long> CaptureAuthoritySnapshotAsync(CancellationToken cancellationToken)
+    internal async Task<(long Revision, bool ResourceVerified)> CaptureAuthoritySnapshotAsync(
+        bool verifyResource, CancellationToken cancellationToken)
     {
-        if (this.authoritySnapshot.HasValue) { return this.authoritySnapshot.Value; }
-        // A guarded use case must capture before mutation; stale tracked authorization reads
-        // cannot be reused under a newer revision.
+        // Reusing a mutation fence is not evidence that the resource is still available.
+        if (this.authoritySnapshot.HasValue) { return (this.authoritySnapshot.Value, false); }
         if (this.ChangeTracker.HasChanges()) { throw new InvalidOperationException("Capture administrative authority before modifying tracked entities."); }
-        long revision = await this.Set<AdministrativeAuthorityRevision>().AsNoTracking().Select(value => value.Revision).SingleAsync(cancellationToken);
+
+        AccessSnapshot snapshot;
+        if (verifyResource)
+        {
+            Func<OpenIdentityStackDbContext, CancellationToken, Task<AccessSnapshot>> query = accessQueries.GetValue(
+                this.Model, static _ => EF.CompileAsyncQuery((OpenIdentityStackDbContext db, CancellationToken _) =>
+                    db.Set<AdministrativeAuthorityRevision>().Select(value => new AccessSnapshot(
+                        value.Revision, db.ProtectedResources.Any(resource =>
+                            resource.Id == ProtectedResource.AdministrativeResourceId && resource.Enabled &&
+                            resource.Scope == ProtectedResource.AdministrativeScope &&
+                            resource.Audience == ProtectedResource.AdministrativeAudience))).Single()));
+            snapshot = await query(this, cancellationToken);
+        }
+        else
+        {
+            long revision = await this.Set<AdministrativeAuthorityRevision>().Select(value => value.Revision).SingleAsync(cancellationToken);
+            snapshot = new AccessSnapshot(revision, false);
+        }
+
         this.ChangeTracker.Clear();
-        this.authoritySnapshot = revision;
-        return revision;
+        this.authoritySnapshot = snapshot.Revision;
+        return (snapshot.Revision, snapshot.ResourceVerified);
     }
 
     private bool NeedsAuthorityFence() => this.ChangeTracker.Entries().Any(entry =>

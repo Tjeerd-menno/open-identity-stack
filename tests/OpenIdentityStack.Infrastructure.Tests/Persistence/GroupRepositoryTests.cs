@@ -105,7 +105,11 @@ public sealed class GroupRepositoryTests : IClassFixture<SqliteTestFixture>, IAs
         (IReadOnlyList<Group> items, int total) = await this._repository.ListAsync(1, 2, null);
 
         total.ShouldBe(3);
-        items.Count.ShouldBe(2);
+        items.Select(group => group.Name).ShouldBe(["group1", "group2"]);
+
+        (items, total) = await this._repository.ListAsync(2, 2, null);
+        total.ShouldBe(3);
+        items.Single().Name.ShouldBe("group3");
     }
 
     [Fact]

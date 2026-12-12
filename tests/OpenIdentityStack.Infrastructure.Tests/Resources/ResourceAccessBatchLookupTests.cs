@@ -51,6 +51,44 @@ public sealed class ResourceAccessBatchLookupTests : IAsyncLifetime
         await this.connection.DisposeAsync();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AccessSnapshot_ChecksResourceAndRevisionInOneQuery(bool present)
+    {
+        if (present)
+        {
+            await using OpenIdentityStackDbContext writer = new(this.options);
+            writer.Add(ProtectedResource.CreateAdministrative());
+            await writer.SaveChangesAsync();
+        }
+
+        (_, OpenIdentityStackDbContext db, SelectObserver observer) = this.OpenReader();
+        await using (db)
+        {
+            var snapshot = new AdministrativeAuthoritySnapshot(db);
+            (long revision, bool verified) = await snapshot.CaptureForAccessAsync();
+            verified.ShouldBe(present);
+            (await snapshot.CaptureAsync()).ShouldBe(revision);
+            observer.Commands.Single().ShouldContain("AdministrativeAuthorityRevision");
+            ResourceQueries(observer).Count.ShouldBe(1);
+        }
+    }
+
+    [Fact]
+    public async Task FindByScopesAsync_SingleScopeReadsCurrentDataWithoutTracking()
+    {
+        (ResourceAccessRepository repository, OpenIdentityStackDbContext db, SelectObserver observer) = this.OpenReader();
+        await using (db)
+        {
+            (await repository.FindByScopesAsync([this.orders.Scope])).Single().PermissionNamespaces.ShouldBe(["orders"]);
+            (await repository.FindByScopesAsync(["missing-batch"])).ShouldBeEmpty();
+            (await repository.FindByScopesAsync([this.payroll.Scope])).Single().Enabled.ShouldBeFalse();
+            db.ChangeTracker.Entries<ProtectedResource>().ShouldBeEmpty();
+            ResourceQueries(observer).Count.ShouldBe(3);
+        }
+    }
+
     [Fact]
     public async Task FindByScopesAsync_ReturnsEveryMatchInOneUntrackedQuery()
     {

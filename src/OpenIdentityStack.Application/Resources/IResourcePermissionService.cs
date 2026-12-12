@@ -10,7 +10,10 @@ public sealed record ResourceTokenRequest(
     IReadOnlyList<string>? OriginalPermissions = null,
     IReadOnlyList<string>? OriginalAudiences = null,
     IReadOnlyList<string>? UserPermissions = null,
-    long? AuthorityRevision = null);
+    long? AuthorityRevision = null)
+{
+    internal bool AdministrativeResourceVerified { get; init; }
+}
 
 public sealed record ResourceTokenProjection(
     IReadOnlyList<string> Audiences,
