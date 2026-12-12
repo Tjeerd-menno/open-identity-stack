@@ -11,8 +11,8 @@ info:
     Endpoints enforce RBAC. Required permissions are documented per operation.
     
     ## Error Responses
-    All errors follow RFC 7807 Problem Details format.
-  version: 2.0.0
+    Errors use RFC 7807 Problem Details unless the operation specifies another response.
+  version: 3.0.0
   contact:
     name: IAM Team
 
@@ -165,9 +165,13 @@ paths:
           $ref: '#/components/responses/NotFound'
       x-required-permissions: ['users:read']
 
-    patch:
+    put:
       tags: [Users]
-      summary: Update user
+      summary: Update a user's display name or profile
+      description: |
+        Replaces the unsupported PATCH documented in version 2. Use PUT with
+        users:write. This operation cannot change the email address.
+        Use GET to retrieve the full user after updating.
       operationId: updateUser
       requestBody:
         required: true
@@ -181,16 +185,30 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/UserResponse'
+                $ref: '#/components/schemas/UpdateUserResponse'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: Invalid display name, profile or phone verification assertion
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
-      x-required-permissions: ['users:update']
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Preferred username already in use
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      x-required-permissions: ['users:write']
 
     delete:
       tags: [Users]
@@ -1553,6 +1571,15 @@ components:
             $ref: '#/components/schemas/ProblemDetails'
 
   schemas:
+    ErrorResponse:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+
     ProblemDetails:
       type: object
       properties:
@@ -1628,14 +1655,101 @@ components:
 
     UpdateUserRequest:
       type: object
+      additionalProperties: false
       properties:
         displayName:
-          type: string
+          type: [string, 'null']
           maxLength: 256
-        email:
-          type: string
-          format: email
+          description: Null or blank leaves the display name unchanged.
+        profile:
+          $ref: '#/components/schemas/UserProfileRequest'
+
+    UserProfileRequest:
+      type: [object, 'null']
+      description: |
+        Omitted or null string fields keep their values. A blank string clears a
+        field. A supplied address replaces the entire address. Supplying a profile
+        object clears phone verification, even if the number is unchanged.
+      properties:
+        givenName:
+          type: [string, 'null']
           maxLength: 256
+        familyName:
+          type: [string, 'null']
+          maxLength: 256
+        middleName:
+          type: [string, 'null']
+          maxLength: 256
+        nickname:
+          type: [string, 'null']
+          maxLength: 256
+        preferredUsername:
+          type: [string, 'null']
+          maxLength: 64
+          description: Letters, digits, hyphens, underscores and periods only.
+        profile:
+          type: [string, 'null']
+          description: Absolute HTTP or HTTPS profile URL.
+        picture:
+          type: [string, 'null']
+          description: Absolute HTTP or HTTPS picture URL.
+        website:
+          type: [string, 'null']
+          description: Absolute HTTP or HTTPS website URL.
+        gender:
+          type: [string, 'null']
+          maxLength: 64
+        birthdate:
+          type: [string, 'null']
+          maxLength: 32
+        zoneInfo:
+          type: [string, 'null']
+          maxLength: 128
+        locale:
+          type: [string, 'null']
+          maxLength: 35
+        address:
+          $ref: '#/components/schemas/UserAddressRequest'
+        phoneNumber:
+          type: [string, 'null']
+          maxLength: 64
+        phoneNumberVerified:
+          type: [boolean, 'null']
+          enum: [false, null]
+          description: True is rejected. Phone verification requires independent evidence.
+
+    UserAddressRequest:
+      type: [object, 'null']
+      properties:
+        formatted:
+          type: [string, 'null']
+          maxLength: 512
+        streetAddress:
+          type: [string, 'null']
+          maxLength: 256
+        locality:
+          type: [string, 'null']
+          maxLength: 256
+        region:
+          type: [string, 'null']
+          maxLength: 256
+        postalCode:
+          type: [string, 'null']
+          maxLength: 64
+        country:
+          type: [string, 'null']
+          maxLength: 256
+
+    UpdateUserResponse:
+      type: object
+      required: [userId, updatedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        updatedAt:
+          type: string
+          format: date-time
 
     UserResponse:
       type: object
