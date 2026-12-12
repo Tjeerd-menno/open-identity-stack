@@ -1,4 +1,4 @@
-"""Regression checks for release input at the PowerShell parser boundary."""
+"""Offline regression checks for release validation and publishing."""
 
 import os
 import subprocess
@@ -7,12 +7,14 @@ import unittest
 from pathlib import Path
 
 
-WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/release.yml"
+WORKFLOW = (Path(__file__).resolve().parents[1] / ".github/workflows/release.yml").read_text(
+    encoding="utf-8"
+)
 INSTALLER = Path(__file__).resolve().parents[1] / "deploy/windows-service/install-open-identity-stack.ps1"
 
 
-def pwsh_steps():
-    lines = WORKFLOW.read_text(encoding="utf-8").splitlines()
+def pwsh_steps(workflow=WORKFLOW):
+    lines = workflow.splitlines()
     steps = []
     for index, line in enumerate(lines):
         if line != "        shell: pwsh":
@@ -78,6 +80,19 @@ class ReleaseWorkflowSecurityTests(unittest.TestCase):
                     self.assertEqual(0, result.returncode, result.stderr)
                     self.assertIn(f"RELEASE_TAG={version}", env_file)
                     self.assertIn(f"PACKAGE_VERSION={version[1:]}", env_file)
+
+    def test_release_upload_uses_validated_prerelease_status(self):
+        windows_job = WORKFLOW.split("\n  windows-service:\n", 1)[1]
+        script = dict(pwsh_steps(windows_job))["Resolve and validate release version"]
+        for version, expected in (("v1.0.0-rc.3", "true"), ("v1.0.0", "false")):
+            with self.subTest(version=version):
+                result, env_file, _ = self.run_validation(script, version)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIn(f"IS_PRERELEASE={expected}", env_file.splitlines())
+
+        upload = windows_job.split("uses: softprops/action-gh-release@", 1)[1]
+        inputs = upload.split("\n      - ", 1)[0].splitlines()
+        self.assertIn("          prerelease: ${{ env.IS_PRERELEASE }}", inputs)
 
     def test_validation_rejects_quotes_and_subexpressions_without_execution(self):
         for name, script in pwsh_steps():

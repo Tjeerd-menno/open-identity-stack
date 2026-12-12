@@ -131,6 +131,8 @@ jobs:
           }
           "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append
           "PACKAGE_VERSION=$($tag.TrimStart('v'))" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $isPrerelease = $tag.Contains('-') ? 'true' : 'false'
+          "IS_PRERELEASE=$isPrerelease" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -159,3 +161,4 @@ jobs:
             open-identity-stack-api-win-x64-${{ env.RELEASE_TAG }}.zip
             open-identity-stack-api-win-x64-${{ env.RELEASE_TAG }}.zip.sha256
           tag_name: ${{ env.RELEASE_TAG }}
+          prerelease: ${{ env.IS_PRERELEASE }}
