@@ -58,7 +58,7 @@ internal static class UsersApi
 
         group.MapPut("{id:guid}", UpdateUser)
             .RequireAuthorization(Permissions.Users.Write)
-            .Produces(StatusCodes.Status200OK)
+            .Produces<UpdateUserResponse>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound)
             .WithName("UpdateUser")
@@ -265,7 +265,7 @@ internal static class UsersApi
             return ErrorResultMapper.ToErrorResult(result.Error);
         }
 
-        return TypedResults.Ok(new { userId = id, updatedAt = result.Value.UpdatedAt });
+        return TypedResults.Ok(new UpdateUserResponse(id, result.Value.UpdatedAt));
     }
 
     private static async Task<IResult> DeleteUser(

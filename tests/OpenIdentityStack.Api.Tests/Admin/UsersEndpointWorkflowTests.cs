@@ -195,7 +195,7 @@ public sealed class UsersEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
     }
 
     [Fact]
-    public async Task UpdateUser_WithValidRequest_Returns200Ok()
+    public async Task UpdateUser_WithValidRequest_ReturnsUserIdAndUpdateTime()
     {
         // Arrange
         (Guid userId, string _) = await this.CreateUserAsync();
@@ -206,6 +206,11 @@ public sealed class UsersEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
 
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Content.Headers.ContentType?.MediaType.ShouldBe("application/json");
+        JsonNode? receipt = await response.Content.ReadFromJsonAsync<JsonNode>();
+        receipt.ShouldNotBeNull();
+        receipt["userId"]!.GetValue<Guid>().ShouldBe(userId);
+        receipt["updatedAt"]!.GetValue<DateTimeOffset>().ShouldNotBe(default);
     }
 
     [Fact]

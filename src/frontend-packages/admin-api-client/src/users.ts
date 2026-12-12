@@ -94,6 +94,11 @@ export type UpdateUserRequest = {
   displayName: string;
 };
 
+export type UpdateUserResponse = {
+  userId: string;
+  updatedAt: string;
+};
+
 export type DisableUserRequest = {
   reason: string;
 };
@@ -117,7 +122,7 @@ export type UsersContract = {
   getUsers: (params?: UserListParams) => Promise<PaginatedResponse<UserListItem>>;
   getUser: (userId: string) => Promise<User>;
   createUser: (data: CreateUserRequest) => Promise<User>;
-  updateUser: (userId: string, data: UpdateUserRequest) => Promise<User>;
+  updateUser: (userId: string, data: UpdateUserRequest) => Promise<UpdateUserResponse>;
   disableUser: (userId: string, data: DisableUserRequest) => Promise<UserStatusChangeResponse>;
   enableUser: (userId: string) => Promise<UserStatusChangeResponse>;
   deleteUser: (userId: string) => Promise<void>;
@@ -144,7 +149,7 @@ export function createUsersContract(client: AdminApiClient): UsersContract {
     getUsers: (params?: UserListParams) => client.get<PaginatedResponse<UserListItem>>('/api/admin/users', params),
     getUser: (userId) => client.get<User>(`/api/admin/users/${userId}`),
     createUser: (data) => client.post<User>('/api/admin/users', data),
-    updateUser: (userId, data) => client.put<User>(`/api/admin/users/${userId}`, data),
+    updateUser: (userId, data) => client.put<UpdateUserResponse>(`/api/admin/users/${userId}`, data),
     disableUser: (userId, data) => client.post<UserStatusChangeResponse>(`/api/admin/users/${userId}/disable`, data),
     enableUser: (userId) => client.post<UserStatusChangeResponse>(`/api/admin/users/${userId}/enable`),
     deleteUser: (userId) => client.delete<void>(`/api/admin/users/${userId}`),
