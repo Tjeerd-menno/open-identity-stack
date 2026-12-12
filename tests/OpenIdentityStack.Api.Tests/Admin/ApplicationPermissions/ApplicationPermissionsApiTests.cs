@@ -355,6 +355,72 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : IAs
         json["error"]!.GetValue<string>().ShouldBe("PermissionManifest.EndpointInvalid");
     }
 
+    [Theory]
+    [InlineData("?tenant=orders")]
+    [InlineData("#section")]
+    public async Task ImportApplicationManifest_WhenEndpointHasQueryOrFragment_ReturnsBadRequest(string suffix)
+    {
+        string applicationIdentifier = $"orders-{Guid.NewGuid():N}"[..20];
+        await using RemoteManifestFixtureServer server = await RemoteManifestFixtureServer.StartAsync(
+            CreateManifestJson(applicationIdentifier, "1.0.0", [("order:read", "Read orders")]));
+
+        HttpResponseMessage response = await this.SendRequestAsync(
+            HttpMethod.Post,
+            "/api/admin/application-permissions/applications/import",
+            new { Endpoint = $"{server.BaseUrl}/.well-known/permissions{suffix}" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        JsonNode json = await ReadJsonAsync(response);
+        json["error"]!.GetValue<string>().ShouldBe("PermissionManifest.EndpointInvalid");
+    }
+
+    [Theory]
+    [InlineData("/.well-known/Permissions")]
+    [InlineData("/.Well-Known/permissions")]
+    public async Task ImportApplicationManifest_WhenEndpointPathCasingIsNotCanonical_ReturnsBadRequest(string path)
+    {
+        string applicationIdentifier = $"orders-{Guid.NewGuid():N}"[..20];
+        await using RemoteManifestFixtureServer server = await RemoteManifestFixtureServer.StartAsync(
+            CreateManifestJson(applicationIdentifier, "1.0.0", [("order:read", "Read orders")]));
+
+        HttpResponseMessage response = await this.SendRequestAsync(
+            HttpMethod.Post,
+            "/api/admin/application-permissions/applications/import",
+            new { Endpoint = $"{server.BaseUrl}{path}" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        JsonNode json = await ReadJsonAsync(response);
+        json["error"]!.GetValue<string>().ShouldBe("PermissionManifest.EndpointInvalid");
+    }
+
+    /// <summary>
+    /// An import must fetch exactly the URL the admin supplied, or fetch nothing and reject it. Both of #674's
+    /// intermediate versions broke this silently: first the query string was dropped from the request, then a
+    /// case-insensitive suffix check let the fetcher request its lowercase /.well-known/permissions instead.
+    /// The fixture server records the request target it actually received, so a rewritten URL cannot pass.
+    /// </summary>
+    [Theory]
+    [InlineData("/.well-known/permissions", true)]
+    [InlineData("/.well-known/permissions?tenant=orders", false)]
+    [InlineData("/.well-known/permissions#section", false)]
+    [InlineData("/.well-known/Permissions", false)]
+    [InlineData("/.Well-Known/permissions", false)]
+    [InlineData("/.WELL-KNOWN/PERMISSIONS", false)]
+    public async Task ImportApplicationManifest_FetchesTheSuppliedUrlOrNothing(string suppliedPathAndSuffix, bool expectFetched)
+    {
+        string applicationIdentifier = $"orders-{Guid.NewGuid():N}"[..20];
+        await using RemoteManifestFixtureServer server = await RemoteManifestFixtureServer.StartAsync(
+            CreateManifestJson(applicationIdentifier, "1.0.0", [("order:read", "Read orders")]));
+
+        HttpResponseMessage response = await this.SendRequestAsync(
+            HttpMethod.Post,
+            "/api/admin/application-permissions/applications/import",
+            new { Endpoint = $"{server.BaseUrl}{suppliedPathAndSuffix}" });
+
+        server.RequestedTargets.ShouldBe(expectFetched ? [suppliedPathAndSuffix] : []);
+        response.StatusCode.ShouldBe(expectFetched ? HttpStatusCode.Created : HttpStatusCode.BadRequest);
+    }
+
     [Fact]
     public async Task ImportApplicationManifest_WhenEndpointIsLoopbackIp_ReturnsBadRequest()
     {
@@ -366,6 +432,38 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : IAs
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         JsonNode json = await ReadJsonAsync(response);
         json["error"]!.GetValue<string>().ShouldBe("PermissionManifest.EndpointFetchFailed");
+    }
+
+    [Fact]
+    public async Task ImportApplicationManifest_WhenManifestExceedsSizeLimit_ReturnsBadRequest()
+    {
+        string manifestJson = CreateManifestJson($"orders-{Guid.NewGuid():N}"[..20], "1.0.0", [("order:read", "Read orders")]);
+        await using RemoteManifestFixtureServer server = await RemoteManifestFixtureServer.StartAsync(
+            manifestJson + new string(' ', 300 * 1024));
+
+        HttpResponseMessage response = await this.SendRequestAsync(
+            HttpMethod.Post,
+            "/api/admin/application-permissions/applications/import",
+            new { Endpoint = $"{server.BaseUrl}/.well-known/permissions" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        JsonNode json = await ReadJsonAsync(response);
+        json["error"]!.GetValue<string>().ShouldBe("PermissionManifest.EndpointFetchFailed");
+    }
+
+    [Fact]
+    public async Task ImportApplicationManifest_WhenManifestIsNotJson_ReturnsInvalidJson()
+    {
+        await using RemoteManifestFixtureServer server = await RemoteManifestFixtureServer.StartAsync("not a manifest");
+
+        HttpResponseMessage response = await this.SendRequestAsync(
+            HttpMethod.Post,
+            "/api/admin/application-permissions/applications/import",
+            new { Endpoint = $"{server.BaseUrl}/.well-known/permissions" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        JsonNode json = await ReadJsonAsync(response);
+        json["error"]!.GetValue<string>().ShouldBe("PermissionManifest.InvalidJson");
     }
 
     private async Task<Guid> CreateApplicationAsync(string applicationIdentifier)
@@ -529,6 +627,7 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : IAs
         private readonly HttpListener listener;
         private readonly CancellationTokenSource cancellationTokenSource = new();
         private readonly Task listenTask;
+        private readonly List<string> requestedTargets = [];
         private string responseJson;
 
         private RemoteManifestFixtureServer(HttpListener listener, string baseUrl, string responseJson)
@@ -540,6 +639,18 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : IAs
         }
 
         public string BaseUrl { get; }
+
+        /// <summary>The raw request target (path and query) of every request the server received, in order.</summary>
+        public IReadOnlyList<string> RequestedTargets
+        {
+            get
+            {
+                lock (this.requestedTargets)
+                {
+                    return [.. this.requestedTargets];
+                }
+            }
+        }
 
         public void UpdateResponseJson(string updatedResponseJson)
         {
@@ -582,6 +693,11 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : IAs
             while (!this.cancellationTokenSource.IsCancellationRequested)
             {
                 HttpListenerContext context = await this.listener.GetContextAsync();
+                lock (this.requestedTargets)
+                {
+                    this.requestedTargets.Add(context.Request.RawUrl ?? string.Empty);
+                }
+
                 if (!string.Equals(context.Request.Url?.AbsolutePath, "/.well-known/permissions", StringComparison.Ordinal))
                 {
                     context.Response.StatusCode = (int)HttpStatusCode.NotFound;

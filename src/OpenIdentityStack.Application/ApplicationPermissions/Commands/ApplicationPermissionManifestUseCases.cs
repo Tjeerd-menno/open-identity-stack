@@ -25,27 +25,24 @@ public sealed class ApplicationPermissionManifestUseCases
 
     private readonly IApplicationPermissionRegistryRepository repository;
     private readonly IApplicationPermissionAuthorizationService authorizationService;
-    private readonly IApplicationPermissionAuditWriter auditWriter;
     private readonly IDateTimeProvider dateTimeProvider;
     private readonly IPermissionAssignmentStore permissionAssignmentStore;
-    private readonly IApplicationPermissionTransactionRunner transactionRunner;
+    private readonly ApplicationPermissionTransactions transactions;
     private readonly IRemotePermissionManifestFetcher? remoteManifestFetcher;
 
     internal ApplicationPermissionManifestUseCases(
         IApplicationPermissionRegistryRepository repository,
         IApplicationPermissionAuthorizationService authorizationService,
-        IApplicationPermissionAuditWriter auditWriter,
         IDateTimeProvider dateTimeProvider,
         IPermissionAssignmentStore permissionAssignmentStore,
-        IApplicationPermissionTransactionRunner transactionRunner,
+        ApplicationPermissionTransactions transactions,
         IRemotePermissionManifestFetcher? remoteManifestFetcher = null)
     {
         this.repository = repository;
         this.authorizationService = authorizationService;
-        this.auditWriter = auditWriter;
         this.dateTimeProvider = dateTimeProvider;
         this.permissionAssignmentStore = permissionAssignmentStore;
-        this.transactionRunner = transactionRunner;
+        this.transactions = transactions;
         this.remoteManifestFetcher = remoteManifestFetcher;
     }
 
@@ -64,7 +61,7 @@ public sealed class ApplicationPermissionManifestUseCases
 
         if (!await this.authorizationService.CanRegisterApplicationAsync(command.ActorId, cancellationToken).ConfigureAwait(false))
         {
-            await this.auditWriter.WriteAsync("CreateApplicationPermissionManifest", command.ActorId, null, "Denied", cancellationToken).ConfigureAwait(false);
+            await this.transactions.Audit.WriteAsync("CreateApplicationPermissionManifest", command.ActorId, null, "Denied", cancellationToken).ConfigureAwait(false);
             return DomainError.Forbidden("PermissionManifest.Forbidden", "Actor cannot register application permissions.");
         }
 
@@ -102,7 +99,7 @@ public sealed class ApplicationPermissionManifestUseCases
         RegisteredApplication application = applicationResult.Value;
         await this.repository.AddAsync(application, cancellationToken).ConfigureAwait(false);
         await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await this.auditWriter.WriteAsync("CreateApplicationPermissionManifest", command.ActorId, application.Id.Value.ToString(), "Succeeded", cancellationToken).ConfigureAwait(false);
+        await this.transactions.Audit.WriteAsync("CreateApplicationPermissionManifest", command.ActorId, application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
         return MapToDto(application);
     }
 
@@ -170,13 +167,13 @@ public sealed class ApplicationPermissionManifestUseCases
         }
 
         await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await this.auditWriter.WriteAsync("ApplyApplicationPermissionManifest", command.ActorId, application.Id.Value.ToString(), "Succeeded", cancellationToken).ConfigureAwait(false);
+        await this.transactions.Audit.WriteAsync("ApplyApplicationPermissionManifest", command.ActorId, application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
         return MapToDto(application);
     }
 
     public async Task<Result<ManifestPreviewDto>> PreviewChangesAsync(ApplyApplicationPermissionManifestCommand command, CancellationToken cancellationToken = default)
     {
-        Result<ManifestChangePlan> planResult = await this.CreateManifestChangePlanAsync(command, cancellationToken).ConfigureAwait(false);
+        Result<ManifestChangePlan> planResult = await this.CreateManifestChangePlanAsync(command, this.transactions.Audit, cancellationToken).ConfigureAwait(false);
         if (planResult.IsFailure)
         {
             return planResult.Error;
@@ -202,22 +199,9 @@ public sealed class ApplicationPermissionManifestUseCases
 
     public async Task<Result<ManifestApplyDto>> ApplyChangesAsync(ApplyApplicationPermissionManifestCommand command, CancellationToken cancellationToken = default)
     {
-        bool accessDenied = false;
-        Result<ManifestApplyDto> result = await this.transactionRunner
-            .ExecuteAsync(token => this.ApplyChangesCoreAsync(command, () => accessDenied = true, token), cancellationToken)
+        return await this.transactions
+            .ExecuteAsync((audit, token) => this.ApplyChangesCoreAsync(command, audit, token), cancellationToken)
             .ConfigureAwait(false);
-
-        if (accessDenied)
-        {
-            await this.auditWriter.WriteAsync(
-                "ApplyApplicationPermissionManifest",
-                command.ActorId,
-                command.ApplicationId.ToString(),
-                "Denied",
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        return result;
     }
 
     public async Task<Result<ManifestPreviewDto>> PreviewRemoteChangesAsync(RemoteApplicationPermissionManifestCommand command, CancellationToken cancellationToken = default)
@@ -253,7 +237,7 @@ public sealed class ApplicationPermissionManifestUseCases
 
         if (!await this.authorizationService.CanManageApplicationAsync(command.ActorId, application, cancellationToken).ConfigureAwait(false))
         {
-            await this.auditWriter.WriteAsync("ApplyApplicationPermissionManifest", command.ActorId, application.Id.Value.ToString(), "Denied", cancellationToken).ConfigureAwait(false);
+            await this.transactions.Audit.WriteAsync("ApplyApplicationPermissionManifest", command.ActorId, application.Id.Value.ToString(), "Denied", cancellationToken).ConfigureAwait(false);
             return DomainError.Forbidden("PermissionManifest.Forbidden", "Actor cannot manage this registered application.");
         }
 
@@ -284,10 +268,10 @@ public sealed class ApplicationPermissionManifestUseCases
 
     private async Task<Result<ManifestApplyDto>> ApplyChangesCoreAsync(
         ApplyApplicationPermissionManifestCommand command,
-        Action onAccessDenied,
+        ApplicationPermissionAudit audit,
         CancellationToken cancellationToken)
     {
-        Result<ManifestChangePlan> planResult = await this.CreateManifestChangePlanAsync(command, cancellationToken, onAccessDenied).ConfigureAwait(false);
+        Result<ManifestChangePlan> planResult = await this.CreateManifestChangePlanAsync(command, audit, cancellationToken).ConfigureAwait(false);
         if (planResult.IsFailure)
         {
             return planResult.Error;
@@ -299,7 +283,7 @@ public sealed class ApplicationPermissionManifestUseCases
         {
             if (!await this.authorizationService.CanAdministerRegistryAsync(command.ActorId, cancellationToken).ConfigureAwait(false))
             {
-                onAccessDenied();
+                await audit.WriteAsync("ApplyApplicationPermissionManifest", command.ActorId, command.ApplicationId.ToString(), "Denied", cancellationToken).ConfigureAwait(false);
                 return DomainError.Forbidden("PermissionManifest.Forbidden", "Actor cannot remove application permissions.");
             }
 
@@ -374,7 +358,7 @@ public sealed class ApplicationPermissionManifestUseCases
         }
 
         await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await this.auditWriter.WriteAsync("ApplyApplicationPermissionManifest", command.ActorId, plan.Application.Id.Value.ToString(), "Succeeded", cancellationToken).ConfigureAwait(false);
+        await audit.WriteAsync("ApplyApplicationPermissionManifest", command.ActorId, plan.Application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
 
         var removedDtos = plan.Removals.Select(permission => ToPermissionDto(plan.Application, permission)).ToList();
         var operationResult = new DestructiveOperationResultDto(
@@ -399,7 +383,8 @@ public sealed class ApplicationPermissionManifestUseCases
         Result<RegisteredApplication> preconditions = await this.ValidateManifestUpdatePreconditionsAsync(
             command,
             allowEmptyPermissions: false,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+            this.transactions.Audit,
+            cancellationToken).ConfigureAwait(false);
         if (preconditions.IsFailure)
         {
             return preconditions.Error;
@@ -417,14 +402,14 @@ public sealed class ApplicationPermissionManifestUseCases
 
     private async Task<Result<ManifestChangePlan>> CreateManifestChangePlanAsync(
         ApplyApplicationPermissionManifestCommand command,
-        CancellationToken cancellationToken,
-        Action? onAccessDenied = null)
+        ApplicationPermissionAudit audit,
+        CancellationToken cancellationToken)
     {
         Result<RegisteredApplication> preconditions = await this.ValidateManifestUpdatePreconditionsAsync(
             command,
             allowEmptyPermissions: true,
-            cancellationToken: cancellationToken,
-            onAccessDenied: onAccessDenied).ConfigureAwait(false);
+            audit,
+            cancellationToken).ConfigureAwait(false);
         if (preconditions.IsFailure)
         {
             return preconditions.Error;
@@ -480,8 +465,8 @@ public sealed class ApplicationPermissionManifestUseCases
     private async Task<Result<RegisteredApplication>> ValidateManifestUpdatePreconditionsAsync(
         ApplyApplicationPermissionManifestCommand command,
         bool allowEmptyPermissions,
-        CancellationToken cancellationToken,
-        Action? onAccessDenied = null)
+        ApplicationPermissionAudit audit,
+        CancellationToken cancellationToken)
     {
         Result validation = ApplicationPermissionManifestValidator.Validate(command.Manifest, null, allowEmptyPermissions);
         if (validation.IsFailure)
@@ -497,15 +482,7 @@ public sealed class ApplicationPermissionManifestUseCases
 
         if (!await this.authorizationService.CanManageApplicationAsync(command.ActorId, application, cancellationToken).ConfigureAwait(false))
         {
-            if (onAccessDenied is null)
-            {
-                await this.auditWriter.WriteAsync("ApplyApplicationPermissionManifest", command.ActorId, application.Id.Value.ToString(), "Denied", cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                onAccessDenied();
-            }
-
+            await audit.WriteAsync("ApplyApplicationPermissionManifest", command.ActorId, application.Id.Value.ToString(), "Denied", cancellationToken).ConfigureAwait(false);
             return DomainError.Forbidden("PermissionManifest.Forbidden", "Actor cannot manage this registered application.");
         }
 

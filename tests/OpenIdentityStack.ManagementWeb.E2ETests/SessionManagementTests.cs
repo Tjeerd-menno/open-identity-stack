@@ -32,7 +32,7 @@ public sealed class SessionManagementTests : ManagementWebPageTest
     {
         await GotoAsync("/sessions");
         await Page.GetByRole(AriaRole.Heading, new() { Name = "Sessions", Exact = true }).WaitForAsync();
-        await Page.GetByText(_primaryIp).WaitForAsync();
+        await Page.GetByText(_primaryIp, new() { Exact = true }).WaitForAsync();
         ILocator statusFilter = Page.GetByLabel("Status");
         await statusFilter.WaitForAsync();
         (await statusFilter.IsVisibleAsync()).ShouldBeTrue();
@@ -42,9 +42,9 @@ public sealed class SessionManagementTests : ManagementWebPageTest
     public async Task OperatorCanRevokeASession()
     {
         await GotoAsync("/sessions");
-        await Page.GetByText(_primaryIp).WaitForAsync();
+        await Page.GetByText(_primaryIp, new() { Exact = true }).WaitForAsync();
 
-        ILocator row = Page.Locator("tbody tr", new() { Has = Page.GetByText(_primaryIp) }).First;
+        ILocator row = Page.Locator("tbody tr", new() { Has = Page.GetByText(_primaryIp, new() { Exact = true }) }).First;
         await row.GetByRole(AriaRole.Button, new() { Name = "Row actions" }).ClickAsync();
         await Page.GetByRole(AriaRole.Menuitem, new() { Name = "Revoke session", Exact = true }).ClickAsync();
         ILocator dialog = Page.GetByRole(AriaRole.Dialog);
@@ -59,12 +59,12 @@ public sealed class SessionManagementTests : ManagementWebPageTest
     public async Task StatusFilterDrivesTheSessionsQuery()
     {
         await GotoAsync("/sessions");
-        await Page.GetByText(_primaryIp).WaitForAsync();
+        await Page.GetByText(_primaryIp, new() { Exact = true }).WaitForAsync();
 
         // The seeded sessions are Active; filtering to Revoked removes them from the list.
         await Page.GetByLabel("Status").SelectOptionAsync("Revoked");
 
-        ILocator primaryRow = Page.GetByText(_primaryIp);
+        ILocator primaryRow = Page.GetByText(_primaryIp, new() { Exact = true });
         await primaryRow.WaitForAsync(new() { State = WaitForSelectorState.Detached });
         await Page.GetByRole(AriaRole.Button, new() { Name = "Clear Status", Exact = true }).WaitForAsync();
         (await primaryRow.IsVisibleAsync()).ShouldBeFalse();
@@ -74,7 +74,7 @@ public sealed class SessionManagementTests : ManagementWebPageTest
     public async Task SearchDrivesTheSessionsQuery()
     {
         await GotoAsync("/sessions");
-        await Page.GetByText(_primaryIp).WaitForAsync();
+        await Page.GetByText(_primaryIp, new() { Exact = true }).WaitForAsync();
 
         // Wait for the concrete search response so temporary loading rows cannot satisfy the assertion.
         IResponse matchingResponse = await Page.RunAndWaitForResponseAsync(
@@ -87,8 +87,8 @@ public sealed class SessionManagementTests : ManagementWebPageTest
         matchingPayload["items"]!.AsArray().Count.ShouldBe(1);
         matchingPayload["items"]![0]!["ipAddress"]!.GetValue<string>().ShouldBe(_primaryIp);
         matchingPayload["totalCount"]!.GetValue<int>().ShouldBe(1);
-        await Assertions.Expect(Page.GetByText(_primaryIp)).ToBeVisibleAsync();
-        await Assertions.Expect(Page.GetByText(_secondaryIp)).ToHaveCountAsync(0);
+        await Assertions.Expect(Page.GetByText(_primaryIp, new() { Exact = true })).ToBeVisibleAsync();
+        await Assertions.Expect(Page.GetByText(_secondaryIp, new() { Exact = true })).ToHaveCountAsync(0);
 
         string search = $"no-such-session-{Unique}";
         IResponse response = await Page.RunAndWaitForResponseAsync(
@@ -101,7 +101,7 @@ public sealed class SessionManagementTests : ManagementWebPageTest
         payload["items"]!.AsArray().Count.ShouldBe(0);
         payload["totalCount"]!.GetValue<int>().ShouldBe(0);
         await Assertions.Expect(Page.GetByText("No sessions", new() { Exact = true })).ToBeVisibleAsync();
-        ILocator primaryRow = Page.GetByText(_primaryIp);
+        ILocator primaryRow = Page.GetByText(_primaryIp, new() { Exact = true });
         await Assertions.Expect(primaryRow).ToHaveCountAsync(0);
     }
 }

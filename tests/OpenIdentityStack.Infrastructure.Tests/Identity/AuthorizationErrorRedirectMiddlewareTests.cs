@@ -274,6 +274,7 @@ public sealed class AuthorizationErrorRedirectMiddlewareTests
 
         // Act
         await InvokeAsync(context);
+        context.RequestServices.DidNotReceive().GetService(typeof(IOpenIddictApplicationManager));
 
         // Assert
         context.Response.StatusCode.ShouldBe(StatusCodes.Status400BadRequest);
@@ -298,7 +299,10 @@ public sealed class AuthorizationErrorRedirectMiddlewareTests
             await response.WriteAsync((string)downstream.Items["body"]!);
         });
 
-        return middleware.InvokeAsync(context, _applicationManager);
+        IServiceProvider services = Substitute.For<IServiceProvider>();
+        services.GetService(typeof(IOpenIddictApplicationManager)).Returns(_applicationManager);
+        context.RequestServices = services;
+        return middleware.InvokeAsync(context);
     }
 
     private static DefaultHttpContext CreateAuthorizationContext(

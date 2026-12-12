@@ -1,4 +1,5 @@
 using OpenIdentityStack.Application.Abstractions;
+using OpenIdentityStack.Application.ApplicationPermissions;
 using OpenIdentityStack.Application.ApplicationPermissions.Commands;
 using OpenIdentityStack.Application.ApplicationPermissions.Dtos;
 using OpenIdentityStack.Domain.Common;
@@ -35,10 +36,9 @@ public sealed class ApplicationPermissionMaintenanceUseCasesTests
             this.repository,
             this.authorizationService,
             this.dependencyReader,
-            this.auditWriter,
             this.dateTimeProvider,
             this.permissionAssignmentStore,
-            this.transactionRunner);
+            new ApplicationPermissionTransactions(this.transactionRunner, this.auditWriter));
     }
 
     private sealed class PassthroughTransactionRunner : IApplicationPermissionTransactionRunner

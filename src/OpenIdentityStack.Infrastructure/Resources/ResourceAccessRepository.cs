@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Storage;
 using OpenIddict.Abstractions;
@@ -13,6 +15,8 @@ namespace OpenIdentityStack.Infrastructure.Resources;
 
 public sealed class ResourceAccessRepository(OpenIdentityStackDbContext db, IOpenIddictScopeManager scopeManager, IDateTimeProvider clock) : IResourceAccessRepository
 {
+    private static readonly ConditionalWeakTable<IModel, Func<OpenIdentityStackDbContext, string, CancellationToken, Task<ProtectedResource?>>> scopeQueries = new();
+
     public async Task<IReadOnlyList<ProtectedResource>> ListResourcesAsync(CancellationToken cancellationToken = default) =>
         await db.ProtectedResources.OrderBy(resource => resource.DisplayName).ToListAsync(cancellationToken);
     public Task<ProtectedResource?> GetResourceAsync(Guid id, CancellationToken cancellationToken = default) =>
@@ -25,6 +29,14 @@ public sealed class ResourceAccessRepository(OpenIdentityStackDbContext db, IOpe
     {
         string[] requested = scopes.ToArray();
         if (requested.Length == 0) { return []; }
+        if (requested.Length == 1)
+        {
+            Func<OpenIdentityStackDbContext, string, CancellationToken, Task<ProtectedResource?>> query = scopeQueries.GetValue(
+                db.Model, static _ => EF.CompileAsyncQuery((OpenIdentityStackDbContext context, string scope, CancellationToken _) =>
+                    context.ProtectedResources.AsNoTracking().SingleOrDefault(resource => resource.Scope == scope)));
+            ProtectedResource? match = await query(db, requested[0], cancellationToken);
+            return match is null ? [] : [match];
+        }
         return await db.ProtectedResources.AsNoTracking().Where(resource => requested.Contains(resource.Scope)).ToListAsync(cancellationToken);
     }
     public async Task<IReadOnlyList<ProtectedResource>> FindByAudiencesAsync(IEnumerable<string> audiences, CancellationToken cancellationToken = default)

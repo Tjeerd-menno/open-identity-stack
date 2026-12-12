@@ -1,15 +1,10 @@
 # OpenIdentityStack Management Web
 
-Operator console for OpenIdentityStack, rebuilt from the **OpenIdentityStack design
-system** (Mantine foundation). It is the supported browser frontend for operator
-workflows: Overview, Users, Roles, Groups, Permissions, Applications, Sessions, Identity
-providers, Authentication settings and Audit.
-
-> The previous implementation is preserved at `../OpenIdentityStack.ManagementWeb`.
+Operator console for OpenIdentityStack, built on the Mantine foundation. It is the sole supported browser frontend for operator workflows: Overview, Users, Roles, Groups, Permissions, Applications, Sessions, Identity providers, Authentication settings and Audit.
 
 ## Tech stack
 
-React 19 · Mantine 8 · TanStack Query · React Router 7 · Vite · oidc-client-ts. The Admin
+React 19 · Mantine 9 · TanStack Query · React Router 8 · Vite · oidc-client-ts. The Admin
 API is consumed through the shared `@openidentitystack/admin-api-client` workspace package.
 
 ## Design

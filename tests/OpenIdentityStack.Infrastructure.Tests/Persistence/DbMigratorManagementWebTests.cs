@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,6 +9,7 @@ using OpenIdentityStack.Application;
 using OpenIdentityStack.Application.Resources;
 using OpenIdentityStack.Domain.Resources;
 using OpenIdentityStack.Infrastructure.Persistence;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Persistence;
 
@@ -72,17 +74,14 @@ public sealed class DbMigratorManagementWebTests
 
     private static async Task RunMigratorAsync(string connection, bool bootstrap)
     {
-        DirectoryInfo? root = new(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "OpenIdentityStack.slnx"))) { root = root.Parent; }
-        root.ShouldNotBeNull();
-        string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        string project = Path.Combine(root.FullName, "src", "OpenIdentityStack.DbMigrator");
+        string configuration = typeof(DbMigratorManagementWebTests).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
+        string project = RepositoryFiles.PathTo("src", "OpenIdentityStack.DbMigrator");
         var start = new ProcessStartInfo("dotnet")
         {
             WorkingDirectory = project, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true,
         };
-        start.ArgumentList.Add(Path.Combine(project, "bin", configuration, "net10.0", "OpenIdentityStack.DbMigrator.dll"));
+        start.ArgumentList.Add(Path.Combine(project, "bin", configuration, "net11.0", "OpenIdentityStack.DbMigrator.dll"));
         start.Environment["ConnectionStrings__openidentitystack"] = connection;
         start.Environment["DOTNET_ENVIRONMENT"] = "Testing";
         start.Environment["Seed__DemoClients"] = "false";

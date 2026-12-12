@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Contract.Tests.Admin.Applications;
 
@@ -166,17 +167,7 @@ public sealed class ApplicationsEndpointContractTests
     }
 
     private static string GetOpenApiContractPath() =>
-        Path.GetFullPath(Path.Combine(
-            AppContext.BaseDirectory,
-            "..",
-            "..",
-            "..",
-            "..",
-            "..",
-            "contracts",
-            "openapi",
-            "006-unify-applications-model",
-            "applications.openapi.yaml"));
+        RepositoryFiles.PathTo("contracts", "openapi", "006-unify-applications-model", "applications.openapi.yaml");
 
     private static IEnumerable<string> GetOpenApiContractPaths()
     {

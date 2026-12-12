@@ -204,8 +204,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IApplicationPermissionTransactionRunner, ApplicationPermissionTransactionRunner>();
         services.AddHttpClient<IRemotePermissionManifestFetcher, RemotePermissionManifestFetcher>()
             .ConfigurePrimaryHttpMessageHandler(() => ManifestDestinationPolicy.CreateHandler(allowLocalManifestTestFixtures));
-        services.AddHttpClient("PermissionManifest")
-            .ConfigurePrimaryHttpMessageHandler(() => ManifestDestinationPolicy.CreateHandler(allowLocalManifestTestFixtures));
         services.AddScoped<IPermissionDiagnosticsReader, PermissionDiagnosticsReader>();
         services.AddScoped<IUpstreamProviderRepository, UpstreamProviderRepository>();
         services.AddScoped<IProviderEmailTrustStore, ProviderEmailTrustStore>();

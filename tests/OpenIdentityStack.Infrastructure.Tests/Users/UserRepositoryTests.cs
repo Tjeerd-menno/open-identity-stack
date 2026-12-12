@@ -39,6 +39,41 @@ public sealed class UserRepositoryTests : IClassFixture<SqliteTestFixture>, IAsy
         await this._dbContext.DisposeAsync();
     }
 
+    [Fact]
+    public async Task ListAsync_UnfilteredPagesReadFreshRowsInEmailOrder()
+    {
+        await this.SeedUserAsync("z@example.com", "Zed", "hashed_password");
+        (IReadOnlyList<User> items, int total) = await this._repository.ListAsync(1, 2);
+        total.ShouldBe(1);
+        items.Single().Email.ShouldBe("z@example.com");
+
+        await this.SeedUserAsync("a@example.com", "Alice", "hashed_password");
+        (items, total) = await this._repository.ListAsync(1, 1);
+        total.ShouldBe(2);
+        items.Single().Email.ShouldBe("a@example.com");
+        (items, total) = await this._repository.ListAsync(2, 1);
+        total.ShouldBe(2);
+        items.Single().Email.ShouldBe("z@example.com");
+    }
+
+    [Theory]
+    [InlineData(1, 3, 2)]
+    [InlineData(1, 1, 1)]
+    [InlineData(3, 1, 0)]
+    public async Task ListAsync_PreservesFilteredTotal(int page, int pageSize, int expectedItems)
+    {
+        foreach (string name in new[] { "alice", "alex", "bob" })
+        {
+            await this._repository.AddAsync(this.CreateUser($"{name}@example.com", name, "hashed_password"));
+        }
+        await this._repository.SaveChangesAsync();
+
+        (IReadOnlyList<User> items, int total) = await this._repository.ListAsync(page, pageSize, "al");
+
+        items.Count.ShouldBe(expectedItems);
+        total.ShouldBe(2);
+    }
+
     #region AddAsync Tests
 
     [Fact]

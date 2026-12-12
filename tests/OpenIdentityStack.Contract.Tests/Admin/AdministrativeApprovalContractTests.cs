@@ -1,3 +1,5 @@
+using OpenIdentityStack.TestSupport;
+
 namespace OpenIdentityStack.Contract.Tests.Admin;
 
 public sealed class AdministrativeApprovalContractTests
@@ -109,13 +111,6 @@ public sealed class AdministrativeApprovalContractTests
         contract[operation..operationEnd].ShouldContain("x-required-permissions: ['roles:write']");
     }
 
-    private static string ReadContract()
-    {
-        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            string path = Path.Combine(directory.FullName, "contracts", "openapi", "001-openiddict-iam", "admin-api.yaml");
-            if (File.Exists(path)) { return File.ReadAllText(path); }
-        }
-        throw new FileNotFoundException("Admin API contract not found.");
-    }
+    private static string ReadContract() =>
+        RepositoryFiles.ReadAllText("contracts", "openapi", "001-openiddict-iam", "admin-api.yaml");
 }

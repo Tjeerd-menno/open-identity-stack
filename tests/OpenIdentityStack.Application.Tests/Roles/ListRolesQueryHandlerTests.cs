@@ -53,7 +53,6 @@ public sealed class ListRolesQueryHandlerTests
         var query = new ListRolesQuery(Page: -5, PageSize: 500);
         using var cts = new CancellationTokenSource();
         this.roleRepository.GetAllAsync(false, 0, 100, null, cts.Token).Returns([]);
-        this.roleRepository.GetCountAsync(false, null, cts.Token).Returns(0);
 
         Result<ListRolesResponse> result = await this.handler.HandleAsync(query, cts.Token);
 
@@ -62,6 +61,19 @@ public sealed class ListRolesQueryHandlerTests
         result.Value.PageSize.ShouldBe(100);
         result.Value.Items.ShouldBeEmpty();
         await this.roleRepository.Received(1).GetAllAsync(false, 0, 100, null, cts.Token);
-        await this.roleRepository.Received(1).GetCountAsync(false, null, cts.Token);
+        result.Value.TotalCount.ShouldBe(0);
+        await this.roleRepository.DidNotReceive().GetCountAsync(false, null, cts.Token);
+    }
+
+    [Fact]
+    public async Task HandleAsync_FullFirstPageStillQueriesTotal()
+    {
+        Role role = Role.Create("support", "Support", "Support role").Value;
+        this.roleRepository.GetAllAsync(false, 0, 1, null, Arg.Any<CancellationToken>()).Returns([role]);
+        this.roleRepository.GetCountAsync(false, null, Arg.Any<CancellationToken>()).Returns(3);
+
+        Result<ListRolesResponse> result = await this.handler.HandleAsync(new ListRolesQuery(Page: 1, PageSize: 1));
+
+        result.Value.TotalCount.ShouldBe(3);
     }
 }

@@ -12,6 +12,7 @@ using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Infrastructure.Identity;
 using OpenIdentityStack.Infrastructure.Persistence;
 using SharedKernel;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Identity;
 
@@ -21,7 +22,7 @@ public sealed class UserCredentialRevisionValidationTests
     public async Task CredentialRevisionLookupIsACompiledScalarQuery()
     {
         string source = File.ReadAllText(Path.Combine(
-            FindRepositoryRoot(),
+            RepositoryFiles.Root,
             "src",
             "OpenIdentityStack.Infrastructure",
             "Identity",
@@ -194,22 +195,6 @@ public sealed class UserCredentialRevisionValidationTests
         }
 
         return new OpenIdentityStackDbContext(builder.Options);
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "OpenIdentityStack.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Could not find repository root.");
     }
 
     private sealed class CommandRecorder : DbCommandInterceptor

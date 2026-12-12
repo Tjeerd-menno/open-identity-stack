@@ -114,7 +114,10 @@ public class ManagementWebAppHostFixture : IAsyncLifetime
 
     private async Task<string> GetManagementWebUrlAsync()
     {
-        if (App is null) throw new InvalidOperationException("App is not initialized.");
+        if (App is null)
+        {
+            throw new InvalidOperationException("App is not initialized.");
+        }
 
         // Get the managementweb resource and its endpoint
         HttpClient client = App.CreateHttpClient("managementweb");
@@ -322,8 +325,8 @@ public class ManagementWebAppHostFixture : IAsyncLifetime
             throw new InvalidOperationException(
                 "Playwright Chromium runtime was not found for ManagementWeb E2E tests. " +
                 "Install browsers using the generated Playwright script (for example: " +
-                "'pwsh tests/OpenIdentityStack.ManagementWeb.E2ETests/bin/Debug/net10.0/playwright.ps1 install chromium' " +
-                "or './tests/OpenIdentityStack.ManagementWeb.E2ETests/bin/Debug/net10.0/playwright.sh install chromium') " +
+                "'pwsh tests/OpenIdentityStack.ManagementWeb.E2ETests/bin/Debug/net11.0/playwright.ps1 install chromium' " +
+                "or './tests/OpenIdentityStack.ManagementWeb.E2ETests/bin/Debug/net11.0/playwright.sh install chromium') " +
                 "and rerun the tests.");
         }
     }

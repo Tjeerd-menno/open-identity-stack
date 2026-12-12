@@ -1,3 +1,5 @@
+using OpenIdentityStack.TestSupport;
+
 namespace OpenIdentityStack.Api.Tests.Admin.Applications;
 
 public sealed class ApplicationsApiArchitectureTests
@@ -19,20 +21,6 @@ public sealed class ApplicationsApiArchitectureTests
         source.ShouldNotContain("[FromServices] IApplicationsAdminWorkflow applicationsAdminWorkflow,\n        Guid id,\n        CancellationToken cancellationToken)\n    {\n        Result<IReadOnlyList<ApplicationCredentialDetails>> result = await applicationsAdminWorkflow.ListCredentialsAsync");
     }
 
-    private static string ReadApplicationsApiSource()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            string sourcePath = Path.Combine(directory.FullName, "src", "OpenIdentityStack.Api", "Applications", "ApplicationsApi.cs");
-            if (File.Exists(sourcePath))
-            {
-                return File.ReadAllText(sourcePath);
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new FileNotFoundException("Could not locate ApplicationsApi.cs from the test output directory.");
-    }
+    private static string ReadApplicationsApiSource() =>
+        RepositoryFiles.ReadAllText("src", "OpenIdentityStack.Api", "Applications", "ApplicationsApi.cs");
 }

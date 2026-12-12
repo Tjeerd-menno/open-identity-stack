@@ -1,3 +1,5 @@
+using OpenIdentityStack.TestSupport;
+
 namespace OpenIdentityStack.Api.Tests.Admin.ApplicationPermissions;
 
 public sealed class ApplicationPermissionsApiArchitectureTests
@@ -26,20 +28,6 @@ public sealed class ApplicationPermissionsApiArchitectureTests
         source.ShouldNotContain("[FromServices] IApplicationPermissionRegistryWorkflow workflow,\n        HttpContext context,\n        CancellationToken cancellationToken)\n    {\n        Result<PermissionDiagnosticsDto> result = await workflow.ListDiagnosticsAsync");
     }
 
-    private static string ReadApplicationPermissionsApiSource()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            string sourcePath = Path.Combine(directory.FullName, "src", "OpenIdentityStack.Api", "Admin", "ApplicationPermissionsApi.cs");
-            if (File.Exists(sourcePath))
-            {
-                return File.ReadAllText(sourcePath);
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new FileNotFoundException("Could not locate ApplicationPermissionsApi.cs from the test output directory.");
-    }
+    private static string ReadApplicationPermissionsApiSource() =>
+        RepositoryFiles.ReadAllText("src", "OpenIdentityStack.Api", "Admin", "ApplicationPermissionsApi.cs");
 }

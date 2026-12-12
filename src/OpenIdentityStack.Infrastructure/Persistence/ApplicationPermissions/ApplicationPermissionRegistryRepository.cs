@@ -154,7 +154,6 @@ public sealed class ApplicationPermissionRegistryRepository : IApplicationPermis
                 || EF.Functions.Like(application.DisplayName, search));
         }
 
-        int totalCount = await applications.CountAsync(cancellationToken);
         List<RegisteredApplicationSummaryDto> items = await applications
             .OrderBy(application => application.ApplicationIdentifier)
             .Skip((page - 1) * pageSize)
@@ -170,6 +169,7 @@ public sealed class ApplicationPermissionRegistryRepository : IApplicationPermis
                 application.ModifiedAt))
             .ToListAsync(cancellationToken);
 
+        int totalCount = await applications.CountForPageAsync(page, pageSize, items.Count, cancellationToken);
         return PagedResult<RegisteredApplicationSummaryDto>.Create(items, page, pageSize, totalCount);
     }
 

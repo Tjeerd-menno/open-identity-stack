@@ -1,3 +1,5 @@
+using OpenIdentityStack.TestSupport;
+
 namespace OpenIdentityStack.Contract.Tests;
 
 public sealed class ResourceAccessContractTests
@@ -5,14 +7,7 @@ public sealed class ResourceAccessContractTests
     [Fact]
     public void PublicContractDefinesRevisionCheckedGrantRevocation()
     {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "contracts/openapi/identity-resource-access.yaml")))
-        {
-            directory = directory.Parent;
-        }
-
-        directory.ShouldNotBeNull();
-        string contract = File.ReadAllText(Path.Combine(directory!.FullName, "contracts/openapi/identity-resource-access.yaml"));
+        string contract = RepositoryFiles.ReadAllText("contracts", "openapi", "identity-resource-access.yaml");
         contract.ShouldContain("""
           /{id}/resource-grants/{resourceId}:
         """);

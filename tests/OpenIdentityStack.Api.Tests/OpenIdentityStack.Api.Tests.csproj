@@ -25,6 +25,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\TestSeedHelpers\RepositoryFiles.cs" Link="Shared\RepositoryFiles.cs" />
+    <Compile Include="..\TestSeedHelpers\AdministrativeMfaTestPolicy.cs" Link="Fixtures\AdministrativeMfaTestPolicy.cs" />
     <Compile Include="..\TestSeedHelpers\OpenIdentityStackTestSeeder.cs" Link="Fixtures\OpenIdentityStackTestSeeder.cs" />
   </ItemGroup>
 

@@ -40,10 +40,9 @@ public sealed class ApplicationPermissionManifestUseCaseTests
         this.useCases = new ApplicationPermissionManifestUseCases(
             this.repository,
             this.authorizationService,
-            this.auditWriter,
             this.dateTimeProvider,
             this.permissionAssignmentStore,
-            this.transactionRunner,
+            new ApplicationPermissionTransactions(this.transactionRunner, this.auditWriter),
             remoteManifestFetcher: this.remoteManifestFetcher);
     }
 
