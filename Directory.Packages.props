@@ -4,6 +4,7 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.JavaScript" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.0.1" />
@@ -30,7 +31,7 @@
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="11.0.1" />
     <!-- Pinned above the transitive 10.0.2 pulled in by Microsoft.IdentityModel.Tokens: 11.0.1 patches GHSA-jhxf-6qff-p2jg -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
-    <!-- Aspire.Hosting.Testing 13.6.3 requires MessagePack >= 2.5.307. That build also carries the GHSA-qhrr-8q5h-9q3h fix previously pinned at 2.5.303. -->
+    <!-- Aspire.Hosting.Testing requires MessagePack >= 2.5.307, which includes the GHSA-qhrr-8q5h-9q3h fix. -->
     <PackageVersion Include="MessagePack" Version="2.5.307" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
