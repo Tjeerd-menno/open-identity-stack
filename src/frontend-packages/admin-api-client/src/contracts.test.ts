@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { AdminApiClient } from './index';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import type { AdminApiClient, UpdateUserRequest, UpdateUserResponse } from './index';
 import { createApplicationPermissionsContract, type PermissionManifestRequest } from './application-permissions';
 import { createApplicationsContract, type CreateApplicationRequest } from './applications';
 import { createAuditEntriesContract } from './audit-entries';
@@ -236,6 +236,20 @@ describe('Admin API domain contracts', () => {
       ['/api/admin/groups/group-1/members/user-1'],
       ['/api/admin/groups/group-1/mappings/mapping-1'],
     ]);
+  });
+
+  it('puts a profile without a display name and returns the update receipt', async () => {
+    const client = createMockClient();
+    const contract = createUsersContract(asAdminApiClient(client));
+    const request = { profile: { givenName: 'Ada', address: { locality: 'London' } } } satisfies UpdateUserRequest;
+    const receipt = { userId: 'user-1', updatedAt: '2026-12-12T10:00:00Z' } satisfies UpdateUserResponse;
+    client.put.mockResolvedValueOnce(receipt);
+
+    const result = await contract.updateUser('user-1', request);
+
+    expectCalls(client.put, [['/api/admin/users/user-1', request]]);
+    expectTypeOf(result).toEqualTypeOf<typeof receipt>();
+    expect(result).toEqual(receipt);
   });
 
   it('normalizes both supported user role and upstream identity response shapes', async () => {

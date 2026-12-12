@@ -120,6 +120,8 @@ export type {
   UpstreamIdentity,
   UserListParams,
   CreateUserRequest,
+  UserAddressRequest,
+  UserProfileRequest,
   UpdateUserRequest,
   UpdateUserResponse,
   DisableUserRequest,

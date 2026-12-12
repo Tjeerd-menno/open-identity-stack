@@ -90,8 +90,38 @@ export type CreateUserRequest = {
   profile?: Record<string, unknown>;
 };
 
+export type UserAddressRequest = {
+  formatted?: string | null;
+  streetAddress?: string | null;
+  locality?: string | null;
+  region?: string | null;
+  postalCode?: string | null;
+  country?: string | null;
+};
+
+export type UserProfileRequest = {
+  givenName?: string | null;
+  familyName?: string | null;
+  middleName?: string | null;
+  nickname?: string | null;
+  preferredUsername?: string | null;
+  profile?: string | null;
+  picture?: string | null;
+  website?: string | null;
+  gender?: string | null;
+  birthdate?: string | null;
+  zoneInfo?: string | null;
+  locale?: string | null;
+  /** A supplied address replaces the entire address. */
+  address?: UserAddressRequest | null;
+  phoneNumber?: string | null;
+  phoneNumberVerified?: false | null;
+};
+
 export type UpdateUserRequest = {
-  displayName: string;
+  displayName?: string | null;
+  /** Supplying a profile object clears phone verification, even if the number is unchanged. */
+  profile?: UserProfileRequest | null;
 };
 
 export type UpdateUserResponse = {
