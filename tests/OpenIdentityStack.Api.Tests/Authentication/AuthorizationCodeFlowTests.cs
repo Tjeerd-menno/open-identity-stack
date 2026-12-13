@@ -554,6 +554,95 @@ public sealed class AuthorizationCodeFlowTests
         await AssertFormPostErrorAsync(response, redirectUri, "login_required", state);
     }
 
+    [Fact]
+    public async Task Authorize_WithUnregisteredRedirectUri_RendersHtmlErrorPage()
+    {
+        // Arrange
+        string clientId = $"unregistered-redirect-{Guid.NewGuid():N}";
+        const string redirectUri = "https://unregistered.example/callback";
+        await this._fixture.CreateServiceAccountAsync(
+            clientId,
+            "test-secret",
+            allowedScopes: ["openid"],
+            allowedGrantTypes: ["authorization_code"],
+            redirectUris: ["https://localhost/callback"]);
+
+        using HttpClient client = this._fixture.CreateClient(allowAutoRedirect: false);
+        string authorizeUrl =
+            $"/connect/authorize?response_type=code&client_id={Uri.EscapeDataString(clientId)}" +
+            $"&redirect_uri={Uri.EscapeDataString(redirectUri)}&scope=openid&state=unregistered-state";
+
+        // Act
+        HttpResponseMessage response = await client.GetAsync(authorizeUrl);
+
+        // Assert
+        await AssertLocalAuthorizationErrorPageAsync(
+            response,
+            "invalid_request",
+            "redirect_uri is not registered for this client.",
+            redirectUri,
+            "unregistered-state");
+    }
+
+    [Fact]
+    public async Task Authorize_WithRequestObjectRedirectUri_RendersHtmlErrorPageWithoutRedirecting()
+    {
+        // Arrange – the suite sends an unregistered outer redirect_uri and another inside the object
+        string clientId = $"request-object-redirect-{Guid.NewGuid():N}";
+        const string outerUri = "https://unregistered.example/outer";
+        const string objectUri = "https://evil.example/from-request-object";
+        await this._fixture.CreateServiceAccountAsync(
+            clientId,
+            "test-secret",
+            allowedScopes: ["openid"],
+            allowedGrantTypes: ["authorization_code"],
+            redirectUris: ["https://localhost/callback"]);
+
+        using HttpClient client = this._fixture.CreateClient(allowAutoRedirect: false);
+        string requestObject = CreateUnsignedRequestObject(clientId, objectUri, "object-state");
+        string authorizeUrl =
+            $"/connect/authorize?client_id={Uri.EscapeDataString(clientId)}" +
+            $"&redirect_uri={Uri.EscapeDataString(outerUri)}" +
+            $"&request={Uri.EscapeDataString(requestObject)}" +
+            "&response_type=code&scope=openid";
+
+        // Act
+        HttpResponseMessage response = await client.GetAsync(authorizeUrl);
+
+        // Assert
+        await AssertLocalAuthorizationErrorPageAsync(
+            response,
+            "request_not_supported",
+            "The request parameter is not supported.",
+            outerUri,
+            objectUri,
+            "object-state");
+    }
+
+    [Fact]
+    public async Task Authorize_WithUnknownClientId_RendersHtmlErrorPage()
+    {
+        // Arrange
+        string clientId = $"unknown-client-{Guid.NewGuid():N}";
+        const string redirectUri = "https://evil.example/callback";
+        using HttpClient client = this._fixture.CreateClient(allowAutoRedirect: false);
+        string authorizeUrl =
+            $"/connect/authorize?response_type=code&client_id={Uri.EscapeDataString(clientId)}" +
+            $"&redirect_uri={Uri.EscapeDataString(redirectUri)}&scope=openid&state=unknown-client-state";
+
+        // Act
+        HttpResponseMessage response = await client.GetAsync(authorizeUrl);
+
+        // Assert
+        await AssertLocalAuthorizationErrorPageAsync(
+            response,
+            "invalid_request",
+            "The client identifier is unknown.",
+            clientId,
+            redirectUri,
+            "unknown-client-state");
+    }
+
     [Theory]
     [InlineData(null, null)]
     [InlineData("login", null)]
@@ -1009,6 +1098,26 @@ public sealed class AuthorizationCodeFlowTests
 
         byte[] payloadBytes = WebEncoders.Base64UrlDecode(parts[1]);
         return JsonNode.Parse(Encoding.UTF8.GetString(payloadBytes)) ?? throw new InvalidOperationException("The JWT payload could not be parsed.");
+    }
+
+    private static async Task AssertLocalAuthorizationErrorPageAsync(
+        HttpResponseMessage response,
+        string error,
+        string description,
+        params string[] absent)
+    {
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        response.Headers.Location.ShouldBeNull();
+        response.Content.Headers.ContentType!.MediaType.ShouldBe("text/html");
+        response.Content.Headers.ContentType.CharSet.ShouldBe("utf-8");
+        string body = await response.Content.ReadAsStringAsync();
+        body.ShouldContain("The request was rejected.");
+        body.ShouldContain($"{error}: {description}");
+        body.ShouldNotContain("<form");
+        foreach (string value in absent)
+        {
+            body.ShouldNotContain(value);
+        }
     }
 
     private static async Task AssertFormPostErrorAsync(

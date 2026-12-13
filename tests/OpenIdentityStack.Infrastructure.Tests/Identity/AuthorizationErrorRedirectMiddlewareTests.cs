@@ -181,8 +181,40 @@ public sealed class AuthorizationErrorRedirectMiddlewareTests
         await InvokeAsync(context);
 
         // Assert
-        context.Response.StatusCode.ShouldBe(StatusCodes.Status400BadRequest);
-        ReadBody(context).ShouldBe("error page");
+        AssertLocalErrorPage(context, Errors.InvalidRequest, "The requested response mode cannot be used.");
+        ReadBody(context).ShouldNotContain("web_message");
+        ReadBody(context).ShouldNotContain("state-web-message");
+    }
+
+    [Fact]
+    public async Task InvokeAsync_RendersHtmlErrorPage_WhenRedirectUriIsOnlyInsideTheRequestObject()
+    {
+        // Arrange – a redirect_uri inside a rejected request object is not a place we may send the browser
+        AllowClient();
+        const string objectUri = "https://evil.example/from-request-object";
+        string header = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes("""{"alg":"none"}"""));
+        string payload = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(
+            $$"""{"redirect_uri":"{{objectUri}}","state":"inside-only"}"""));
+        DefaultHttpContext context = CreateAuthorizationContext(
+            new OpenIddictRequest
+            {
+                ClientId = ClientId,
+                ResponseType = ResponseTypes.Code,
+                Request = $"{header}.{payload}."
+            },
+            new OpenIddictResponse
+            {
+                Error = Errors.RequestNotSupported,
+                ErrorDescription = $"redirect_uri {objectUri} was supplied"
+            });
+
+        // Act
+        await InvokeAsync(context);
+
+        // Assert
+        AssertLocalErrorPage(context, Errors.RequestNotSupported, "The redirect_uri parameter is missing.");
+        ReadBody(context).ShouldNotContain(objectUri);
+        ReadBody(context).ShouldNotContain("inside-only");
     }
 
     [Fact]
@@ -355,14 +387,15 @@ public sealed class AuthorizationErrorRedirectMiddlewareTests
         await InvokeAsync(context);
 
         // Assert
-        context.Response.StatusCode.ShouldBe(StatusCodes.Status400BadRequest);
-        ReadBody(context).ShouldBe("error page");
+        AssertLocalErrorPage(context, Errors.InvalidRequest, "The requested response mode cannot be used.");
+        ReadBody(context).ShouldNotContain("web_message");
     }
 
     [Fact]
     public async Task InvokeAsync_LeavesErrorPage_WhenRedirectUriIsMissing()
     {
         // Arrange – missing redirect_uri means we cannot safely redirect
+        AllowClient();
         DefaultHttpContext context = CreateAuthorizationContext(new OpenIddictRequest
         {
             ClientId = ClientId,
@@ -373,10 +406,79 @@ public sealed class AuthorizationErrorRedirectMiddlewareTests
         await InvokeAsync(context);
 
         // Assert
-        context.Response.StatusCode.ShouldBe(StatusCodes.Status400BadRequest);
-        ReadBody(context).ShouldBe("error page");
+        AssertLocalErrorPage(context, Errors.InvalidRequest, "The redirect_uri parameter is missing.");
+    }
+
+    [Fact]
+    public async Task InvokeAsync_RendersHtmlErrorPage_WhenClientIdIsMissing()
+    {
+        // Arrange
+        DefaultHttpContext context = CreateAuthorizationContext(new OpenIddictRequest
+        {
+            RedirectUri = RedirectUri,
+            ResponseType = ResponseTypes.Code
+        });
+
+        // Act
+        await InvokeAsync(context);
+
+        // Assert
+        AssertLocalErrorPage(context, Errors.InvalidRequest, "The client_id parameter is missing.");
         await _applicationManager.DidNotReceive()
             .FindByClientIdAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task InvokeAsync_RendersHtmlErrorPage_WhenClientIsUnknown()
+    {
+        // Arrange
+        const string clientId = "attacker-client-id";
+        DefaultHttpContext context = CreateAuthorizationContext(new OpenIddictRequest
+        {
+            ClientId = clientId,
+            RedirectUri = "https://evil.example/callback",
+            ResponseType = ResponseTypes.Code
+        });
+
+        // Act
+        await InvokeAsync(context);
+
+        // Assert
+        AssertLocalErrorPage(context, Errors.InvalidRequest, "The client identifier is unknown.");
+        string body = ReadBody(context);
+        body.ShouldNotContain(clientId);
+        body.ShouldNotContain("evil.example");
+    }
+
+    [Fact]
+    public async Task InvokeAsync_EncodesHostileErrorText_OnTheLocalPage()
+    {
+        // Arrange
+        DefaultHttpContext context = CreateAuthorizationContext(
+            new OpenIddictRequest
+            {
+                ClientId = "attacker-client-id",
+                RedirectUri = "https://evil.example/callback?x=<script>",
+                ResponseType = ResponseTypes.Code
+            },
+            new OpenIddictResponse
+            {
+                Error = "invalid_request\"><script>alert(1)</script>",
+                ErrorDescription = "https://evil.example/callback?x=<script>"
+            });
+
+        // Act
+        await InvokeAsync(context);
+
+        // Assert
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status400BadRequest);
+        context.Response.ContentType.ShouldBe("text/html; charset=utf-8");
+        string body = ReadBody(context);
+        body.ShouldContain("The request was rejected.");
+        body.ShouldContain("&lt;script&gt;");
+        body.ShouldNotContain("<script>");
+        body.ShouldNotContain("evil.example");
+        body.ShouldNotContain("attacker-client-id");
     }
 
     [Fact]
@@ -400,8 +502,8 @@ public sealed class AuthorizationErrorRedirectMiddlewareTests
         await InvokeAsync(context);
 
         // Assert
-        context.Response.StatusCode.ShouldBe(StatusCodes.Status400BadRequest);
-        ReadBody(context).ShouldBe("error page");
+        AssertLocalErrorPage(context, Errors.InvalidRequest, "redirect_uri is not registered for this client.");
+        ReadBody(context).ShouldNotContain(RedirectUri);
     }
 
     [Fact]
@@ -503,6 +605,17 @@ public sealed class AuthorizationErrorRedirectMiddlewareTests
         });
 
         return context;
+    }
+
+    private static void AssertLocalErrorPage(HttpContext context, string error, string description)
+    {
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status400BadRequest);
+        context.Response.ContentType.ShouldBe("text/html; charset=utf-8");
+        context.Response.Headers.Location.ToString().ShouldBeEmpty();
+        string body = ReadBody(context);
+        body.ShouldContain("<h1>The request was rejected.</h1>");
+        body.ShouldContain($"{error}: {description}");
+        body.ShouldNotContain("<form");
     }
 
     private static string ReadBody(HttpContext context)
