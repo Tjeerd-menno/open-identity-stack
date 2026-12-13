@@ -15,7 +15,7 @@ RUN npm ci --ignore-scripts
 COPY src/OpenIdentityStack.ManagementWeb ./
 RUN npm run build
 
-FROM --platform=$TARGETPLATFORM nginx:1.29-alpine AS final
+FROM nginx:1.29-alpine AS final
 
 RUN apk add --no-cache libcap \
     && setcap 'cap_net_bind_service=+ep' /usr/sbin/nginx \
