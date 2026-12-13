@@ -211,6 +211,36 @@ public sealed class AuthorizationErrorRedirectMiddlewareTests
         location.ShouldContain("state=outer-state");
     }
 
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("null")]
+    public async Task InvokeAsync_DefaultsToQuery_WhenRequestObjectPayloadIsNotAnObject(string payloadJson)
+    {
+        // Arrange – an outer state used to skip payload parsing. response_mode resolution now
+        // reads the object, and a non-object payload must not become a server error.
+        AllowClient();
+        string header = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes("""{"alg":"none"}"""));
+        string payload = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson));
+        DefaultHttpContext context = CreateAuthorizationContext(new OpenIddictRequest
+        {
+            ClientId = ClientId,
+            RedirectUri = RedirectUri,
+            ResponseType = ResponseTypes.Code,
+            State = "outer-state",
+            Request = $"{header}.{payload}."
+        });
+
+        // Act
+        await InvokeAsync(context);
+
+        // Assert
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status302Found);
+        string location = context.Response.Headers.Location.ToString();
+        location.ShouldStartWith(RedirectUri + "?");
+        location.ShouldContain("error=invalid_request");
+        location.ShouldContain("state=outer-state");
+    }
+
     [Fact]
     public async Task InvokeAsync_DefaultsToQuery_WhenRequestObjectPayloadIsMalformed()
     {

@@ -279,6 +279,11 @@ internal static class AuthorizationErrorRedirectHelper
         {
             byte[] payloadBytes = WebEncoders.Base64UrlDecode(segments[1]);
             using var document = JsonDocument.Parse(payloadBytes);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
             return document.RootElement.TryGetProperty(claimName, out JsonElement claim)
                 && claim.ValueKind == JsonValueKind.String
                 ? claim.GetString()
@@ -289,6 +294,10 @@ internal static class AuthorizationErrorRedirectHelper
             return null;
         }
         catch (JsonException)
+        {
+            return null;
+        }
+        catch (InvalidOperationException)
         {
             return null;
         }
