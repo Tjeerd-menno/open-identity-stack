@@ -32,21 +32,31 @@ OpenID Provider
 Request objects are **not supported**. An authorization request carrying a `request`
 parameter is rejected with `error=request_not_supported`.
 
-**No protocol parameter inside the object is honoured.** The signature is not
-verified, the object is not merged into the request, and `redirect_uri`,
-`response_type`, `scope` and the rest are read from the query string only. The one
-exception is deliberate and narrow: to build a spec-conformant error response the
-OP Base64URL-decodes the payload and reads **`state`**, and nothing else, when the
-query string omits it. That decode is unauthenticated attacker-controlled input, so
-it is failure-tolerant by construction — a malformed segment, invalid JSON, or a
-non-string `state` yields no value rather than an error, and the value is only ever
-echoed back to an already-validated `redirect_uri`.
+**No protocol parameter inside the object is honoured as an authorization request.**
+The signature is not verified, the object is not merged into the request, and
+`redirect_uri`, `response_type`, `scope` and the rest are read from the query
+string only. Two delivery values are the deliberate exception, and only so the
+error can reach the channel the client is listening on: when the query string
+omits them, the OP Base64URL-decodes the payload and reads **`state`** and
+**`response_mode`**, and nothing else. That decode is unauthenticated
+attacker-controlled input, so it is failure-tolerant by construction — a
+malformed segment, invalid JSON, or a non-string value yields no value rather
+than an error. `state` is only echoed back to an already-validated
+`redirect_uri`. `response_mode` is honoured only when it is `query`, `fragment`,
+or `form_post`; any other value leaves the error on the authorization endpoint
+instead of downgrading it to a query redirect. An outer `response_mode` still
+wins when the query string carries one.
 
-How the error reaches the client therefore depends on the *outer* query string:
+How the error reaches the client therefore depends on the requested response mode
+and the *outer* query string:
 
 - **Outer `redirect_uri` present and registered for the client** — the error is
-  redirected there with `error`, `error_description` and `state`, as OpenID Connect
-  Core §3.1.2.6 prescribes.
+  delivered there with `error`, `error_description` and `state`, as OpenID Connect
+  Core §3.1.2.6 prescribes. `response_mode=form_post`, including when that mode is
+  carried only inside the rejected request object, is an auto-submitting HTML form
+  (`text/html;charset=UTF-8`) rather than a redirect. The same encoding is used for
+  every authorization error that can be returned to that client, not only
+  `request_not_supported`.
 - **Outer `redirect_uri` absent, or present but not registered** — no redirect is
   issued and the error is rendered on the authorization endpoint. This is required,
   not a shortfall: §3.1.2.6 forbids redirecting to an unvalidated URI, and a
@@ -55,7 +65,9 @@ How the error reaches the client therefore depends on the *outer* query string:
 
 Rejection is an explicitly permitted posture for the Basic OP profile.
 `oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported` ends
-`SKIPPED` when the capability is not advertised.
+`SKIPPED` once `request_not_supported` is delivered in the response mode the
+request asked for. A query redirect when the object asked for `form_post` fails
+the callback checks before that skip.
 `oidcc-ensure-request-object-with-redirect-uri` sends an unregistered outer
 `redirect_uri`, so it exercises the second case above. It is one of the modules that
 pauses for an operator rather than reaching a machine verdict, and its `REVIEW`

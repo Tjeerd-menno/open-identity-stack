@@ -192,6 +192,7 @@ public class AuthorizationController : Controller
 
             string returnUrl = this.Request.PathBase + this.Request.Path + QueryString.Create(
                 this.Request.HasFormContentType ? this.Request.Form.ToList() : this.Request.Query.ToList());
+            returnUrl = ConsumeFreshLoginParameters(returnUrl, request);
             return this.Redirect($"/Account/Login?returnUrl={Uri.EscapeDataString(returnUrl)}&fresh=true");
         }
 
@@ -961,7 +962,10 @@ public class AuthorizationController : Controller
             }
         }
 
-        if (request.MaxAge == 0)
+        // A fresh login satisfies any max_age on this request. auth_time is whole seconds, so
+        // leaving max_age=1 on the return URL makes the new session look expired and the browser
+        // bounces back to login. The ID token still receives the login's unix-second auth_time.
+        if (request.MaxAge is not null)
         {
             parameters.Remove(Parameters.MaxAge);
         }
