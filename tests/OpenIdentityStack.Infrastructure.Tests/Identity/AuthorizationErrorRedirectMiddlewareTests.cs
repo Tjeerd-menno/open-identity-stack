@@ -93,6 +93,147 @@ public sealed class AuthorizationErrorRedirectMiddlewareTests
     }
 
     [Fact]
+    public async Task InvokeAsync_UsesFormPost_WhenResponseModeIsOnlyInsideTheRequestObject()
+    {
+        // Arrange – the conformance suite copies response_mode into the request object and
+        // omits the duplicate from the query. Rejecting the object must still post the error.
+        AllowClient();
+        DefaultHttpContext context = CreateAuthorizationContext(
+            new OpenIddictRequest
+            {
+                ClientId = ClientId,
+                RedirectUri = RedirectUri,
+                ResponseType = ResponseTypes.Code,
+                Request = CreateUnsignedRequestObject("state-in-object", ResponseModes.FormPost)
+            },
+            new OpenIddictResponse
+            {
+                Error = Errors.RequestNotSupported,
+                ErrorDescription = "The 'request' parameter is not supported."
+            });
+
+        // Act
+        await InvokeAsync(context);
+
+        // Assert
+        AssertFormPost(context, Errors.RequestNotSupported, "state-in-object");
+    }
+
+    [Fact]
+    public async Task InvokeAsync_UsesFormPostForAnyError_WhenResponseModeIsOnlyInsideTheRequestObject()
+    {
+        // Arrange – response mode is a property of the request, not of one error code
+        AllowClient();
+        DefaultHttpContext context = CreateAuthorizationContext(new OpenIddictRequest
+        {
+            ClientId = ClientId,
+            RedirectUri = RedirectUri,
+            ResponseType = ResponseTypes.Code,
+            Request = CreateUnsignedRequestObject("state-any-error", ResponseModes.FormPost)
+        });
+
+        // Act
+        await InvokeAsync(context);
+
+        // Assert
+        AssertFormPost(context, Errors.InvalidRequest, "state-any-error");
+    }
+
+    [Fact]
+    public async Task InvokeAsync_UsesFragment_WhenResponseModeIsOnlyInsideTheRequestObject()
+    {
+        // Arrange
+        AllowClient();
+        DefaultHttpContext context = CreateAuthorizationContext(new OpenIddictRequest
+        {
+            ClientId = ClientId,
+            RedirectUri = RedirectUri,
+            ResponseType = ResponseTypes.Code,
+            Request = CreateUnsignedRequestObject("state-fragment-object", ResponseModes.Fragment)
+        });
+
+        // Act
+        await InvokeAsync(context);
+
+        // Assert
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status302Found);
+        string location = context.Response.Headers.Location.ToString();
+        location.ShouldStartWith(RedirectUri + "#");
+        location.ShouldContain("error=invalid_request");
+        location.ShouldContain("state=state-fragment-object");
+        location.ShouldNotContain("?");
+    }
+
+    [Fact]
+    public async Task InvokeAsync_LeavesErrorPage_WhenRequestObjectResponseModeIsUnsupported()
+    {
+        // Arrange – an unsupported mode inside the object must not be downgraded to a query redirect
+        AllowClient();
+        DefaultHttpContext context = CreateAuthorizationContext(new OpenIddictRequest
+        {
+            ClientId = ClientId,
+            RedirectUri = RedirectUri,
+            ResponseType = ResponseTypes.Code,
+            Request = CreateUnsignedRequestObject("state-web-message", "web_message")
+        });
+
+        // Act
+        await InvokeAsync(context);
+
+        // Assert
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status400BadRequest);
+        ReadBody(context).ShouldBe("error page");
+    }
+
+    [Fact]
+    public async Task InvokeAsync_PrefersOuterResponseMode_OverTheRequestObject()
+    {
+        // Arrange
+        AllowClient();
+        DefaultHttpContext context = CreateAuthorizationContext(new OpenIddictRequest
+        {
+            ClientId = ClientId,
+            RedirectUri = RedirectUri,
+            ResponseType = ResponseTypes.Code,
+            ResponseMode = ResponseModes.Query,
+            State = "outer-state",
+            Request = CreateUnsignedRequestObject("inner-state", ResponseModes.FormPost)
+        });
+
+        // Act
+        await InvokeAsync(context);
+
+        // Assert
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status302Found);
+        string location = context.Response.Headers.Location.ToString();
+        location.ShouldStartWith(RedirectUri + "?");
+        location.ShouldContain("error=invalid_request");
+        location.ShouldContain("state=outer-state");
+    }
+
+    [Fact]
+    public async Task InvokeAsync_DefaultsToQuery_WhenRequestObjectPayloadIsMalformed()
+    {
+        // Arrange
+        AllowClient();
+        DefaultHttpContext context = CreateAuthorizationContext(new OpenIddictRequest
+        {
+            ClientId = ClientId,
+            RedirectUri = RedirectUri,
+            ResponseType = ResponseTypes.Code,
+            State = "outer-state",
+            Request = "not-a-jwt"
+        });
+
+        // Act
+        await InvokeAsync(context);
+
+        // Assert
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status302Found);
+        context.Response.Headers.Location.ToString().ShouldContain("error=invalid_request");
+    }
+
+    [Fact]
     public async Task InvokeAsync_UsesFormPost_WhenRequestedResponseModeIsFormPost()
     {
         // Arrange – a form_post client never consumes a query redirect, so the error must be posted back
@@ -341,13 +482,29 @@ public sealed class AuthorizationErrorRedirectMiddlewareTests
         return reader.ReadToEnd();
     }
 
-    private static string CreateUnsignedRequestObject(string state)
+    private static void AssertFormPost(HttpContext context, string error, string state)
+    {
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status200OK);
+        context.Response.ContentType.ShouldBe("text/html;charset=UTF-8");
+        context.Response.Headers.Location.ToString().ShouldBeEmpty();
+
+        string body = ReadBody(context);
+        body.ShouldContain($"""<form method="post" action="{RedirectUri}">""");
+        body.ShouldContain($"""<input type="hidden" name="error" value="{error}"/>""");
+        body.ShouldContain($"""<input type="hidden" name="state" value="{state}"/>""");
+        body.ShouldNotContain($"{RedirectUri}?");
+    }
+
+    private static string CreateUnsignedRequestObject(string state, string? responseMode = null)
     {
         static string Encode(string json) =>
             WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(json));
 
+        string responseModeProperty = responseMode is null
+            ? string.Empty
+            : $",\"response_mode\":\"{responseMode}\"";
         string header = Encode("""{"alg":"none"}""");
-        string payload = Encode($$"""{"client_id":"{{ClientId}}","redirect_uri":"{{RedirectUri}}","response_type":"code","scope":"openid","state":"{{state}}"}""");
+        string payload = Encode($$"""{"client_id":"{{ClientId}}","redirect_uri":"{{RedirectUri}}","response_type":"code","scope":"openid","state":"{{state}}"{{responseModeProperty}}}""");
         return $"{header}.{payload}.";
     }
 }

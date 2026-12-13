@@ -169,6 +169,13 @@ public class AuthorizationControllerTests : IDisposable
         this._controller.HttpContext.RequestServices = serviceProvider;
     }
 
+    private static string ReturnUrl(RedirectResult redirect)
+    {
+        Dictionary<string, Microsoft.Extensions.Primitives.StringValues> redirectQuery =
+            QueryHelpers.ParseQuery(new Uri("https://example.test" + redirect.Url).Query);
+        return redirectQuery["returnUrl"].Single()!;
+    }
+
     private static ClaimsPrincipal WithSession(ClaimsPrincipal principal)
     {
         if (!principal.HasClaim(claim => claim.Type is "sid" or "session_id"))
@@ -574,6 +581,112 @@ public class AuthorizationControllerTests : IDisposable
         Assert.Contains("scope=openid", returnUrl);
         Assert.DoesNotContain("prompt=login", returnUrl);
         Assert.DoesNotContain("max_age=0", returnUrl);
+        Assert.Contains("fresh=true", redirect.Url);
+    }
+
+    [Fact]
+    public async Task Authorize_WhenMaxAgeHasElapsed_ConsumesMaxAgeBeforeFreshLogin()
+    {
+        // Arrange – auth_time is whole seconds, so a login one second ago already exceeds max_age=1
+        long expiredAuthTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 2;
+        var request = new OpenIddictRequest
+        {
+            ClientId = "test-client",
+            MaxAge = 1
+        };
+        this._requestService.GetRequest(Arg.Any<HttpContext>()).Returns(request);
+
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()),
+                new Claim(OpenIddictConstants.Claims.AuthenticationTime, expiredAuthTime.ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer64)
+            ],
+            "Cookies"));
+        this._controller.ControllerContext.HttpContext.User = WithSession(principal);
+        this.SetupMockServices(WithSession(principal));
+        this._controller.HttpContext.Request.Path = "/connect/authorize";
+        this._controller.HttpContext.Request.QueryString = new QueryString(
+            "?client_id=test-client&max_age=1&scope=openid&state=max-age-state");
+
+        // Act
+        IActionResult result = await this._controller.Authorize();
+
+        // Assert
+        RedirectResult redirect = Assert.IsType<RedirectResult>(result);
+        string returnUrl = ReturnUrl(redirect);
+        Assert.Contains("client_id=test-client", returnUrl);
+        Assert.Contains("state=max-age-state", returnUrl);
+        Assert.DoesNotContain("max_age", returnUrl);
+        Assert.Contains("fresh=true", redirect.Url);
+    }
+
+    [Fact]
+    public async Task Authorize_WhenRecentAuthenticationSatisfiesMaxAge_DoesNotForceLogin()
+    {
+        // Arrange
+        long authTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var userId = Guid.NewGuid();
+        var request = new OpenIddictRequest
+        {
+            ClientId = "test-client",
+            MaxAge = 1
+        };
+        this._requestService.GetRequest(Arg.Any<HttpContext>()).Returns(request);
+
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
+                new Claim(ClaimTypes.Name, "Test User"),
+                new Claim(OpenIddictConstants.Claims.AuthenticationTime, authTime.ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer64)
+            ],
+            "Cookies"));
+        this._controller.ControllerContext.HttpContext.User = WithSession(principal);
+        this.SetupMockServices(WithSession(principal));
+        this.ReturnEffectiveRoles();
+        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
+            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
+        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
+            .Returns(AsyncEnumerable.Empty<string>());
+
+        // Act
+        IActionResult result = await this._controller.Authorize();
+
+        // Assert
+        Assert.IsType<SignInResult>(result);
+    }
+
+    [Fact]
+    public async Task Authorize_WhenInvalidSessionForcesFreshLogin_ConsumesMaxAge()
+    {
+        // Arrange – the session is younger than max_age, but it cannot be used, so login is still fresh
+        long authTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()),
+                new Claim("sid", Guid.NewGuid().ToString()),
+                new Claim(OpenIddictConstants.Claims.AuthenticationTime, authTime.ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer64)
+            ],
+            "Cookies"));
+        this.SetupMockServices(principal);
+        this._requestService.GetRequest(Arg.Any<HttpContext>()).Returns(new OpenIddictRequest
+        {
+            ClientId = "test-client",
+            MaxAge = 1
+        });
+        this._validateSessionQueryHandler.HandleAsync(Arg.Any<ValidateSessionQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new ValidateSessionResult(false, "Session has been revoked"));
+        this._controller.HttpContext.Request.Path = "/connect/authorize";
+        this._controller.HttpContext.Request.QueryString = new QueryString(
+            "?client_id=test-client&max_age=1&scope=openid&state=revoked-session");
+
+        // Act
+        IActionResult result = await this._controller.Authorize();
+
+        // Assert
+        RedirectResult redirect = Assert.IsType<RedirectResult>(result);
+        string returnUrl = ReturnUrl(redirect);
+        Assert.Contains("state=revoked-session", returnUrl);
+        Assert.DoesNotContain("max_age", returnUrl);
         Assert.Contains("fresh=true", redirect.Url);
     }
 

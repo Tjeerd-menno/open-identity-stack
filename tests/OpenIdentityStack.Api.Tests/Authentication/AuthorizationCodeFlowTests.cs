@@ -466,6 +466,94 @@ public sealed class AuthorizationCodeFlowTests
         query["state"].Single().ShouldBe(state);
     }
 
+    [Fact]
+    public async Task Authorize_WithFormPostOnlyInsideRequestObject_PostsRequestNotSupported()
+    {
+        // Arrange – response_mode is not repeated on the query; the suite listens for a form POST
+        string clientId = $"request-object-form-{Guid.NewGuid():N}";
+        const string redirectUri = "https://localhost/callback";
+        const string state = "form-post-request-object";
+
+        await this._fixture.CreateServiceAccountAsync(
+            clientId,
+            "test-secret",
+            allowedScopes: ["openid"],
+            allowedGrantTypes: ["authorization_code"],
+            redirectUris: [redirectUri]);
+
+        using HttpClient client = this._fixture.CreateClient(allowAutoRedirect: false);
+        string requestObject = CreateUnsignedRequestObject(clientId, redirectUri, state, "form_post");
+        string authorizeUrl =
+            $"/connect/authorize?client_id={Uri.EscapeDataString(clientId)}" +
+            $"&redirect_uri={Uri.EscapeDataString(redirectUri)}" +
+            $"&request={Uri.EscapeDataString(requestObject)}" +
+            "&response_type=code&scope=openid";
+
+        // Act
+        HttpResponseMessage response = await client.GetAsync(authorizeUrl);
+
+        // Assert
+        QueryHelpers.ParseQuery(response.RequestMessage!.RequestUri!.Query).ShouldNotContainKey("response_mode");
+        await AssertFormPostErrorAsync(response, redirectUri, "request_not_supported", state);
+    }
+
+    [Fact]
+    public async Task Authorize_WithFormPostResponseMode_PostsValidationErrors()
+    {
+        // Arrange – plain PKCE is rejected before login, and the error must still be posted
+        string clientId = $"form-post-invalid-{Guid.NewGuid():N}";
+        const string redirectUri = "https://localhost/callback";
+        const string state = "form-post-invalid";
+        await this._fixture.CreateServiceAccountAsync(
+            clientId,
+            "test-secret",
+            allowedScopes: ["openid"],
+            allowedGrantTypes: ["authorization_code"],
+            redirectUris: [redirectUri]);
+
+        using HttpClient client = this._fixture.CreateClient(allowAutoRedirect: false);
+        string authorizeUrl =
+            $"/connect/authorize?response_type=code&client_id={Uri.EscapeDataString(clientId)}" +
+            $"&redirect_uri={Uri.EscapeDataString(redirectUri)}&scope=openid" +
+            $"&code_challenge={GenerateCodeVerifier()}&code_challenge_method=plain" +
+            "&response_mode=form_post&state=" + state;
+
+        // Act
+        HttpResponseMessage response = await client.GetAsync(authorizeUrl);
+
+        // Assert
+        await AssertFormPostErrorAsync(response, redirectUri, "invalid_request", state);
+    }
+
+    [Fact]
+    public async Task Authorize_WithFormPostAndPromptNone_PostsLoginRequired()
+    {
+        // Arrange – a controller challenge is a different error path from request validation
+        string clientId = $"form-post-login-{Guid.NewGuid():N}";
+        const string redirectUri = "https://localhost/callback";
+        const string state = "form-post-login";
+        await this._fixture.CreateServiceAccountAsync(
+            clientId,
+            "test-secret",
+            allowedScopes: ["openid"],
+            allowedGrantTypes: ["authorization_code"],
+            redirectUris: [redirectUri]);
+
+        string codeVerifier = GenerateCodeVerifier();
+        using HttpClient client = this._fixture.CreateClient(allowAutoRedirect: false);
+        string authorizeUrl =
+            $"/connect/authorize?response_type=code&client_id={Uri.EscapeDataString(clientId)}" +
+            $"&redirect_uri={Uri.EscapeDataString(redirectUri)}&scope=openid" +
+            $"&code_challenge={GenerateCodeChallenge(codeVerifier)}&code_challenge_method=S256" +
+            "&prompt=none&response_mode=form_post&state=" + state;
+
+        // Act
+        HttpResponseMessage response = await client.GetAsync(authorizeUrl);
+
+        // Assert
+        await AssertFormPostErrorAsync(response, redirectUri, "login_required", state);
+    }
+
     [Theory]
     [InlineData(null, null)]
     [InlineData("login", null)]
@@ -647,6 +735,91 @@ public sealed class AuthorizationCodeFlowTests
         payload["auth_time"].ShouldNotBeNull();
         payload["auth_time"]!.GetValue<JsonElement>().ValueKind.ShouldBe(JsonValueKind.Number);
         payload["auth_time"]!.GetValue<long>().ShouldBeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task AuthorizationCodeFlow_WithMaxAgeOne_CompletesAfterFreshLoginAndKeepsAuthTime()
+    {
+        // Arrange
+        string clientId = $"max-age-one-{Guid.NewGuid():N}";
+        string clientSecret = "test-secret-123!";
+        string redirectUri = "https://localhost/callback";
+        string email = $"max-age-one-{Guid.NewGuid():N}@example.test";
+        string password = "Password123!@#";
+
+        await this._fixture.CreateTestUserAsync(email, "Max Age One User", password);
+        await this._fixture.CreateServiceAccountAsync(
+            clientId,
+            clientSecret,
+            allowedScopes: ["openid"],
+            allowedGrantTypes: ["authorization_code"],
+            redirectUris: [redirectUri]);
+
+        string codeVerifier = GenerateCodeVerifier();
+        string codeChallenge = GenerateCodeChallenge(codeVerifier);
+        long beforeLogin = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        using HttpClient client = this._fixture.CreateClient(allowAutoRedirect: false);
+        string authorizeQuery = await new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["response_type"] = "code",
+            ["client_id"] = clientId,
+            ["redirect_uri"] = redirectUri,
+            ["scope"] = "openid",
+            ["state"] = "max-age-one",
+            ["nonce"] = "max-age-one-nonce",
+            ["max_age"] = "1",
+            ["code_challenge"] = codeChallenge,
+            ["code_challenge_method"] = "S256"
+        }).ReadAsStringAsync();
+
+        // Act
+        HttpResponseMessage authorizeResponse = await client.GetAsync("/connect/authorize?" + authorizeQuery);
+        authorizeResponse.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        authorizeResponse.Headers.Location.ShouldNotBeNull();
+        string returnUrl = QueryHelpers.ParseQuery(GetQuery(authorizeResponse.Headers.Location))["returnUrl"].Single()!;
+        returnUrl.ShouldNotContain("max_age");
+
+        HttpResponseMessage loginPageResponse = await client.GetAsync(authorizeResponse.Headers.Location);
+        loginPageResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+        string antiForgeryToken = ExtractAntiForgeryToken(await loginPageResponse.Content.ReadAsStringAsync());
+
+        HttpResponseMessage loginResponse = await client.PostAsync("/Account/Login", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["Email"] = email,
+            ["Password"] = password,
+            ["RememberMe"] = "false",
+            ["returnUrl"] = returnUrl,
+            ["__RequestVerificationToken"] = antiForgeryToken
+        }));
+        loginResponse.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        loginResponse.Headers.Location.ShouldNotBeNull();
+
+        HttpResponseMessage callbackResponse = await client.GetAsync(loginResponse.Headers.Location);
+        callbackResponse.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        callbackResponse.Headers.Location.ShouldNotBeNull();
+        callbackResponse.Headers.Location.GetLeftPart(UriPartial.Path).ShouldBe(redirectUri);
+        string code = QueryHelpers.ParseQuery(callbackResponse.Headers.Location.Query)["code"].Single()!;
+
+        HttpResponseMessage tokenResponse = await client.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code",
+            ["code"] = code,
+            ["redirect_uri"] = redirectUri,
+            ["code_verifier"] = codeVerifier,
+            ["client_id"] = clientId,
+            ["client_secret"] = clientSecret
+        }));
+
+        // Assert – auth_time stays the unix second of this login, not a value rewritten to satisfy max_age
+        tokenResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+        JsonNode? tokenJson = await tokenResponse.Content.ReadFromJsonAsync<JsonNode>();
+        string idToken = tokenJson?["id_token"]?.GetValue<string>() ?? throw new InvalidOperationException("ID token not returned.");
+        JsonNode payload = ReadJwtPayload(idToken);
+        payload["auth_time"]!.GetValue<JsonElement>().ValueKind.ShouldBe(JsonValueKind.Number);
+        long authTime = payload["auth_time"]!.GetValue<long>();
+        long afterLogin = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        authTime.ShouldBeInRange(beforeLogin, afterLogin);
     }
 
     [Fact]
@@ -838,7 +1011,30 @@ public sealed class AuthorizationCodeFlowTests
         return JsonNode.Parse(Encoding.UTF8.GetString(payloadBytes)) ?? throw new InvalidOperationException("The JWT payload could not be parsed.");
     }
 
-    private static string CreateUnsignedRequestObject(string clientId, string redirectUri, string state)
+    private static async Task AssertFormPostErrorAsync(
+        HttpResponseMessage response,
+        string redirectUri,
+        string error,
+        string state)
+    {
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Headers.Location.ShouldBeNull();
+        response.Content.Headers.ContentType!.MediaType.ShouldBe("text/html");
+        string body = await response.Content.ReadAsStringAsync();
+        body.ShouldContain("method=\"post\"");
+        body.ShouldContain($"action=\"{redirectUri}\"");
+        body.ShouldContain("name=\"error\"");
+        body.ShouldContain($"value=\"{error}\"");
+        body.ShouldContain("name=\"state\"");
+        body.ShouldContain($"value=\"{state}\"");
+        body.ShouldNotContain($"{redirectUri}?");
+    }
+
+    private static string CreateUnsignedRequestObject(
+        string clientId,
+        string redirectUri,
+        string state,
+        string? responseMode = null)
     {
         static string Encode(object value)
         {
@@ -847,17 +1043,21 @@ public sealed class AuthorizationCodeFlowTests
         }
 
         string header = Encode(new { alg = "none" });
-        string payload = Encode(new
+        var payload = new Dictionary<string, string>
         {
-            scope = "openid",
-            response_type = "code",
-            redirect_uri = redirectUri,
-            state,
-            nonce = "nonce-request-object",
-            client_id = clientId
-        });
+            ["scope"] = "openid",
+            ["response_type"] = "code",
+            ["redirect_uri"] = redirectUri,
+            ["state"] = state,
+            ["nonce"] = "nonce-request-object",
+            ["client_id"] = clientId
+        };
+        if (responseMode is not null)
+        {
+            payload["response_mode"] = responseMode;
+        }
 
-        return $"{header}.{payload}.";
+        return $"{header}.{Encode(payload)}.";
     }
 
     #endregion

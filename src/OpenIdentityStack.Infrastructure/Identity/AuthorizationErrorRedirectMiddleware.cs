@@ -224,7 +224,13 @@ internal static class AuthorizationErrorRedirectHelper
     /// </summary>
     internal static string? ResolveResponseMode(OpenIddictRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.ResponseMode))
+        // An outer response_mode was validated with the OAuth request. A value carried only
+        // inside a rejected request object is still the channel the client is listening on.
+        string? requested = string.IsNullOrWhiteSpace(request.ResponseMode)
+            ? ReadUnsignedRequestObjectString(request, Parameters.ResponseMode)
+            : request.ResponseMode;
+
+        if (string.IsNullOrWhiteSpace(requested))
         {
             // Per OAuth 2.0 Multiple Response Type Encoding Practices, response types that return
             // artifacts through the front channel default to the fragment encoding.
@@ -234,9 +240,9 @@ internal static class AuthorizationErrorRedirectHelper
                 : ResponseModes.Query;
         }
 
-        return request.ResponseMode switch
+        return requested switch
         {
-            ResponseModes.Query or ResponseModes.Fragment or ResponseModes.FormPost => request.ResponseMode,
+            ResponseModes.Query or ResponseModes.Fragment or ResponseModes.FormPost => requested,
             _ => null
         };
     }
@@ -248,6 +254,15 @@ internal static class AuthorizationErrorRedirectHelper
             return request.State;
         }
 
+        return ReadUnsignedRequestObjectString(request, Parameters.State);
+    }
+
+    /// <summary>
+    /// Reads one string claim from an unverified request-object payload. The object is rejected
+    /// and is never merged into the authorization request; only delivery values are recovered.
+    /// </summary>
+    private static string? ReadUnsignedRequestObjectString(OpenIddictRequest request, string claimName)
+    {
         string? requestObject = request.Request;
         if (string.IsNullOrWhiteSpace(requestObject))
         {
@@ -264,9 +279,9 @@ internal static class AuthorizationErrorRedirectHelper
         {
             byte[] payloadBytes = WebEncoders.Base64UrlDecode(segments[1]);
             using var document = JsonDocument.Parse(payloadBytes);
-            return document.RootElement.TryGetProperty(Parameters.State, out JsonElement state)
-                && state.ValueKind == JsonValueKind.String
-                ? state.GetString()
+            return document.RootElement.TryGetProperty(claimName, out JsonElement claim)
+                && claim.ValueKind == JsonValueKind.String
+                ? claim.GetString()
                 : null;
         }
         catch (FormatException)
