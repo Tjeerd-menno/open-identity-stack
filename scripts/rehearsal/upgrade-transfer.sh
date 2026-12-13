@@ -17,7 +17,7 @@ case "${1:-}" in
     wait-backup)
         artifact="ois-drill-backup-${GITHUB_RUN_ATTEMPT:?}"
         file=backup.cms
-        peer=upgrade-recovery-rotation ;;
+        peer=backup ;;
     *) exit 2 ;;
 esac
 

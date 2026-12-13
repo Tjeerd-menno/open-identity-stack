@@ -4,7 +4,7 @@ set -Eeuo pipefail
 umask 077
 mode=${1:-local}
 [[ $mode == local || $mode == fresh || $mode == export || $mode == restore ]] || exit 2
-for image in RC_API RC_MIGRATOR RC_WEB BASE_API BASE_MIGRATOR BASE_WEB; do
+for image in RC_API RC_MIGRATOR RC_WEB; do
     [[ ${!image:?Missing product image} =~ @sha256:[[:xdigit:]]{64}$ ]] || { echo "Missing digest for $image"; exit 1; }
 done
 script_dir=$(cd "$(dirname "$0")" && pwd)
@@ -146,14 +146,7 @@ start_api() {
 restart_api() { docker rm -f "$api" >/dev/null && start_api "$1"; }
 
 start_web() {
-    local settings=()
-    if [[ $1 == "$BASE_WEB" ]]; then
-        # v0.8.0's unprivileged entrypoint writes a root-owned image file. Provide that one writable file.
-        install -m 0660 /dev/null "$work/v080-runtime-config.js"
-        settings+=(--group-add "$(id -g)" --mount
-            "type=bind,source=$work/v080-runtime-config.js,target=/usr/share/nginx/html/runtime-config.js")
-    fi
-    docker run -d --name "$web" --network "$network" "${settings[@]}" -p 127.0.0.1:18446:80 \
+    docker run -d --name "$web" --network "$network" -p 127.0.0.1:18446:80 \
         -e "VITE_API_BASE_URL=$issuer" -e "VITE_OIDC_AUTHORITY=$issuer" -e VITE_OIDC_CLIENT_ID=management-web-client "$1" >/dev/null
     for _ in {1..45}; do
         if curl -fsS --max-time 3 http://localhost:18446/runtime-config.js -o "$work/web-runtime.js" 2>/dev/null &&
@@ -181,21 +174,12 @@ recover() {
     start_postgres
     docker exec -i "$db" pg_restore --exit-on-error --no-owner --no-acl -U postgres -d ois < "$work/backup/ois.dump"
     [[ $(dp_hash) == "$(cat "$work/backup/dp.sha256")" ]]
-    migrate "$BASE_MIGRATOR"
-    start_api "$BASE_API"
-    start_web "$BASE_WEB"
-    python3 "$script_dir/upgrade_flows.py" recovery
-    echo "PASS recovery: v0.8.0 restored to a fresh database volume, network and service instances with the original issuer and Data Protection keys"
-
-    phase=return-to-candidate
-    docker stop "$web" "$api" >/dev/null
-    docker rm "$web" "$api" >/dev/null
     migrate "$RC_MIGRATOR"
     [[ $(dp_hash) == "$(cat "$work/backup/dp.sha256")" ]]
     start_api "$RC_API"
     start_web "$RC_WEB"
-    python3 "$script_dir/upgrade_flows.py" return-to-candidate
-    echo "PASS recovery: recovered deployment returned to the release candidate after a second maintenance window"
+    python3 "$script_dir/upgrade_flows.py" recovery
+    echo "PASS recovery: restored the same candidate on an isolated network and fresh database with the original issuer and Data Protection keys"
 }
 
 if [[ $mode == restore ]]; then
@@ -213,11 +197,11 @@ make_certs
 make_environment
 set_client_env
 start_postgres
+phase=fresh
+migrate "$RC_MIGRATOR" bootstrap
+start_api "$RC_API"
+start_web "$RC_WEB"
 if [[ $mode == fresh ]]; then
-    phase=fresh
-    migrate "$RC_MIGRATOR" bootstrap
-    start_api "$RC_API"
-    start_web "$RC_WEB"
     python3 "$script_dir/kube-admin.py"
     echo "PASS clean install: Production API, migrator and Management Web from release digests"
     phase=rotation
@@ -225,13 +209,10 @@ if [[ $mode == fresh ]]; then
     rehearse_rotation
     exit 0
 fi
-phase=baseline
-migrate "$BASE_MIGRATOR" bootstrap
-start_api "$BASE_API"
-start_web "$BASE_WEB"
+phase=populate
 python3 "$script_dir/upgrade_flows.py" populate
 
-phase=maintenance
+phase=backup
 # A quiescent database and the matching credential bundle form one recovery point.
 docker stop "$web" "$api" >/dev/null
 docker rm "$web" "$api" >/dev/null
@@ -239,7 +220,7 @@ docker exec "$db" pg_dump -Fc --no-owner --no-acl -U postgres ois > "$work/backu
 [[ $(sql 'SELECT COUNT(*) FROM "DataProtectionKeys"') -gt 0 ]]
 dp_hash > "$work/backup/dp.sha256"
 tar -cf "$work/backup/credentials.tar" -C "$material" .
-(cd "$work/backup" && sha256sum ois.dump credentials.tar > checksums)
+(cd "$work/backup" && sha256sum ois.dump credentials.tar dp.sha256 > checksums)
 echo "PASS backup: offline PostgreSQL dump, nonempty Data Protection key ring and matching deployment material captured"
 if [[ $mode == export ]]; then
     transfer="${RUNNER_TEMP:?}/ois-transfer"
@@ -249,38 +230,8 @@ if [[ $mode == export ]]; then
         -out "$transfer/backup.cms.tmp" "$transfer/recipient.crt"
     mv "$transfer/backup.cms.tmp" "$transfer/backup.cms"
     echo "PASS backup: encrypted for the fresh recovery host"
-fi
-
-phase=upgrade
-# Run each gate in its own subshell so a failed candidate cannot prevent rehearsal of the recovery point.
-set +e
-(
-    set -e
-    migrate "$RC_MIGRATOR"
-    [[ $(dp_hash) == "$(cat "$work/backup/dp.sha256")" ]]
-    start_api "$RC_API"
-    start_web "$RC_WEB"
-    python3 "$script_dir/upgrade_flows.py" upgrade
-)
-upgrade_status=$?
-set -e
-if [[ $upgrade_status -ne 0 ]]; then echo "Upgrade failed. Keep traffic drained and restore the paired v0.8.0 backup on a clean target."; fi
-
-phase=rotation
-rotation_status=1
-if curl -fsS --max-time 3 --cacert "$CA_CERT" "$issuer/health" >/dev/null 2>&1; then
-    set +e
-    (set -e; source "$script_dir/rotation.sh"; rehearse_rotation)
-    rotation_status=$?
-    set -e
 else
-    echo "BLOCKED rotation: candidate unavailable"
-fi
-
-if [[ $mode == local ]]; then
-    docker rm -fv "$api" "$web" >/dev/null 2>&1 || true
     docker rm -fv "$db" >/dev/null
     docker network rm "$network" >/dev/null
     recover
 fi
-[[ $upgrade_status == 0 && $rotation_status == 0 ]]

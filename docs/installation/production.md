@@ -15,7 +15,9 @@ Production deployments should treat these as separate concerns:
 
 ## Rehearse a release candidate
 
-Run **Rehearse release candidate** from GitHub Actions on a trusted workflow branch. Enter the published tag (for example `v1.0.0-rc.3`), the `sha256:` index digests from the API, DbMigrator and Management Web builds (not individual platform digests), and the 64-character hash from the Windows ZIP's `.sha256` file. The workflow checks the pins against the tagged GHCR indexes and GitHub prerelease before starting clean container, Kubernetes and Windows installs. Select `include_upgrade` to also run the v0.8.0 upgrade, recovery and key rotation drills.
+Run **Rehearse release candidate** from GitHub Actions on a trusted workflow branch. Enter the published tag (for example `v1.0.0-rc.3`), the `sha256:` index digests from the API, DbMigrator and Management Web builds (not individual platform digests), and the 64-character hash from the Windows ZIP's `.sha256` file. The workflow checks the pins against the tagged GHCR indexes and GitHub prerelease before starting clean container, Kubernetes and Windows installs. The clean container install also tests signing and encryption key rotation.
+
+Select `include_recovery` to test [backup and recovery](../security/backup-and-recovery.md) on two disposable hosts. The first host populates the candidate and encrypts the database backup and matching deployment material for the second host. The second restores them using the same verified image digests. It checks the issuer, signing keys, Data Protection keys, client registrations, grants, sign-in, refresh and session revocation. This is a same-version restore, not an [upgrade](../operations/upgrades.md) from a pre-1.0 release.
 
 ## Kubernetes deployment
 
