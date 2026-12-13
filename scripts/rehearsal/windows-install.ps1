@@ -1,9 +1,9 @@
 # Run in an elevated PowerShell 7 session on an ephemeral GitHub-hosted Windows runner.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidatePattern('^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$')][string]$ReleaseTag,
-    [Parameter(Mandatory)][ValidatePattern('^sha256:[0-9a-f]{64}$')][string]$MigratorDigest,
-    [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExpectedZipSha256
+    [Parameter(Mandatory)][ValidatePattern('(?-i)^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+\z')][string]$ReleaseTag,
+    [Parameter(Mandatory)][ValidatePattern('(?-i)^sha256:[0-9a-f]{64}\z')][string]$MigratorDigest,
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}\z')][string]$ExpectedZipSha256
 )
 
 $ErrorActionPreference = 'Stop'
@@ -106,13 +106,16 @@ $localRoot = $null
 try {
     Set-Phase 'Download and verify the GitHub ZIP'
     $zipName = "open-identity-stack-api-win-x64-$ReleaseTag.zip"
-    $release = gh release view $ReleaseTag -R Tjeerd-menno/open-identity-stack --json assets,isPrerelease | ConvertFrom-Json
-    if (!$release.isPrerelease) { throw 'Expected a GitHub prerelease.' }
-    $asset = $release.assets | Where-Object name -eq $zipName
+    $release = gh release view $ReleaseTag -R Tjeerd-menno/open-identity-stack --json assets,isPrerelease,isDraft,tagName | ConvertFrom-Json
+    if (!$release.isPrerelease -or $release.isDraft -or $release.tagName -cne $ReleaseTag) {
+        throw 'Expected the selected published GitHub prerelease.'
+    }
+    $asset = @($release.assets | Where-Object name -ceq $zipName)
+    if ($asset.Count -ne 1) { throw 'Expected one Windows ZIP for the selected candidate.' }
     gh release download $ReleaseTag -R Tjeerd-menno/open-identity-stack -D $working -p $zipName -p "$zipName.sha256"
     $hash = (Get-FileHash (Join-Path $working $zipName)).Hash
     $checksum = ((Get-Content -Raw (Join-Path $working "$zipName.sha256")).Trim() -split '\s+')
-    if ($hash -ne $ExpectedZipSha256 -or $checksum.Count -ne 2 -or $checksum[1] -ne $zipName -or $checksum[0] -ne $hash -or $asset.digest -ne "sha256:$hash") {
+    if ($hash -ne $ExpectedZipSha256 -or $checksum.Count -ne 2 -or $checksum[1] -cne $zipName -or $checksum[0] -ne $hash -or $asset[0].digest -ne "sha256:$hash") {
         throw 'Windows ZIP failed the candidate pin, GitHub asset digest or published checksum verification.'
     }
     Expand-Archive -LiteralPath (Join-Path $working $zipName) -DestinationPath $package

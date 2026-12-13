@@ -1,10 +1,16 @@
 """Offline regression checks for release validation and publishing."""
 
+import hashlib
+import io
+import json
 import os
+import re
+import runpy
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 WORKFLOW = (Path(__file__).resolve().parents[1] / ".github/workflows/release.yml").read_text(
@@ -138,6 +144,125 @@ class ReleaseWorkflowSecurityTests(unittest.TestCase):
                 env_file.read_text(encoding="utf-8") if env_file.exists() else "",
                 marker.exists(),
             )
+
+
+class RehearsalTests(unittest.TestCase):
+    root = Path(__file__).resolve().parents[1]
+    tag = "v1.2.3-rc.4"
+    zip_name = f"open-identity-stack-api-win-x64-{tag}.zip"
+    zip_hash = "a" * 64
+    images = {"RC_API": "api", "RC_MIGRATOR": "db-migrator", "RC_WEB": "management-web"}
+
+    def setUp(self):
+        self.env = {"RELEASE_TAG": self.tag, "ZIP_SHA256": self.zip_hash}
+        self.release = {
+            "tagName": self.tag, "isPrerelease": True, "isDraft": False,
+            "assets": [{"name": self.zip_name, "digest": "sha256:" + self.zip_hash}],
+        }
+        self.checksum = f"{self.zip_hash.upper()}  {self.zip_name}\r\n"
+        self.responses = {}
+        for key, component in self.images.items():
+            repo = f"tjeerd-menno/open-identity-stack-{component}"
+            manifest = f"{repo}:{self.tag}".encode()
+            digest = hashlib.sha256(manifest).hexdigest()
+            self.env[key] = f"ghcr.io/{repo}@sha256:{digest}"
+            self.responses[f"https://ghcr.io/token?service=ghcr.io&scope=repository:{repo}:pull"] = b'{"token":"test"}'
+            self.responses[f"https://ghcr.io/v2/{repo}/manifests/{self.tag}"] = manifest
+
+    def verify(self):
+        def gh(command, **kwargs):
+            self.assertEqual(["gh", "release"], command[:2])
+            self.assertEqual(self.tag, command[3])
+            if command[2] == "view":
+                return json.dumps(self.release)
+            self.assertEqual("download", command[2])
+            self.assertIn(self.zip_name + ".sha256", command)
+            return self.checksum
+
+        def fetch(request, **kwargs):
+            url = request if isinstance(request, str) else request.full_url
+            return io.BytesIO(self.responses.pop(url))
+
+        with (
+            patch.dict(os.environ, self.env),
+            patch("subprocess.check_output", gh),
+            patch("urllib.request.urlopen", fetch),
+            patch("sys.stdout", new_callable=io.StringIO),
+        ):
+            runpy.run_path(str(self.root / "scripts/rehearsal/verify-candidate.py"), run_name="__main__")
+
+    def test_all_clean_installs_share_the_verified_candidate(self):
+        workflow = (self.root / ".github/workflows/rehearse-rc1.yml").read_text(encoding="utf-8")
+        header, jobs = workflow.split("\njobs:\n")
+        self.assertIn("workflow_dispatch:\n    inputs:", header)
+        for field in ("release_tag", "api_digest", "migrator_digest", "web_digest", "zip_sha256"):
+            self.assertIn(f"      {field}:", header.splitlines())
+        self.assertIn("  RELEASE_TAG: ${{ inputs.release_tag }}", header.splitlines())
+        self.assertIn("  ZIP_SHA256: ${{ inputs.zip_sha256 }}", header.splitlines())
+        for key, component in self.images.items():
+            digest = key.removeprefix("RC_").lower() + "_digest"
+            self.assertIn(f"  {key}: ghcr.io/tjeerd-menno/open-identity-stack-{component}@"
+                          + "${{ inputs." + digest + " }}", header.splitlines())
+        def job_body(name):
+            return re.split(r"\n  \S", jobs.split(f"  {name}:\n", 1)[1], maxsplit=1)[0]
+
+        self.assertIn("run: python3 scripts/rehearsal/verify-candidate.py", job_body("verify-candidate"))
+        for job, command in (("containers", "upgrade.sh fresh"), ("kubernetes", "kube-clean.sh"),
+                             ("windows", "windows-install.ps1")):
+            body = job_body(job)
+            self.assertIn("    needs: verify-candidate", body.splitlines())
+            self.assertIn(command, body)
+        self.assertNotRegex(jobs, r"(?m)^\s+(RC_API|RC_WEB|RC_MIGRATOR|RELEASE_TAG|ZIP_SHA256):")
+        windows = job_body("windows")
+        self.assertIn("-ReleaseTag $env:RELEASE_TAG", windows)
+        self.assertIn("-ExpectedZipSha256 $env:ZIP_SHA256", windows)
+        self.assertIn("-MigratorDigest ($env:RC_MIGRATOR.Split('@')[1])", windows)
+        self.assertIn("REHEARSAL_RUNNER_ENVIRONMENT: ${{ runner.environment }}", windows)
+        self.verify()
+        self.assertFalse(self.responses)
+
+    def test_windows_rejects_self_hosted_runner(self):
+        # Exercise only parameter binding and the guard, never machine setup.
+        installer = (self.root / "scripts/rehearsal/windows-install.ps1").read_text(encoding="utf-8")
+        guard, _ = installer.split("if (!$env:OIS_REHEARSAL_PHASE_FILE)", 1)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "guard.ps1"
+            path.write_text(guard, encoding="utf-8")
+            result = subprocess.run(
+                ["pwsh", "-NoProfile", "-NonInteractive", "-File", str(path),
+                 "-ReleaseTag", self.tag, "-ExpectedZipSha256", self.zip_hash,
+                 "-MigratorDigest", self.env["RC_MIGRATOR"].split("@")[1]],
+                env=dict(os.environ, GITHUB_ACTIONS="true", REHEARSAL_RUNNER_ENVIRONMENT="self-hosted"),
+                text=True, capture_output=True, check=False,
+            )
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("GitHub-hosted", result.stderr)
+
+    def test_invalid_inputs_fail_before_lookup(self):
+        for key, value in (("RELEASE_TAG", "v1.2.3"), ("RELEASE_TAG", self.tag + "\n"),
+                           ("RELEASE_TAG", self.tag + "$(id)"), ("ZIP_SHA256", "0" * 63),
+                           ("RC_API", self.env["RC_WEB"]), ("RC_WEB", self.env["RC_WEB"] + "\n")):
+            with self.subTest(key=key, value=value), patch.dict(self.env, {key: value}):
+                with self.assertRaises(ValueError):
+                    self.verify()
+
+    def test_rejects_unpublished_or_mismatched_release(self):
+        for change in ({"isDraft": True}, {"isPrerelease": False}, {"tagName": "v1.2.3-rc.3"},
+                       {"assets": []}, {"assets": [{"name": self.zip_name, "digest": "sha256:" + "b" * 64}]}):
+            with self.subTest(change=change), patch.dict(self.release, change):
+                with self.assertRaises(ValueError):
+                    self.verify()
+        for checksum in (f"{self.zip_hash} other.zip", f"{'b' * 64} {self.zip_name}"):
+            self.checksum = checksum
+            with self.assertRaises(ValueError):
+                self.verify()
+
+    def test_rejects_mismatched_image_pins(self):
+        for key in self.images:
+            wrong = self.env[key].split(":")[0] + ":" + "f" * 64
+            with self.subTest(image=key), patch.dict(self.responses), patch.dict(self.env, {key: wrong}):
+                with self.assertRaisesRegex(ValueError, key):
+                    self.verify()
 
 
 if __name__ == "__main__":
