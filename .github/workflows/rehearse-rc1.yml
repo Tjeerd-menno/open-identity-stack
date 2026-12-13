@@ -24,8 +24,8 @@ on:
         description: Windows ZIP SHA-256 (64 hex characters)
         type: string
         required: true
-      include_upgrade:
-        description: Also rehearse upgrade from v0.8.0, recovery and key rotation
+      include_recovery:
+        description: Also restore a backup of this candidate on a separate host
         type: boolean
         default: false
 
@@ -38,9 +38,6 @@ env:
   RC_API: ghcr.io/tjeerd-menno/open-identity-stack-api@${{ inputs.api_digest }}
   RC_MIGRATOR: ghcr.io/tjeerd-menno/open-identity-stack-db-migrator@${{ inputs.migrator_digest }}
   RC_WEB: ghcr.io/tjeerd-menno/open-identity-stack-management-web@${{ inputs.web_digest }}
-  BASE_API: ghcr.io/tjeerd-menno/open-identity-stack-api@sha256:d549a713d99fd1dda036af33e04a67143522f5c4f0746e87fbf1ca300555001e
-  BASE_MIGRATOR: ghcr.io/tjeerd-menno/open-identity-stack-db-migrator@sha256:f54ded52e5fee80aea5e46cd8ecf3032ea25ee91e9c66eb26915f4e31c50fec4
-  BASE_WEB: ghcr.io/tjeerd-menno/open-identity-stack-management-web@sha256:a24996c4bf68effc05e0aeebd844e2ac199b013ee5c403ee5b5899a5f3ced18c
 
 jobs:
   verify-candidate:
@@ -92,9 +89,9 @@ jobs:
           ./scripts/rehearsal/windows-install.ps1 -ReleaseTag $env:RELEASE_TAG
           -ExpectedZipSha256 $env:ZIP_SHA256
           -MigratorDigest ($env:RC_MIGRATOR.Split('@')[1])
-  upgrade-recovery-rotation:
+  backup:
     needs: verify-candidate
-    if: inputs.include_upgrade
+    if: inputs.include_recovery
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -109,8 +106,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/rehearsal/upgrade-transfer.sh wait-key
       - run: bash scripts/rehearsal/upgrade.sh export
-      - name: Deliver encrypted pre-upgrade backup
-        if: ${{ !cancelled() }}
+      - name: Deliver encrypted candidate backup
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ois-drill-backup-${{ github.run_attempt }}
@@ -119,7 +115,7 @@ jobs:
           if-no-files-found: error
   recovery:
     needs: verify-candidate
-    if: inputs.include_upgrade
+    if: inputs.include_recovery
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:

@@ -152,6 +152,8 @@ class RehearsalTests(unittest.TestCase):
     zip_name = f"open-identity-stack-api-win-x64-{tag}.zip"
     zip_hash = "a" * 64
     images = {"RC_API": "api", "RC_MIGRATOR": "db-migrator", "RC_WEB": "management-web"}
+    workflow = (root / ".github/workflows/rehearse-rc1.yml").read_text(encoding="utf-8")
+    header, jobs = workflow.split("\njobs:\n")
 
     def setUp(self):
         self.env = {"RELEASE_TAG": self.tag, "ZIP_SHA256": self.zip_hash}
@@ -191,9 +193,11 @@ class RehearsalTests(unittest.TestCase):
         ):
             runpy.run_path(str(self.root / "scripts/rehearsal/verify-candidate.py"), run_name="__main__")
 
+    def job_body(self, name):
+        return re.split(r"\n  \S", self.jobs.split(f"  {name}:\n", 1)[1], maxsplit=1)[0]
+
     def test_all_clean_installs_share_the_verified_candidate(self):
-        workflow = (self.root / ".github/workflows/rehearse-rc1.yml").read_text(encoding="utf-8")
-        header, jobs = workflow.split("\njobs:\n")
+        header, jobs = self.header, self.jobs
         self.assertIn("workflow_dispatch:\n    inputs:", header)
         for field in ("release_tag", "api_digest", "migrator_digest", "web_digest", "zip_sha256"):
             self.assertIn(f"      {field}:", header.splitlines())
@@ -203,23 +207,89 @@ class RehearsalTests(unittest.TestCase):
             digest = key.removeprefix("RC_").lower() + "_digest"
             self.assertIn(f"  {key}: ghcr.io/tjeerd-menno/open-identity-stack-{component}@"
                           + "${{ inputs." + digest + " }}", header.splitlines())
-        def job_body(name):
-            return re.split(r"\n  \S", jobs.split(f"  {name}:\n", 1)[1], maxsplit=1)[0]
-
-        self.assertIn("run: python3 scripts/rehearsal/verify-candidate.py", job_body("verify-candidate"))
+        self.assertIn("run: python3 scripts/rehearsal/verify-candidate.py", self.job_body("verify-candidate"))
         for job, command in (("containers", "upgrade.sh fresh"), ("kubernetes", "kube-clean.sh"),
                              ("windows", "windows-install.ps1")):
-            body = job_body(job)
+            body = self.job_body(job)
             self.assertIn("    needs: verify-candidate", body.splitlines())
             self.assertIn(command, body)
         self.assertNotRegex(jobs, r"(?m)^\s+(RC_API|RC_WEB|RC_MIGRATOR|RELEASE_TAG|ZIP_SHA256):")
-        windows = job_body("windows")
+        windows = self.job_body("windows")
         self.assertIn("-ReleaseTag $env:RELEASE_TAG", windows)
         self.assertIn("-ExpectedZipSha256 $env:ZIP_SHA256", windows)
         self.assertIn("-MigratorDigest ($env:RC_MIGRATOR.Split('@')[1])", windows)
         self.assertIn("REHEARSAL_RUNNER_ENVIRONMENT: ${{ runner.environment }}", windows)
         self.verify()
         self.assertFalse(self.responses)
+
+    def test_recovery_pairs_verified_hosts_without_an_upgrade(self):
+        self.assertIn("      include_recovery:", self.header.splitlines())
+        self.assertNotIn("include_upgrade", self.workflow)
+        self.assertNotRegex(self.workflow, r"\bBASE_(?:API|MIGRATOR|WEB)\b")
+        for job, wait, mode, artifact in (
+            ("backup", "wait-key", "export", "backup.cms"),
+            ("recovery", "wait-backup", "restore", "recipient.crt"),
+        ):
+            body = self.job_body(job)
+            self.assertIn("    needs: verify-candidate", body.splitlines())
+            self.assertIn("    if: inputs.include_recovery", body.splitlines())
+            self.assertLess(body.index(f"upgrade-transfer.sh {wait}"), body.index(f"upgrade.sh {mode}"))
+            self.assertIn("path: ${{ runner.temp }}/ois-transfer/" + artifact, body)
+        transfer = (self.root / "scripts/rehearsal/upgrade-transfer.sh").read_text(encoding="utf-8")
+        self.assertIn("peer=backup ;;", transfer)
+        self.assertIn("peer=recovery ;;", transfer)
+
+        script = (self.root / "scripts/rehearsal/upgrade.sh").read_text(encoding="utf-8")
+        self.assertNotRegex(script, r"\bBASE_(?:API|MIGRATOR|WEB)\b")
+        restore, source = script.split("recover() {", 1)[1].split("phase=prepare")
+        for host in (restore, source):
+            self.assertEqual(["RC_MIGRATOR", "RC_API", "RC_WEB"], re.findall(
+                r'(?m)^\s*(?:migrate|start_api|start_web) "\$(\w+)"', host))
+        self.assertNotIn("bootstrap", restore)
+        self.assertIn('upgrade_flows.py" recovery', restore)
+        self.assertIn('upgrade_flows.py" populate', source)
+        self.assertIn("openssl cms -encrypt", source)
+        self.assertIn("openssl cms -decrypt", restore)
+
+    def test_recovery_checks_pre_backup_refresh_and_session_revocation(self):
+        flows = runpy.run_path(str(self.root / "scripts/rehearsal/upgrade_flows.py"))
+        admin = {"subject": "admin"}
+        sessions = iter(([], [{"id": "disposable"}]))
+        refreshes = []
+        session_requests = []
+
+        def refresh(value):
+            refreshes.append(value)
+            if value == "disposable":
+                raise RuntimeError("400 invalid_grant")
+            return {"access_token": "admin"}
+
+        def request(path, method="GET", token=None):
+            if path == "/api/me":
+                return {"permissions": ["users:read"]} if token == "machine" else admin
+            if path.startswith("/api/admin/sessions?"):
+                return {"items": next(sessions)}
+            if path == "/api/admin/sessions/disposable":
+                session_requests.append(method)
+                return {"status": "Revoked"}
+            self.assertEqual("/api/admin/users", path)
+
+        tokens = iter([{"access_token": "admin", "refresh_token": "fresh"},
+                       {"refresh_token": "disposable"}])
+        snapshot = {"administrator": admin}
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp) / "registrations.json").write_text(json.dumps(snapshot))
+            (Path(temp) / "recovery-refresh.secret").write_text("pre-backup")
+            verify = flows["verify"]
+            with (
+                patch.dict(verify.__globals__, directory=lambda: Path(temp), request=request,
+                           browser_tokens=lambda: next(tokens), registration_snapshot=lambda _: snapshot,
+                           machine_tokens=lambda: {"access_token": "machine"}, redeem_refresh=refresh),
+                patch("sys.stdout", new_callable=io.StringIO),
+            ):
+                verify("recovery")
+        self.assertEqual(["DELETE", "GET"], session_requests)
+        self.assertEqual(["fresh", "pre-backup", "disposable"], refreshes)
 
     def test_windows_rejects_self_hosted_runner(self):
         # Exercise only parameter binding and the guard, never machine setup.
