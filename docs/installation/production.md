@@ -13,6 +13,10 @@ Production deployments should treat these as separate concerns:
 - signing and encryption certificate delivery
 - ingress, DNS, and browser origin policy
 
+## Rehearse a release candidate
+
+Run **Rehearse release candidate** from GitHub Actions on a trusted workflow branch. Enter the published tag (for example `v1.0.0-rc.3`), the `sha256:` index digests from the API, DbMigrator and Management Web builds (not individual platform digests), and the 64-character hash from the Windows ZIP's `.sha256` file. The workflow checks the pins against the tagged GHCR indexes and GitHub prerelease before starting clean container, Kubernetes and Windows installs. Select `include_upgrade` to also run the v0.8.0 upgrade, recovery and key rotation drills.
+
 ## Kubernetes deployment
 
 For Kubernetes deployments, you'll need to create manifests that include:

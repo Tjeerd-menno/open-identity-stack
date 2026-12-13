@@ -17,7 +17,7 @@ Release artifacts include:
 4. In elevated PowerShell, run the packaged `install-open-identity-stack.ps1`. It registers an automatic service and sets the machine-wide `ASPNETCORE_URLS`. Configure the intended Windows service identity and its file, key and database access before starting it.
 5. Start `OpenIdentityStack`. Check readiness, discovery, a Management Web sign-in with PKCE, and an authorized Admin API operation.
 
-For the RC1 Windows-only rehearsal, `scripts/rehearsal/windows-install.ps1` retrieves the companion DbMigrator image by its published digest. It verifies the index, linux/amd64 manifest and application layer, extracts the framework-dependent `/app` payload, and runs `dotnet OpenIdentityStack.DbMigrator.dll` on Windows. Keep the complete payload together. The ZIP's service installer operates on the API executable after migration.
+For the [release candidate rehearsal](production.md#rehearse-a-release-candidate), `scripts/rehearsal/windows-install.ps1` retrieves the companion DbMigrator image by its published digest. It verifies the index, linux/amd64 manifest and application layer, extracts the framework-dependent `/app` payload, and runs `dotnet OpenIdentityStack.DbMigrator.dll` on Windows. Keep the complete payload together. The ZIP's service installer operates on the API executable after migration.
 
 ## Runtime considerations
 
