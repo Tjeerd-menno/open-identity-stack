@@ -57,11 +57,13 @@ and the *outer* query string:
   (`text/html;charset=UTF-8`) rather than a redirect. The same encoding is used for
   every authorization error that can be returned to that client, not only
   `request_not_supported`.
-- **Outer `redirect_uri` absent, or present but not registered** — no redirect is
-  issued and the error is rendered on the authorization endpoint. This is required,
-  not a shortfall: §3.1.2.6 forbids redirecting to an unvalidated URI, and a
-  `redirect_uri` carried only inside the request object is never processed, so it
-  has not been validated.
+- **Outer `redirect_uri` absent, present but not registered, or the client unknown** —
+  no redirect is issued. The authorization endpoint keeps HTTP 400 and renders an
+  HTML page (`text/html; charset=utf-8`) that says the request was rejected and shows
+  the OAuth error code with a fixed server-side description. Raw request values are
+  not copied onto the page. This is required, not a shortfall: §3.1.2.6 forbids
+  redirecting to an unvalidated URI, and a `redirect_uri` carried only inside the
+  request object is never processed, so it has not been validated.
 
 Rejection is an explicitly permitted posture for the Basic OP profile.
 `oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported` ends

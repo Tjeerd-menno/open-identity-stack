@@ -46,17 +46,24 @@ public sealed class AuthorizationErrorRedirectMiddleware(RequestDelegate next)
         {
             await next(context);
 
-            AuthorizationErrorResponse? errorResponse =
-                await AuthorizationErrorRedirectHelper.TryBuildErrorResponseAsync(context, applicationManager);
-            if (errorResponse is null)
+            AuthorizationErrorDecision decision =
+                await AuthorizationErrorRedirectHelper.DecideAsync(context, applicationManager);
+            if (decision.Delivered is { } delivered)
             {
-                responseBuffer.Position = 0;
-                await responseBuffer.CopyToAsync(originalBody, context.RequestAborted);
+                context.Response.Body = originalBody;
+                await WriteErrorResponseAsync(context, delivered);
                 return;
             }
 
-            context.Response.Body = originalBody;
-            await WriteErrorResponseAsync(context, errorResponse);
+            if (decision.LocalDescription is { } description)
+            {
+                context.Response.Body = originalBody;
+                await WriteLocalErrorPageAsync(context, decision.LocalError, description);
+                return;
+            }
+
+            responseBuffer.Position = 0;
+            await responseBuffer.CopyToAsync(originalBody, context.RequestAborted);
         }
         finally
         {
@@ -84,6 +91,42 @@ public sealed class AuthorizationErrorRedirectMiddleware(RequestDelegate next)
         context.Response.StatusCode = StatusCodes.Status302Found;
         context.Response.ContentLength = 0;
         context.Response.ContentType = null;
+    }
+
+    private static async Task WriteLocalErrorPageAsync(HttpContext context, string? error, string description)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers.Pragma = "no-cache";
+        context.Response.Headers.Remove("Location");
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        context.Response.ContentType = "text/html; charset=utf-8";
+
+        byte[] document = Encoding.UTF8.GetBytes(BuildLocalErrorDocument(error, description));
+        context.Response.ContentLength = document.Length;
+        await context.Response.Body.WriteAsync(document, context.RequestAborted);
+    }
+
+    /// <summary>
+    /// Renders the on-server page shown when an authorization error cannot be returned to a
+    /// redirect URI. The text is fixed server-side copy, HTML-encoded, and never includes the
+    /// caller's raw parameter values.
+    /// </summary>
+    internal static string BuildLocalErrorDocument(string? error, string description)
+    {
+        StringBuilder builder = new StringBuilder()
+            .Append("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">")
+            .Append("<title>Authorization request rejected</title></head><body>")
+            .Append("<h1>The request was rejected.</h1><p>");
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            builder.Append(HtmlEncoder.Default.Encode(error)).Append(": ");
+        }
+
+        return builder
+            .Append(HtmlEncoder.Default.Encode(description))
+            .Append("</p></body></html>")
+            .ToString();
     }
 }
 
@@ -162,46 +205,83 @@ internal sealed record AuthorizationErrorResponse(
                 Uri.EscapeDataString(parameter.Value!))));
 }
 
+/// <summary>
+/// How an authorization failure is shown: delivered to a validated redirect URI, or rendered
+/// on the authorization endpoint because no redirect would be safe.
+/// </summary>
+/// <param name="Delivered">The redirect or form-post response, when the client and redirect URI are trusted.</param>
+/// <param name="LocalError">The OAuth error code shown on the local page.</param>
+/// <param name="LocalDescription">The fixed description shown on the local page.</param>
+internal sealed record AuthorizationErrorDecision(
+    AuthorizationErrorResponse? Delivered,
+    string? LocalError,
+    string? LocalDescription)
+{
+    internal static AuthorizationErrorDecision PassThrough { get; } = new(null, null, null);
+
+    internal static AuthorizationErrorDecision Page(string? error, string description) =>
+        new(null, error, description);
+}
+
 internal static class AuthorizationErrorRedirectHelper
 {
-    internal static async Task<AuthorizationErrorResponse?> TryBuildErrorResponseAsync(
+    private const string incompleteRequest = "The authorization request could not be completed.";
+    private const string unknownClient = "The client identifier is unknown.";
+    private const string unregisteredRedirectUri = "redirect_uri is not registered for this client.";
+
+    internal static async Task<AuthorizationErrorDecision> DecideAsync(
         HttpContext context,
         IOpenIddictApplicationManager applicationManager)
     {
         if (context.Response.StatusCode != StatusCodes.Status400BadRequest)
         {
-            return null;
+            return AuthorizationErrorDecision.PassThrough;
         }
 
         OpenIddictServerTransaction? transaction =
             context.Features.Get<OpenIddictServerAspNetCoreFeature>()?.Transaction;
         OpenIddictRequest? request = transaction?.Request;
         OpenIddictResponse? response = transaction?.Response;
+        string? error = response?.Error;
 
-        if (request is null
-            || response is null
-            || string.IsNullOrWhiteSpace(response.Error)
-            || string.IsNullOrWhiteSpace(request.ClientId)
-            || string.IsNullOrWhiteSpace(request.RedirectUri))
+        if (request is null || response is null || string.IsNullOrWhiteSpace(error))
         {
-            return null;
+            return AuthorizationErrorDecision.Page(error, incompleteRequest);
         }
+
+        if (string.IsNullOrWhiteSpace(request.ClientId))
+        {
+            return AuthorizationErrorDecision.Page(error, "The client_id parameter is missing.");
+        }
+
+#pragma warning disable CA2012
+        object? application = await applicationManager.FindByClientIdAsync(request.ClientId, context.RequestAborted);
+        if (application is null)
+        {
+            return AuthorizationErrorDecision.Page(error, unknownClient);
+        }
+
+        if (string.IsNullOrWhiteSpace(request.RedirectUri))
+        {
+            return AuthorizationErrorDecision.Page(error, "The redirect_uri parameter is missing.");
+        }
+
+        if (!await applicationManager.ValidateRedirectUriAsync(application, request.RedirectUri, context.RequestAborted))
+        {
+            return AuthorizationErrorDecision.Page(
+                error,
+                string.Equals(error, Errors.InvalidRequest, StringComparison.Ordinal)
+                    ? unregisteredRedirectUri
+                    : Describe(error));
+        }
+#pragma warning restore CA2012
 
         // An unrecognised response_mode cannot be honoured, and silently downgrading it to a
         // query redirect would deliver the error somewhere the client is not listening.
         if (ResolveResponseMode(request) is not { } responseMode)
         {
-            return null;
+            return AuthorizationErrorDecision.Page(error, "The requested response mode cannot be used.");
         }
-
-#pragma warning disable CA2012
-        object? application = await applicationManager.FindByClientIdAsync(request.ClientId, context.RequestAborted);
-        if (application is null
-            || !await applicationManager.ValidateRedirectUriAsync(application, request.RedirectUri, context.RequestAborted))
-        {
-            return null;
-        }
-#pragma warning restore CA2012
 
         var parameters = new List<KeyValuePair<string, string?>>
         {
@@ -215,8 +295,27 @@ internal static class AuthorizationErrorRedirectHelper
             parameters.Add(new KeyValuePair<string, string?>(Parameters.State, state));
         }
 
-        return new AuthorizationErrorResponse(responseMode, request.RedirectUri, parameters);
+        return new AuthorizationErrorDecision(
+            new AuthorizationErrorResponse(responseMode, request.RedirectUri, parameters),
+            null,
+            null);
     }
+
+    private static string Describe(string error) => error switch
+    {
+        Errors.InvalidRequest => "The authorization request is invalid.",
+        Errors.InvalidClient => unknownClient,
+        Errors.UnauthorizedClient => "The client is not allowed to use this request.",
+        Errors.AccessDenied => "Access was denied.",
+        Errors.UnsupportedResponseType => "The response type is not supported.",
+        Errors.InvalidScope => "The requested scope is not allowed.",
+        Errors.ServerError => "The authorization server could not complete the request.",
+        Errors.TemporarilyUnavailable => "The authorization server is temporarily unavailable.",
+        Errors.LoginRequired => "The user is not currently authenticated.",
+        Errors.RequestNotSupported => "The request parameter is not supported.",
+        Errors.RequestUriNotSupported => "The request_uri parameter is not supported.",
+        _ => incompleteRequest
+    };
 
     /// <summary>
     /// Resolves the response mode the error must be encoded with, or <see langword="null"/> when
