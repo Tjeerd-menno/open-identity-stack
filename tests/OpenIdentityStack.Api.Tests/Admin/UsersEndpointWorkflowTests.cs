@@ -40,21 +40,8 @@ public sealed class UsersEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
         this._accessToken = authenticated.DefaultRequestHeaders.Authorization!.Parameter;
     }
 
-    private async Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url, object? content = null)
-    {
-        var request = new HttpRequestMessage(method, url);
-        if (!string.IsNullOrEmpty(this._accessToken))
-        {
-            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", this._accessToken);
-        }
-
-        if (content != null)
-        {
-            request.Content = JsonContent.Create(content);
-        }
-
-        return await this.Client.SendAsync(request);
-    }
+    private Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url, object? content = null) =>
+        AdminRequest.SendAsync(this.Client, this._accessToken, method, url, content);
 
     private async Task<(Guid UserId, string Email)> CreateUserAsync(string? email = null, bool verify = false)
     {
