@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Architecture.Tests;
@@ -40,6 +42,31 @@ public sealed partial class AgentGuidanceTests
         FindStaleReferences("AGENTS.md", StaleLine, pathExists, typeExists).Count().ShouldBe(2);
         FindStaleReferences("AGENTS.md", "Read `contracts/openapi`; see `ApplicationPermissionAuditTests`.", pathExists, typeExists).ShouldBeEmpty();
         FindStaleReferences("AGENTS.md", "enforced by `ApplicationPermissionTransaction`", pathExists, typeExists).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void DeclaredTypeNames_IgnoresCommentsStringsAndUsages()
+    {
+        const string Source = """
+            namespace Sample;
+            // CommentedType
+            /// <see cref="DocumentedType"/>
+            public class RealClass
+            {
+                private const string Text = "class QuotedType { }";
+                private UsedType field;
+                private enum NestedEnum { EnumMember }
+            }
+            public record RealRecord;
+            public record struct RealRecordStruct;
+            public struct RealStruct;
+            public interface IRealInterface;
+            public delegate void RealDelegate();
+            """;
+
+        DeclaredTypeNames(Source).ShouldBe(
+            ["RealClass", "NestedEnum", "RealRecord", "RealRecordStruct", "RealStruct", "IRealInterface", "RealDelegate"],
+            ignoreOrder: true);
     }
 
     [Fact]
@@ -89,13 +116,15 @@ public sealed partial class AgentGuidanceTests
 
             if (TypeName().IsMatch(code) && !typeExists(code))
             {
-                yield return $"{agentFile}: `{code}` does not appear in any .cs file or project folder under src/ or tests/. Fix or delete the reference.";
+                yield return $"{agentFile}: `{code}` is not a type declared in a .cs file or a project folder under src/ or tests/. Fix or delete the reference.";
             }
         }
     }
 
     private static HashSet<string> CodeNames(string repoRoot)
     {
+        // Historical snapshots that the project file excludes from compilation.
+        string fixtures = Path.Combine(repoRoot, "tests", "OpenIdentityStack.Architecture.Tests", "Fixtures") + Path.DirectorySeparatorChar;
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (string root in new[] { "src", "tests" })
         {
@@ -106,15 +135,25 @@ public sealed partial class AgentGuidanceTests
 
             foreach (string file in Directory.EnumerateFiles(Path.Combine(repoRoot, root), "*.cs", SearchOption.AllDirectories))
             {
-                foreach (Match match in Identifier().Matches(File.ReadAllText(file)))
+                if (!SourceText.IsUnderSkippedDirectory(repoRoot, file) && !file.StartsWith(fixtures, StringComparison.Ordinal))
                 {
-                    names.Add(match.Value);
+                    names.UnionWith(DeclaredTypeNames(File.ReadAllText(file)));
                 }
             }
         }
 
         return names;
     }
+
+    private static IEnumerable<string> DeclaredTypeNames(string source) =>
+        CSharpSyntaxTree.ParseText(source).GetRoot().DescendantNodes()
+            .Select(node => node switch
+            {
+                BaseTypeDeclarationSyntax type => type.Identifier.ValueText,
+                DelegateDeclarationSyntax type => type.Identifier.ValueText,
+                _ => null,
+            })
+            .OfType<string>();
 
     [GeneratedRegex(@"`(?<code>[^`\n]+)`")]
     private static partial Regex CodeSpan();
@@ -124,7 +163,4 @@ public sealed partial class AgentGuidanceTests
 
     [GeneratedRegex(@"^[A-Z][A-Za-z0-9_]*[a-z][A-Za-z0-9_]*$")]
     private static partial Regex TypeName();
-
-    [GeneratedRegex(@"\b[A-Z]\w*")]
-    private static partial Regex Identifier();
 }
