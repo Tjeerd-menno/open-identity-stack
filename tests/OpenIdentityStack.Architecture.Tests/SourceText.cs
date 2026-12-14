@@ -9,9 +9,6 @@ internal static partial class SourceText
 
     internal readonly record struct TestMethod(string Name, int Line, string Body);
 
-    /// <summary>Same as <see cref="TestSupport.RepositoryFiles.Root"/>; kept so callers on open branches still compile.</summary>
-    internal static string RepositoryRoot() => TestSupport.RepositoryFiles.Root;
-
     internal static string Relative(string repoRoot, string file) =>
         Path.GetRelativePath(repoRoot, file).Replace('\\', '/');
 

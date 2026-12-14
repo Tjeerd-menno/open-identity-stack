@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Architecture.Tests;
 
@@ -16,7 +17,7 @@ public sealed class ManifestFetchBoundaryTests
     [Fact]
     public void Api_DoesNotUseRawHttpClients()
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         var violations = new List<string>();
         foreach (string file in Directory.EnumerateFiles(Path.Combine(repoRoot, "src", "OpenIdentityStack.Api"), "*.cs", SearchOption.AllDirectories))
         {

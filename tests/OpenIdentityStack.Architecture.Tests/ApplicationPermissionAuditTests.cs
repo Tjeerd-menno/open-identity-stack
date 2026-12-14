@@ -1,3 +1,5 @@
+using OpenIdentityStack.TestSupport;
+
 namespace OpenIdentityStack.Architecture.Tests;
 
 /// <summary>
@@ -47,7 +49,7 @@ public sealed class ApplicationPermissionAuditTests
 
     private static List<string> Violations(Func<string, bool> isViolation, string[] allowed, string message)
     {
-        string repoRoot = SourceText.RepositoryRoot();
+        string repoRoot = RepositoryFiles.Root;
         var violations = new List<string>();
         foreach (string file in Directory.EnumerateFiles(Path.Combine(repoRoot, "src"), "*.cs", SearchOption.AllDirectories))
         {
