@@ -6,7 +6,6 @@ This project is for API contract checks only. It should validate consumer/provid
 
 Contract tests should cover:
 
-- Pact consumer contracts using `PactHelper`
 - OpenAPI/schema artifacts and examples
 - Request and response field expectations
 - Status codes and compatibility rules that consumers rely on
@@ -23,7 +22,7 @@ Those scenarios belong in `OpenIdentityStack.Api.Tests` or higher-level E2E test
 
 ## Runtime Model
 
-`OpenIdentityStack.Contract.Tests` does not use Aspire, AppHost, PostgreSQL, or the shared API test database. Current tests are static contract/specification checks, and Pact tests should use Pact mock servers.
+`OpenIdentityStack.Contract.Tests` does not use Aspire, AppHost, PostgreSQL, or the shared API test database. Current tests are static contract/specification checks.
 
 If provider verification is added later, prefer a dedicated provider-verification setup that is explicit about whether it uses WebApplicationFactory, an externally running API, or full Aspire orchestration. Do not add Aspire back to this project for ordinary contract tests.
 
@@ -32,32 +31,15 @@ If provider verification is added later, prefer a dedicated provider-verificatio
 | Aspect | Contract Tests (`*.Contract.Tests`) | API Tests (`*.Api.Tests`) |
 |--------|-------------------------------------|---------------------------|
 | Purpose | Validate compatibility and schema expectations | Validate API behavior and workflows |
-| Host | None or Pact mock server | In-process `WebApplicationFactory<Program>` |
+| Host | None | In-process `WebApplicationFactory<Program>` |
 | Database | None | Shared prefilled SQLite test database |
 | Focus | Consumer expectations and API shape | Business behavior, persistence, auth, side effects |
 | Example | `POST /connect/token` request includes required grant fields | Created user can be reset, disabled, queried, and deleted |
 
-## Pact Helper
-
-`Common/PactHelper.cs` contains shared Pact setup and common matchers. Use it when adding real Pact consumer tests that generate pact files:
-
-```csharp
-var pact = PactHelper.CreatePactBuilder("ManagementWeb", "OpenIdentityStack.Api")
-    .UponReceiving("A request to get a user")
-    .WithRequest(HttpMethod.Get, "/api/admin/users/00000000-0000-0000-0000-000000000000")
-    .WillRespond()
-    .WithStatus(200)
-    .WithJsonBody(new
-    {
-        id = PactHelper.Matchers.UniqueId(),
-        email = PactHelper.Matchers.Email()
-    });
-```
-
 ## Running The Tests
 
 ```bash
-dotnet test tests/OpenIdentityStack.Contract.Tests
+dotnet test --project tests/OpenIdentityStack.Contract.Tests/OpenIdentityStack.Contract.Tests.csproj
 ```
 
 ## OpenAPI Versioning Rules
