@@ -116,16 +116,8 @@ public sealed class AuditEntriesEndpointWorkflowTests(AppHostFixture fixture) : 
         this.accessToken = authenticated.DefaultRequestHeaders.Authorization!.Parameter;
     }
 
-    private async Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url)
-    {
-        var request = new HttpRequestMessage(method, url);
-        if (!string.IsNullOrEmpty(this.accessToken))
-        {
-            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", this.accessToken);
-        }
-
-        return await this.client.SendAsync(request);
-    }
+    private Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url) =>
+        AdminRequest.SendAsync(this.client, this.accessToken, method, url);
 
     private async Task<Guid> SeedAuditEntryAsync(
         string userId,

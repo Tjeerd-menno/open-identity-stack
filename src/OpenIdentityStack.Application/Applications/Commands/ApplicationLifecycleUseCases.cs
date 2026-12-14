@@ -152,16 +152,10 @@ public sealed class ApplicationLifecycleUseCases
             return updateResult.Error;
         }
 
-        Result projectionResult = await this.projection.UpsertAsync(application, cancellationToken);
-        if (projectionResult.IsFailure)
+        DomainError? error = await this.ProjectAndSaveAsync(application, cancellationToken);
+        if (error is not null)
         {
-            return projectionResult.Error;
-        }
-
-        DomainError? saveConflict = await this.SaveChangesAsync(cancellationToken);
-        if (saveConflict is not null)
-        {
-            return saveConflict;
+            return error;
         }
         await this.AuditAsync("Application.Updated", application, cancellationToken);
 
@@ -202,16 +196,10 @@ public sealed class ApplicationLifecycleUseCases
             return configureResult.Error;
         }
 
-        Result projectionResult = await this.projection.UpsertAsync(application, cancellationToken);
-        if (projectionResult.IsFailure)
+        DomainError? error = await this.ProjectAndSaveAsync(application, cancellationToken);
+        if (error is not null)
         {
-            return projectionResult.Error;
-        }
-
-        DomainError? saveConflict = await this.SaveChangesAsync(cancellationToken);
-        if (saveConflict is not null)
-        {
-            return saveConflict;
+            return error;
         }
         await this.administrativeGuard.RecordOutcomeAsync(cancellationToken);
         await this.AuditAsync("Application.OAuthConfigured", application, cancellationToken);
@@ -244,16 +232,10 @@ public sealed class ApplicationLifecycleUseCases
             return result.Error;
         }
 
-        Result projectionResult = await this.projection.UpsertAsync(application, cancellationToken);
-        if (projectionResult.IsFailure)
+        DomainError? error = await this.ProjectAndSaveAsync(application, cancellationToken);
+        if (error is not null)
         {
-            return projectionResult.Error;
-        }
-
-        DomainError? saveConflict = await this.SaveChangesAsync(cancellationToken);
-        if (saveConflict is not null)
-        {
-            return saveConflict;
+            return error;
         }
         await this.AuditAsync("Application.Disabled", application, cancellationToken);
 
@@ -288,16 +270,10 @@ public sealed class ApplicationLifecycleUseCases
             return result.Error;
         }
 
-        Result projectionResult = await this.projection.UpsertAsync(application, cancellationToken);
-        if (projectionResult.IsFailure)
+        DomainError? error = await this.ProjectAndSaveAsync(application, cancellationToken);
+        if (error is not null)
         {
-            return projectionResult.Error;
-        }
-
-        DomainError? saveConflict = await this.SaveChangesAsync(cancellationToken);
-        if (saveConflict is not null)
-        {
-            return saveConflict;
+            return error;
         }
         await this.administrativeGuard.RecordOutcomeAsync(cancellationToken);
         await this.AuditAsync("Application.Enabled", application, cancellationToken);
@@ -360,6 +336,12 @@ public sealed class ApplicationLifecycleUseCases
             application.ClientType,
             application.Status,
             ToDetails(application));
+
+    private async Task<DomainError?> ProjectAndSaveAsync(DomainApplication application, CancellationToken cancellationToken)
+    {
+        Result projection = await this.projection.UpsertAsync(application, cancellationToken);
+        return projection.IsFailure ? projection.Error : await this.SaveChangesAsync(cancellationToken);
+    }
 
     private async Task<DomainError?> SaveChangesAsync(CancellationToken cancellationToken)
     {

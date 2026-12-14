@@ -11,7 +11,7 @@ using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Persistence;
 
-public sealed class ProviderPolicyWriteConcurrencyTests(ProviderPolicyWriteTestFixture fixture) : IClassFixture<ProviderPolicyWriteTestFixture>
+public sealed class ProviderPolicyWriteConcurrencyTests(FederationPolicyTestFixture fixture) : IClassFixture<FederationPolicyTestFixture>
 {
     [Theory]
     [InlineData(false)]

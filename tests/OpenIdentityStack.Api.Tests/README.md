@@ -338,7 +338,7 @@ using HttpClient client = _fixture.CreateClient(allowAutoRedirect: false);
 
 ## See Also
 
-- [Testing Strategy Documentation](../../docs/TESTING-STRATEGY.md)
+- [Testing Strategy Documentation](../../docs/reference/TESTING-STRATEGY.md)
 - [Contract Tests](../OpenIdentityStack.Contract.Tests/README.md) - For schema validation
 - [Domain Tests](../OpenIdentityStack.Domain.Tests/) - For unit testing domain logic
 - [Application Tests](../OpenIdentityStack.Application.Tests/) - For unit testing use cases

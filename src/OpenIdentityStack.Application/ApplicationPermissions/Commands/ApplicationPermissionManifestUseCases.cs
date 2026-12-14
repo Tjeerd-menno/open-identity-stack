@@ -2,7 +2,6 @@ using System.Globalization;
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.ApplicationPermissions;
 using OpenIdentityStack.Application.ApplicationPermissions.Dtos;
-using OpenIdentityStack.Application.ApplicationPermissions.Queries;
 using OpenIdentityStack.Application.ApplicationPermissions.Validators;
 using OpenIdentityStack.Domain.ApplicationPermissions;
 using SharedKernel;
@@ -14,10 +13,6 @@ public sealed class ApplicationPermissionManifestUseCases
     public static readonly DomainError VersionNotNewer = DomainError.Conflict(
         "PermissionManifest.VersionNotNewer",
         "Manifest version must be strictly newer than the current manifest version.");
-
-    public static readonly DomainError DestructiveManifestChangeNotSupportedYet = DomainError.Conflict(
-        "PermissionManifest.DestructiveManifestChangeNotSupportedYet",
-        "This manifest omits existing permissions. Destructive manifest changes are not supported in this slice.");
 
     public static readonly DomainError ManualApplicationCannotBeManifestBacked = DomainError.Validation(
         "PermissionManifest.ManualApplicationCannotBeManifestBacked",
@@ -100,75 +95,7 @@ public sealed class ApplicationPermissionManifestUseCases
         await this.repository.AddAsync(application, cancellationToken).ConfigureAwait(false);
         await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await this.transactions.Audit.WriteAsync("CreateApplicationPermissionManifest", command.ActorId, application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
-        return MapToDto(application);
-    }
-
-    public async Task<Result<RegisteredApplicationDto>> GetDetailAsync(GetRegisteredApplicationQuery query, CancellationToken cancellationToken = default)
-    {
-        RegisteredApplication? application = await this.repository.GetByIdAsync(new RegisteredApplicationId(query.ApplicationId), cancellationToken).ConfigureAwait(false);
-        return application is null
-            ? DomainError.NotFound("RegisteredApplication.NotFound", $"Application '{query.ApplicationId}' not found.")
-            : MapToDto(application);
-    }
-
-    public async Task<Result<RegisteredApplicationDto>> ApplyAsync(ApplyApplicationPermissionManifestCommand command, CancellationToken cancellationToken = default)
-    {
-        Result<RegisteredApplication> updateValidation = await this.ValidateManifestUpdateAsync(command, cancellationToken).ConfigureAwait(false);
-        if (updateValidation.IsFailure)
-        {
-            return updateValidation.Error;
-        }
-
-        RegisteredApplication application = updateValidation.Value;
-
-        foreach (PermissionManifestPermissionDeclaration requestedPermission in command.Manifest.Permissions)
-        {
-            ApplicationPermission? existing = application.Permissions.FirstOrDefault(permission => permission.PermissionKey == requestedPermission.Key);
-            if (existing is null)
-            {
-                Result<ApplicationPermission> addResult = application.AddPermission(
-                    requestedPermission.Key,
-                    requestedPermission.DisplayName,
-                    requestedPermission.Description,
-                    requestedPermission.Category,
-                    command.ActorId,
-                    this.dateTimeProvider);
-                if (addResult.IsFailure)
-                {
-                    return addResult.Error;
-                }
-            }
-            else
-            {
-                Result updateResult = application.UpdatePermission(
-                    existing.Id,
-                    requestedPermission.DisplayName,
-                    requestedPermission.Description,
-                    requestedPermission.Category,
-                    command.ActorId,
-                    this.dateTimeProvider);
-                if (updateResult.IsFailure)
-                {
-                    return updateResult.Error;
-                }
-            }
-        }
-
-        Result metadataResult = application.ApplyManifestMetadata(
-            command.Manifest.Application.DisplayName,
-            command.Manifest.Application.Description,
-            command.Manifest.SchemaVersion,
-            command.Manifest.Application.Version,
-            command.ActorId,
-            this.dateTimeProvider);
-        if (metadataResult.IsFailure)
-        {
-            return metadataResult.Error;
-        }
-
-        await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await this.transactions.Audit.WriteAsync("ApplyApplicationPermissionManifest", command.ActorId, application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
-        return MapToDto(application);
+        return application.ToRegisteredApplicationDto();
     }
 
     public async Task<Result<ManifestPreviewDto>> PreviewChangesAsync(ApplyApplicationPermissionManifestCommand command, CancellationToken cancellationToken = default)
@@ -369,35 +296,7 @@ public sealed class ApplicationPermissionManifestUseCases
             plan.MetadataUpdates.Count > 0,
             true);
 
-        return new ManifestApplyDto(MapToDto(plan.Application), operationResult);
-    }
-
-    public async Task<Result<RegisteredApplicationDto>> PreviewAsync(ApplyApplicationPermissionManifestCommand command, CancellationToken cancellationToken = default)
-    {
-        Result<RegisteredApplication> updateValidation = await this.ValidateManifestUpdateAsync(command, cancellationToken).ConfigureAwait(false);
-        return updateValidation.IsSuccess ? MapToDto(updateValidation.Value) : updateValidation.Error;
-    }
-
-    private async Task<Result<RegisteredApplication>> ValidateManifestUpdateAsync(ApplyApplicationPermissionManifestCommand command, CancellationToken cancellationToken)
-    {
-        Result<RegisteredApplication> preconditions = await this.ValidateManifestUpdatePreconditionsAsync(
-            command,
-            allowEmptyPermissions: false,
-            this.transactions.Audit,
-            cancellationToken).ConfigureAwait(false);
-        if (preconditions.IsFailure)
-        {
-            return preconditions.Error;
-        }
-
-        RegisteredApplication application = preconditions.Value;
-        var requestedKeys = command.Manifest.Permissions.Select(permission => permission.Key).ToHashSet(StringComparer.Ordinal);
-        if (application.Permissions.Any(permission => !permission.IsRemoved && !requestedKeys.Contains(permission.PermissionKey)))
-        {
-            return DestructiveManifestChangeNotSupportedYet;
-        }
-
-        return application;
+        return new ManifestApplyDto(plan.Application.ToRegisteredApplicationDto(), operationResult);
     }
 
     private async Task<Result<ManifestChangePlan>> CreateManifestChangePlanAsync(
@@ -603,46 +502,6 @@ public sealed class ApplicationPermissionManifestUseCases
         return string.IsNullOrWhiteSpace(manifestBaseUrl)
             ? null
             : manifestBaseUrl.Trim().TrimEnd('/');
-    }
-
-    private static RegisteredApplicationDto MapToDto(RegisteredApplication application)
-    {
-        var permissions = application.Permissions.Where(static p => !p.IsRemoved).Select(p => new ApplicationPermissionDto(
-            p.Id.Value,
-            p.PermissionKey,
-            p.FullPermissionKey,
-            p.DisplayName,
-            p.Description,
-            p.Category,
-            p.CreatedAt,
-            p.ModifiedAt,
-            application.ApplicationIdentifier,
-            application.DisplayName,
-            application.ManifestVersion)).ToList();
-
-        var maintainers = application.Maintainers.Select(m => new DelegatedMaintainerDto(
-            m.Id.Value,
-            m.PrincipalId,
-            m.PrincipalType.ToString(),
-            m.GrantedBy,
-            m.GrantedAt)).ToList();
-
-        return new RegisteredApplicationDto(
-            application.Id.Value,
-            application.ApplicationIdentifier,
-            application.DisplayName,
-            application.Description,
-            application.OwnerId,
-            application.OwnerType.ToString(),
-            application.Status.ToString(),
-            application.CreatedAt,
-            application.ModifiedAt,
-            application.ConcurrencyToken,
-            permissions,
-            maintainers,
-            application.SchemaVersion,
-            application.ManifestVersion,
-            application.ManifestBaseUrl);
     }
 
     private static ApplicationPermissionDto ToPermissionDto(RegisteredApplication application, ApplicationPermission permission)
