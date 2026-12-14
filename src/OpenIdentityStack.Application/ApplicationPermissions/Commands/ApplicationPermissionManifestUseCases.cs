@@ -100,7 +100,7 @@ public sealed class ApplicationPermissionManifestUseCases
         await this.repository.AddAsync(application, cancellationToken).ConfigureAwait(false);
         await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await this.transactions.Audit.WriteAsync("CreateApplicationPermissionManifest", command.ActorId, application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
-        return MapToDto(application);
+        return application.ToRegisteredApplicationDto();
     }
 
     public async Task<Result<RegisteredApplicationDto>> GetDetailAsync(GetRegisteredApplicationQuery query, CancellationToken cancellationToken = default)
@@ -108,7 +108,7 @@ public sealed class ApplicationPermissionManifestUseCases
         RegisteredApplication? application = await this.repository.GetByIdAsync(new RegisteredApplicationId(query.ApplicationId), cancellationToken).ConfigureAwait(false);
         return application is null
             ? DomainError.NotFound("RegisteredApplication.NotFound", $"Application '{query.ApplicationId}' not found.")
-            : MapToDto(application);
+            : application.ToRegisteredApplicationDto();
     }
 
     public async Task<Result<RegisteredApplicationDto>> ApplyAsync(ApplyApplicationPermissionManifestCommand command, CancellationToken cancellationToken = default)
@@ -168,7 +168,7 @@ public sealed class ApplicationPermissionManifestUseCases
 
         await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await this.transactions.Audit.WriteAsync("ApplyApplicationPermissionManifest", command.ActorId, application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
-        return MapToDto(application);
+        return application.ToRegisteredApplicationDto();
     }
 
     public async Task<Result<ManifestPreviewDto>> PreviewChangesAsync(ApplyApplicationPermissionManifestCommand command, CancellationToken cancellationToken = default)
@@ -369,13 +369,13 @@ public sealed class ApplicationPermissionManifestUseCases
             plan.MetadataUpdates.Count > 0,
             true);
 
-        return new ManifestApplyDto(MapToDto(plan.Application), operationResult);
+        return new ManifestApplyDto(plan.Application.ToRegisteredApplicationDto(), operationResult);
     }
 
     public async Task<Result<RegisteredApplicationDto>> PreviewAsync(ApplyApplicationPermissionManifestCommand command, CancellationToken cancellationToken = default)
     {
         Result<RegisteredApplication> updateValidation = await this.ValidateManifestUpdateAsync(command, cancellationToken).ConfigureAwait(false);
-        return updateValidation.IsSuccess ? MapToDto(updateValidation.Value) : updateValidation.Error;
+        return updateValidation.IsSuccess ? updateValidation.Value.ToRegisteredApplicationDto() : updateValidation.Error;
     }
 
     private async Task<Result<RegisteredApplication>> ValidateManifestUpdateAsync(ApplyApplicationPermissionManifestCommand command, CancellationToken cancellationToken)
@@ -603,46 +603,6 @@ public sealed class ApplicationPermissionManifestUseCases
         return string.IsNullOrWhiteSpace(manifestBaseUrl)
             ? null
             : manifestBaseUrl.Trim().TrimEnd('/');
-    }
-
-    private static RegisteredApplicationDto MapToDto(RegisteredApplication application)
-    {
-        var permissions = application.Permissions.Where(static p => !p.IsRemoved).Select(p => new ApplicationPermissionDto(
-            p.Id.Value,
-            p.PermissionKey,
-            p.FullPermissionKey,
-            p.DisplayName,
-            p.Description,
-            p.Category,
-            p.CreatedAt,
-            p.ModifiedAt,
-            application.ApplicationIdentifier,
-            application.DisplayName,
-            application.ManifestVersion)).ToList();
-
-        var maintainers = application.Maintainers.Select(m => new DelegatedMaintainerDto(
-            m.Id.Value,
-            m.PrincipalId,
-            m.PrincipalType.ToString(),
-            m.GrantedBy,
-            m.GrantedAt)).ToList();
-
-        return new RegisteredApplicationDto(
-            application.Id.Value,
-            application.ApplicationIdentifier,
-            application.DisplayName,
-            application.Description,
-            application.OwnerId,
-            application.OwnerType.ToString(),
-            application.Status.ToString(),
-            application.CreatedAt,
-            application.ModifiedAt,
-            application.ConcurrencyToken,
-            permissions,
-            maintainers,
-            application.SchemaVersion,
-            application.ManifestVersion,
-            application.ManifestBaseUrl);
     }
 
     private static ApplicationPermissionDto ToPermissionDto(RegisteredApplication application, ApplicationPermission permission)
