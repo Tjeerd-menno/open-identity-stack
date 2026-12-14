@@ -128,52 +128,27 @@ public sealed class ApplicationPermissionManifestUseCaseTests
     }
 
     [Fact]
-    public async Task GetDetailAsync_AfterCreate_ReturnsManifestMetadata()
+    public async Task GetRegisteredApplication_AfterCreate_ReturnsManifestMetadata()
     {
         RegisteredApplication application = CreateApplication("1.0.0");
         this.repository.GetByIdAsync(application.Id, Arg.Any<CancellationToken>()).Returns(application);
 
-        Result<RegisteredApplicationDto> result = await this.useCases.GetDetailAsync(new GetRegisteredApplicationQuery(application.Id.Value));
+        Result<RegisteredApplicationDto> result = await new GetRegisteredApplicationQueryHandler(this.repository).HandleAsync(new GetRegisteredApplicationQuery(application.Id.Value));
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.ManifestVersion.ShouldBe("1.0.0");
         result.Value.Permissions.Count.ShouldBe(1);
     }
 
-    [Fact]
-    public async Task ApplyAsync_WithNewerNonDestructiveManifest_AddsPermissionsAndAdvancesVersion()
-    {
-        RegisteredApplication application = CreateApplication("1.0.0");
-        this.repository.GetByIdAsync(application.Id, Arg.Any<CancellationToken>()).Returns(application);
-
-        Result<RegisteredApplicationDto> result = await this.useCases.ApplyAsync(new ApplyApplicationPermissionManifestCommand(
-            application.Id.Value,
-            ValidManifest("1.1.0") with
-            {
-                Permissions =
-                [
-                    new PermissionManifestPermissionDeclaration("order:read", "Read order", null, "Orders"),
-                    new PermissionManifestPermissionDeclaration("order:cancel", "Cancel order", null, "Orders"),
-                ],
-            },
-            "actor-1",
-            application.ConcurrencyToken));
-
-        result.IsSuccess.ShouldBeTrue();
-        result.Value.ManifestVersion.ShouldBe("1.1.0");
-        result.Value.Permissions.Select(permission => permission.PermissionKey).ShouldBe(["order:read", "order:cancel"]);
-        await this.repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
-    }
-
     [Theory]
     [InlineData("1.0.0")]
     [InlineData("0.9.9")]
-    public async Task ApplyAsync_WithSameOrOlderManifestVersion_ReturnsConflict(string version)
+    public async Task ApplyChangesAsync_WithSameOrOlderManifestVersion_ReturnsConflict(string version)
     {
         RegisteredApplication application = CreateApplication("1.0.0");
         this.repository.GetByIdAsync(application.Id, Arg.Any<CancellationToken>()).Returns(application);
 
-        Result<RegisteredApplicationDto> result = await this.useCases.ApplyAsync(new ApplyApplicationPermissionManifestCommand(
+        Result<ManifestApplyDto> result = await this.useCases.ApplyChangesAsync(new ApplyApplicationPermissionManifestCommand(
             application.Id.Value,
             ValidManifest(version),
             "actor-1",
@@ -185,19 +160,19 @@ public sealed class ApplicationPermissionManifestUseCaseTests
     }
 
     [Fact]
-    public async Task ApplyAsync_WithNumericallyGreaterPrereleaseVersion_IsAccepted()
+    public async Task ApplyChangesAsync_WithNumericallyGreaterPrereleaseVersion_IsAccepted()
     {
         RegisteredApplication application = CreateApplication("1.0.0-alpha.2");
         this.repository.GetByIdAsync(application.Id, Arg.Any<CancellationToken>()).Returns(application);
 
-        Result<RegisteredApplicationDto> result = await this.useCases.ApplyAsync(new ApplyApplicationPermissionManifestCommand(
+        Result<ManifestApplyDto> result = await this.useCases.ApplyChangesAsync(new ApplyApplicationPermissionManifestCommand(
             application.Id.Value,
             ValidManifest("1.0.0-alpha.10"),
             "actor-1",
             application.ConcurrencyToken));
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.ManifestVersion.ShouldBe("1.0.0-alpha.10");
+        result.Value.Application.ManifestVersion.ShouldBe("1.0.0-alpha.10");
         await this.repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
@@ -303,6 +278,7 @@ public sealed class ApplicationPermissionManifestUseCaseTests
             application.ConcurrencyToken));
 
         result.IsSuccess.ShouldBeTrue();
+        result.Value.Application.ManifestVersion.ShouldBe("1.1.0");
         result.Value.Application.Permissions.Select(permission => permission.PermissionKey).ShouldBe(["order:read", "order:cancel"]);
         result.Value.Application.Permissions.Single(permission => permission.PermissionKey == "order:read").DisplayName.ShouldBe("Read orders");
         await this.authorizationService.DidNotReceive().CanAdministerRegistryAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
@@ -312,7 +288,7 @@ public sealed class ApplicationPermissionManifestUseCaseTests
     }
 
     [Fact]
-    public async Task ApplyAsync_WithOmittedExistingPermission_TombstonesPermissionRemovesAssignmentsAndAdvancesVersion()
+    public async Task ApplyChangesAsync_WithOmittedExistingPermission_TombstonesPermissionRemovesAssignmentsAndAdvancesVersion()
     {
         RegisteredApplication application = CreateApplication("1.0.0");
         ApplicationPermission cancelPermission = application.AddPermission("order:cancel", "Cancel order", null, "Orders", "actor-1", this.dateTimeProvider).Value;
@@ -349,7 +325,7 @@ public sealed class ApplicationPermissionManifestUseCaseTests
     }
 
     [Fact]
-    public async Task ApplyAsync_WhenOmissionRemovesLastAggregatePermission_RemovesCollapsedWildcardAssignments()
+    public async Task ApplyChangesAsync_WhenOmissionRemovesLastAggregatePermission_RemovesCollapsedWildcardAssignments()
     {
         RegisteredApplication application = CreateApplication("1.0.0");
         this.repository.GetByIdAsync(application.Id, Arg.Any<CancellationToken>()).Returns(application);
@@ -381,7 +357,7 @@ public sealed class ApplicationPermissionManifestUseCaseTests
     }
 
     [Fact]
-    public async Task ApplyAsync_WhenAssignmentRemovalFails_DoesNotTombstoneOrSave()
+    public async Task ApplyChangesAsync_WhenAssignmentRemovalFails_DoesNotTombstoneOrSave()
     {
         RegisteredApplication application = CreateApplication("1.0.0");
         ApplicationPermission cancelPermission = application.AddPermission("order:cancel", "Cancel order", null, "Orders", "actor-1", this.dateTimeProvider).Value;
@@ -537,18 +513,17 @@ public sealed class ApplicationPermissionManifestUseCaseTests
     }
 
     [Fact]
-    public async Task NonTransactionalManifestOperations_WhenManageDenied_StillWriteDeniedAudits()
+    public async Task ManifestChanges_WhenManageDenied_WriteDeniedAuditsForApplyAndPreview()
     {
         RegisteredApplication application = CreateApplication("1.0.0");
         this.repository.GetByIdAsync(application.Id, Arg.Any<CancellationToken>()).Returns(application);
         this.authorizationService.CanManageApplicationAsync("actor-1", application, Arg.Any<CancellationToken>()).Returns(false);
         var command = new ApplyApplicationPermissionManifestCommand(application.Id.Value, ValidManifest("2.0.0"), "actor-1", application.ConcurrencyToken);
 
-        (await this.useCases.ApplyAsync(command)).IsFailure.ShouldBeTrue();
-        (await this.useCases.PreviewAsync(command)).IsFailure.ShouldBeTrue();
+        (await this.useCases.ApplyChangesAsync(command)).IsFailure.ShouldBeTrue();
         (await this.useCases.PreviewChangesAsync(command)).IsFailure.ShouldBeTrue();
 
-        await this.auditWriter.Received(3).WriteAsync(
+        await this.auditWriter.Received(2).WriteAsync(
             "ApplyApplicationPermissionManifest", "actor-1", application.Id.Value.ToString(), "Denied", Arg.Any<CancellationToken>());
         await this.repository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
     }
