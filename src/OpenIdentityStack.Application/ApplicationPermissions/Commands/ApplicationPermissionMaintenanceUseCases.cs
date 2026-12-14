@@ -79,7 +79,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
 
             await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             await this.transactions.Audit.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
-            return MapToDto(application);
+            return application.ToRegisteredApplicationDto();
         }
 
         if (ApplicationMetadataChanged(application, command))
@@ -115,7 +115,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
 
         await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await this.transactions.Audit.WriteAsync("UpdateApplication", command.ActorId, application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
-        return MapToDto(application);
+        return application.ToRegisteredApplicationDto();
     }
 
     public async Task<Result<RegisteredApplicationDto>> ExecuteAsync(AddApplicationPermissionCommand command, CancellationToken cancellationToken = default)
@@ -534,7 +534,7 @@ public sealed class ApplicationPermissionMaintenanceUseCases
 
         await this.repository.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await this.transactions.Audit.WriteAsync(action, actorId, application.Id.Value.ToString(), ApplicationPermissionAudit.Succeeded, cancellationToken).ConfigureAwait(false);
-        return MapToDto(application);
+        return application.ToRegisteredApplicationDto();
     }
 
     private async Task<bool> HasBlockingDependenciesAsync(string fullPermissionKey, CancellationToken cancellationToken)
@@ -676,46 +676,6 @@ public sealed class ApplicationPermissionMaintenanceUseCases
             permission.ReplacementFullPermissionKey,
             permission.ReplacementNote,
             application.ConcurrencyToken);
-    }
-
-    private static RegisteredApplicationDto MapToDto(RegisteredApplication application)
-    {
-        var permissions = application.Permissions.Where(static p => !p.IsRemoved).Select(p => new ApplicationPermissionDto(
-            p.Id.Value,
-            p.PermissionKey,
-            p.FullPermissionKey,
-            p.DisplayName,
-            p.Description,
-            p.Category,
-            p.CreatedAt,
-            p.ModifiedAt,
-            application.ApplicationIdentifier,
-            application.DisplayName,
-            application.ManifestVersion)).ToList();
-
-        var maintainers = application.Maintainers.Select(m => new DelegatedMaintainerDto(
-            m.Id.Value,
-            m.PrincipalId,
-            m.PrincipalType.ToString(),
-            m.GrantedBy,
-            m.GrantedAt)).ToList();
-
-        return new RegisteredApplicationDto(
-            application.Id.Value,
-            application.ApplicationIdentifier,
-            application.DisplayName,
-            application.Description,
-            application.OwnerId,
-            application.OwnerType.ToString(),
-            application.Status.ToString(),
-            application.CreatedAt,
-            application.ModifiedAt,
-            application.ConcurrencyToken,
-            permissions,
-            maintainers,
-            application.SchemaVersion,
-            application.ManifestVersion,
-            application.ManifestBaseUrl);
     }
 
     private static ApplicationPermissionDto ToPermissionDto(RegisteredApplication application, ApplicationPermission permission)

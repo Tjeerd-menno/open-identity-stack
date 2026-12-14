@@ -207,21 +207,8 @@ public sealed class ApplicationCredentialsEndpointWorkflowTests(AppHostFixture f
         return json["id"]?.GetValue<Guid>() ?? throw new InvalidOperationException("Application ID not returned.");
     }
 
-    private async Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url, object? content = null)
-    {
-        var request = new HttpRequestMessage(method, url);
-        if (!string.IsNullOrEmpty(this.accessToken))
-        {
-            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", this.accessToken);
-        }
-
-        if (content is not null)
-        {
-            request.Content = JsonContent.Create(content);
-        }
-
-        return await this.client.SendAsync(request);
-    }
+    private Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url, object? content = null) =>
+        AdminRequest.SendAsync(this.client, this.accessToken, method, url, content);
 
     private static async Task<JsonNode> ReadJsonAsync(HttpResponseMessage response) =>
         await response.Content.ReadFromJsonAsync<JsonNode>()

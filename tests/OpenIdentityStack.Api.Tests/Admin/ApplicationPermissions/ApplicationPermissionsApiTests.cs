@@ -521,21 +521,8 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : IAs
         return await ReadJsonAsync(response);
     }
 
-    private async Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url, object? content = null)
-    {
-        var request = new HttpRequestMessage(method, url);
-        if (!string.IsNullOrEmpty(this.accessToken))
-        {
-            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", this.accessToken);
-        }
-
-        if (content is not null)
-        {
-            request.Content = JsonContent.Create(content);
-        }
-
-        return await this.client.SendAsync(request);
-    }
+    private Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url, object? content = null) =>
+        AdminRequest.SendAsync(this.client, this.accessToken, method, url, content);
 
     private async Task SeedRegistryAdminRoleAsync(Guid userId)
     {

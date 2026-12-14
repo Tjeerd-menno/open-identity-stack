@@ -7,12 +7,12 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { UserListItem } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
-import { DataTable, type Column } from '@/components/DataTable';
+import type { Column } from '@/components/DataTable';
 import { FilterToolbar } from '@/components/FilterToolbar';
-import { Pager } from '@/components/ListControls';
+import { PagedTable } from '@/components/ListControls';
 import { RowMenu } from '@/components/RowMenu';
 import { ConfirmModal } from '@/components/ConfirmModal';
-import { ErrorState, PageHeader, StatusBadge } from '@/components/primitives';
+import { PageHeader, StatusBadge } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { usersDelete, usersDisable, usersWrite } from '@/lib/generated-permissions';
@@ -29,6 +29,7 @@ export function UsersPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const changePageSize = (size: number) => { setPageSize(size); setPage(1); };
   const [createOpened, createControls] = useDisclosure(false);
   const [pendingDelete, setPendingDelete] = useState<UserListItem | null>(null);
 
@@ -102,41 +103,22 @@ export function UsersPage() {
           setPage(1);
         }}
         rows={pageSize}
-        onRows={(size) => {
-          setPageSize(size);
-          setPage(1);
-        }}
+        onRows={changePageSize}
         count={query.data?.totalCount}
       />
 
-      {query.isError ? (
-        <ErrorState message={getApiErrorMessage(query.error)} />
-      ) : (
-        <>
-          <DataTable
-            columns={columns}
-            rows={query.data?.items ?? []}
-            getRowKey={(user) => user.id}
-            onRowClick={(user) => navigate(`/users/${user.id}`)}
-            isLoading={query.isLoading}
-            isRefreshing={query.isPlaceholderData}
-            emptyIcon="users"
-            emptyTitle="No users found"
-            emptyText="Adjust your search or add a user."
-          />
-          <Pager
-            page={page}
-            pageSize={pageSize}
-            totalCount={query.data?.totalCount ?? 0}
-            totalPages={query.data?.totalPages ?? 0}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
-          />
-        </>
-      )}
+      <PagedTable
+        query={query}
+        page={page}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={changePageSize}
+        columns={columns}
+        onRowClick={(user) => navigate(`/users/${user.id}`)}
+        emptyIcon="users"
+        emptyTitle="No users found"
+        emptyText="Adjust your search or add a user."
+      />
 
       {createOpened && <CreateUserModal onClose={createControls.close} />}
       <ConfirmModal

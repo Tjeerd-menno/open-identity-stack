@@ -5,12 +5,12 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { Session, SessionStatus } from '@openidentitystack/admin-api-client';
 import { Icon, type IconName } from '@/components/Icon';
-import { DataTable, type Column } from '@/components/DataTable';
+import type { Column } from '@/components/DataTable';
 import { FilterToolbar } from '@/components/FilterToolbar';
-import { Pager } from '@/components/ListControls';
+import { PagedTable } from '@/components/ListControls';
 import { RowMenu } from '@/components/RowMenu';
 import { ConfirmModal } from '@/components/ConfirmModal';
-import { ErrorState, PageHeader, StatusBadge } from '@/components/primitives';
+import { PageHeader, StatusBadge } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { sessionsRevoke } from '@/lib/generated-permissions';
@@ -33,6 +33,7 @@ export function SessionsPage() {
   const [status, setStatus] = useState('All');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const changePageSize = (size: number) => { setPageSize(size); setPage(1); };
   const [pendingRevoke, setPendingRevoke] = useState<Session | null>(null);
 
   const query = useQuery({
@@ -127,35 +128,22 @@ export function SessionsPage() {
           },
         ]}
         rows={pageSize}
-        onRows={(size) => { setPageSize(size); setPage(1); }}
+        onRows={changePageSize}
         count={query.data?.totalCount}
       />
 
-      {query.isError ? (
-        <ErrorState message={getApiErrorMessage(query.error)} />
-      ) : (
-        <>
-          <DataTable
-            columns={columns}
-            rows={query.data?.items ?? []}
-            getRowKey={(session) => session.id}
-            onRowClick={(session) => navigate(`/sessions/${session.id}`)}
-            isLoading={query.isLoading}
-            isRefreshing={query.isPlaceholderData}
-            emptyIcon="activity"
-            emptyTitle="No sessions"
-            emptyText="There are no sessions matching your filters."
-          />
-          <Pager
-            page={page}
-            pageSize={pageSize}
-            totalCount={query.data?.totalCount ?? 0}
-            totalPages={query.data?.totalPages ?? 0}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
-          />
-        </>
-      )}
+      <PagedTable
+        query={query}
+        page={page}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={changePageSize}
+        columns={columns}
+        onRowClick={(session) => navigate(`/sessions/${session.id}`)}
+        emptyIcon="activity"
+        emptyTitle="No sessions"
+        emptyText="There are no sessions matching your filters."
+      />
 
       <ConfirmModal
         opened={pendingRevoke !== null}
