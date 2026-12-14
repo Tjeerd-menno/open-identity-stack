@@ -83,6 +83,8 @@ public class AuthorizationControllerTests : IDisposable
         this.ReturnEffectiveRoles();
         this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
             .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
+        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
+            .Returns(AsyncEnumerable.Empty<string>());
         this._requestService = Substitute.For<IOpenIddictRequestService>();
         this._credentialSessionValidator = Substitute.For<ICredentialSessionValidator>();
         this._antiforgery = Substitute.For<IAntiforgery>();
@@ -440,9 +442,6 @@ public class AuthorizationControllerTests : IDisposable
             new Claim(OpenIddictConstants.Claims.Subject, subject)], "Cookies"));
         this.SetupMockServices(WithSession(principal));
         this._requestService.GetRequest(Arg.Any<HttpContext>()).Returns(new OpenIddictRequest { ClientId = "browser-client", GrantType = flow });
-        this.ReturnEffectiveRoles();
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
         this.resourcePermissions.ProjectAsync(Arg.Any<ResourceTokenRequest>(), Arg.Any<CancellationToken>())
             .Returns((Result<ResourceTokenProjection>)(unknownResource
                 ? Domain.Resources.ResourceAccessErrors.UnknownResource : Domain.Resources.ResourceAccessErrors.NotGranted));
@@ -473,9 +472,6 @@ public class AuthorizationControllerTests : IDisposable
         clock.UtcNow.Returns(DateTimeOffset.UtcNow);
         user.Disable("Local administrative decision", clock).IsSuccess.ShouldBeTrue();
         this._userRepository.HandleAsync(new GetUserQuery(user.Id), Arg.Any<CancellationToken>()).Returns(PersistedUser.From(user));
-        this.ReturnEffectiveRoles();
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>()).Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>()).Returns(AsyncEnumerable.Empty<string>());
         var principal = new ClaimsPrincipal(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, user.Id.Value.ToString()),
             new Claim(OpenIddictConstants.Claims.Subject, user.Id.Value.ToString())], "Cookies"));
@@ -642,11 +638,6 @@ public class AuthorizationControllerTests : IDisposable
             "Cookies"));
         this._controller.ControllerContext.HttpContext.User = WithSession(principal);
         this.SetupMockServices(WithSession(principal));
-        this.ReturnEffectiveRoles();
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
 
         // Act
         IActionResult result = await this._controller.Authorize();
@@ -744,15 +735,6 @@ public class AuthorizationControllerTests : IDisposable
         this._controller.ControllerContext.HttpContext.User = WithSession(principal);
         this.SetupMockServices(WithSession(principal));
 
-        // Setup role and group claims handlers to return empty results
-        this.ReturnEffectiveRoles();
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-
-        // Setup scope manager to return empty resources
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
-
         // Act
         IActionResult result = await this._controller.Authorize();
 
@@ -796,12 +778,6 @@ public class AuthorizationControllerTests : IDisposable
         this._controller.ControllerContext.HttpContext.User = WithSession(principal);
         this.SetupMockServices(WithSession(principal));
 
-        this.ReturnEffectiveRoles();
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
-
         // Act
         await this._controller.Authorize();
 
@@ -834,12 +810,6 @@ public class AuthorizationControllerTests : IDisposable
         this._controller.ControllerContext.HttpContext.User = WithSession(principal);
         this.SetupMockServices(WithSession(principal));
 
-        this.ReturnEffectiveRoles();
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
-
         // Act
         IActionResult result = await this._controller.Authorize();
 
@@ -867,10 +837,6 @@ public class AuthorizationControllerTests : IDisposable
         var roleDto = new RoleDto(RoleId.Create().Value, "Admin", "Admin", "Administrator role", true, true, (IReadOnlyList<string>)new[] { "read", "write" });
         this.ReturnEffectiveRoles(roleDto);
 #pragma warning restore CA1861
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
 
         // Act
         IActionResult result = await this._controller.Authorize();
@@ -902,10 +868,6 @@ public class AuthorizationControllerTests : IDisposable
             IsActive: true,
             Permissions: [Permissions.Users.All]);
         this.ReturnEffectiveRoles(roleDto);
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
 
         IActionResult result = await this._controller.Authorize();
 
@@ -936,10 +898,6 @@ public class AuthorizationControllerTests : IDisposable
             IsActive: true,
             Permissions: ["orders-api:order:read"]);
         this.ReturnEffectiveRoles(roleDto);
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
 
         IActionResult result = await this._controller.Authorize();
 
@@ -970,10 +928,6 @@ public class AuthorizationControllerTests : IDisposable
             IsActive: true,
             Permissions: ["orders-api:order:*"]);
         this.ReturnEffectiveRoles(roleDto);
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
 
         IActionResult result = await this._controller.Authorize();
 
@@ -1005,10 +959,6 @@ public class AuthorizationControllerTests : IDisposable
             IsActive: true,
             Permissions: ["orders-api:order:*"]);
         this.ReturnEffectiveRoles(roleDto);
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
 
         SignInResult result = Assert.IsType<SignInResult>(await this._controller.Authorize());
         result.Principal!.FindAll("permission").ShouldBeEmpty();
@@ -1028,14 +978,11 @@ public class AuthorizationControllerTests : IDisposable
         this._controller.ControllerContext.HttpContext.User = WithSession(principal);
         this.SetupMockServices(WithSession(principal));
 
-        this.ReturnEffectiveRoles();
         this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
             .Returns((Result<IReadOnlyList<GroupClaimDto>>)new[]
             {
                 new GroupClaimDto("department", "engineering", TokenTarget.Both)
             });
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
 
         // Act
         IActionResult result = await this._controller.Authorize();
@@ -1113,9 +1060,6 @@ public class AuthorizationControllerTests : IDisposable
             .Returns(new ValueTask<string?>("Test Client"));
 #pragma warning restore CA2012
 
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
-
         // Act
         IActionResult result = await this._controller.Exchange();
 
@@ -1147,9 +1091,6 @@ public class AuthorizationControllerTests : IDisposable
             .Returns(new ValueTask<string?>("Test Client"));
 #pragma warning restore CA2012
 
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
-
         // Act
         IActionResult result = await this._controller.Exchange();
 
@@ -1178,9 +1119,6 @@ public class AuthorizationControllerTests : IDisposable
         this._applicationManager.GetDisplayNameAsync(application, Arg.Any<CancellationToken>())
             .Returns(new ValueTask<string?>((string?)null));
 #pragma warning restore CA2012
-
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
 
         // Act
         IActionResult result = await this._controller.Exchange();
@@ -1283,12 +1221,6 @@ public class AuthorizationControllerTests : IDisposable
                 IssuedUtc = DateTimeOffset.FromUnixTimeSeconds(authTime)
             });
 
-        this.ReturnEffectiveRoles();
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
-
         // Act
         IActionResult result = await this._controller.Authorize();
 
@@ -1326,12 +1258,6 @@ public class AuthorizationControllerTests : IDisposable
         this._controller.ControllerContext.HttpContext.User = WithSession(principal);
         this.SetupMockServices(principal);
 
-        this.ReturnEffectiveRoles();
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
-
         // Act
         IActionResult result = await this._controller.Authorize();
 
@@ -1364,12 +1290,6 @@ public class AuthorizationControllerTests : IDisposable
         var principal = new ClaimsPrincipal(identity);
         this._controller.ControllerContext.HttpContext.User = WithSession(principal);
         this.SetupMockServices(principal);
-
-        this.ReturnEffectiveRoles();
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
 
         // Act
         IActionResult result = await this._controller.Authorize();
@@ -1412,12 +1332,6 @@ public class AuthorizationControllerTests : IDisposable
         var principal = new ClaimsPrincipal(identity);
         this._controller.ControllerContext.HttpContext.User = WithSession(principal);
         this.SetupMockServices(principal);
-
-        this.ReturnEffectiveRoles();
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
 
         // Act
         IActionResult result = await this._controller.Authorize();
@@ -1473,11 +1387,6 @@ public class AuthorizationControllerTests : IDisposable
 
         this._userRepository.HandleAsync(Arg.Any<GetUserQuery>(), Arg.Any<CancellationToken>())
             .Returns(PersistedUser.From(persistedUser));
-        this.ReturnEffectiveRoles();
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
 
         // Act
         IActionResult result = await this._controller.Authorize();
@@ -1520,12 +1429,6 @@ public class AuthorizationControllerTests : IDisposable
         var principal = new ClaimsPrincipal(identity);
         this._controller.ControllerContext.HttpContext.User = WithSession(principal);
         this.SetupMockServices(principal);
-
-        this.ReturnEffectiveRoles();
-        this._getGroupClaimsForUserQueryHandler.HandleAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>())
-            .Returns((Result<IReadOnlyList<GroupClaimDto>>)Array.Empty<GroupClaimDto>());
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
 
         // Act
         IActionResult result = await this._controller.Authorize();
@@ -1723,9 +1626,6 @@ public class AuthorizationControllerTests : IDisposable
         ], "Cookies"));
         this._controller.ControllerContext.HttpContext.User = principal;
         this.SetupMockServices(principal);
-        this.ReturnEffectiveRoles();
-        this._scopeManager.ListResourcesAsync(Arg.Any<ImmutableArray<string>>(), Arg.Any<CancellationToken>())
-            .Returns(AsyncEnumerable.Empty<string>());
 
         (await this._controller.Authorize()).ShouldBeOfType<SignInResult>();
 
