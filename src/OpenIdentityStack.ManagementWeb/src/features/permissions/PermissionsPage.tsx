@@ -5,11 +5,11 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { RegisteredApplicationListItem } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
-import { DataTable, type Column } from '@/components/DataTable';
+import type { Column } from '@/components/DataTable';
 import { FilterToolbar } from '@/components/FilterToolbar';
-import { Pager } from '@/components/ListControls';
-import { ErrorState, PageHeader, StatusBadge } from '@/components/primitives';
-import { api, getApiErrorMessage } from '@/lib/api';
+import { PagedTable } from '@/components/ListControls';
+import { PageHeader, StatusBadge } from '@/components/primitives';
+import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { applicationPermissionsWrite } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
@@ -23,6 +23,7 @@ export function PermissionsPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const changePageSize = (size: number) => { setPageSize(size); setPage(1); };
 
   const query = useQuery({
     queryKey: ['application-permissions', { page, pageSize, search }],
@@ -86,35 +87,22 @@ export function PermissionsPage() {
         search={search}
         onSearch={(value) => { setSearch(value); setPage(1); }}
         rows={pageSize}
-        onRows={(size) => { setPageSize(size); setPage(1); }}
+        onRows={changePageSize}
         count={query.data?.totalCount}
       />
 
-      {query.isError ? (
-        <ErrorState message={getApiErrorMessage(query.error)} />
-      ) : (
-        <>
-          <DataTable
-            columns={columns}
-            rows={query.data?.items ?? []}
-            getRowKey={(item) => item.id}
-            onRowClick={(item) => navigate(`/application-permissions/${item.id}`)}
-            isLoading={query.isLoading}
-            isRefreshing={query.isPlaceholderData}
-            emptyIcon="list-checks"
-            emptyTitle="No registered applications"
-            emptyText="No applications have declared permissions yet."
-          />
-          <Pager
-            page={page}
-            pageSize={pageSize}
-            totalCount={query.data?.totalCount ?? 0}
-            totalPages={query.data?.totalPages ?? 0}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
-          />
-        </>
-      )}
+      <PagedTable
+        query={query}
+        page={page}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={changePageSize}
+        columns={columns}
+        onRowClick={(item) => navigate(`/application-permissions/${item.id}`)}
+        emptyIcon="list-checks"
+        emptyTitle="No registered applications"
+        emptyText="No applications have declared permissions yet."
+      />
 
       {registerOpened && <RegisterManifestModal onClose={registerControls.close} />}
     </div>

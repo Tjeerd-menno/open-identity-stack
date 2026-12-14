@@ -10,12 +10,12 @@ import type {
   ApplicationStatus,
 } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
-import { DataTable, type Column } from '@/components/DataTable';
+import type { Column } from '@/components/DataTable';
 import { FilterToolbar } from '@/components/FilterToolbar';
-import { Pager } from '@/components/ListControls';
+import { PagedTable } from '@/components/ListControls';
 import { RowMenu } from '@/components/RowMenu';
 import { ConfirmModal } from '@/components/ConfirmModal';
-import { ErrorState, PageHeader, StatusBadge } from '@/components/primitives';
+import { PageHeader, StatusBadge } from '@/components/primitives';
 import { CreateApplicationModal } from './CreateApplicationModal';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -53,6 +53,7 @@ export function ApplicationsPage() {
   const [status, setStatus] = useState('All');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const changePageSize = (size: number) => { setPageSize(size); setPage(1); };
   const [pendingDelete, setPendingDelete] = useState<ApplicationListItem | null>(null);
   const [createOpened, createControls] = useDisclosure(false);
 
@@ -185,35 +186,22 @@ export function ApplicationsPage() {
           },
         ]}
         rows={pageSize}
-        onRows={(size) => { setPageSize(size); resetPage(); }}
+        onRows={changePageSize}
         count={query.data?.totalCount}
       />
 
-      {query.isError ? (
-        <ErrorState message={getApiErrorMessage(query.error)} />
-      ) : (
-        <>
-          <DataTable
-            columns={columns}
-            rows={query.data?.items ?? []}
-            getRowKey={(app) => app.id}
-            onRowClick={(app) => navigate(`/applications/${app.id}`)}
-            isLoading={query.isLoading}
-            isRefreshing={query.isPlaceholderData}
-            emptyIcon="app-window"
-            emptyTitle="No applications"
-            emptyText="Adjust your filters or register an application."
-          />
-          <Pager
-            page={page}
-            pageSize={pageSize}
-            totalCount={query.data?.totalCount ?? 0}
-            totalPages={query.data?.totalPages ?? 0}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => { setPageSize(size); resetPage(); }}
-          />
-        </>
-      )}
+      <PagedTable
+        query={query}
+        page={page}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={changePageSize}
+        columns={columns}
+        onRowClick={(app) => navigate(`/applications/${app.id}`)}
+        emptyIcon="app-window"
+        emptyTitle="No applications"
+        emptyText="Adjust your filters or register an application."
+      />
 
       {createOpened && <CreateApplicationModal onClose={createControls.close} />}
       <ConfirmModal

@@ -2,12 +2,12 @@ import { Badge, Box, Button, Code, Group, Modal, Stack, Text, TextInput } from '
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { AuditEntry } from '@openidentitystack/admin-api-client';
-import { DataTable, type Column } from '@/components/DataTable';
+import type { Column } from '@/components/DataTable';
 import { FilterToolbar } from '@/components/FilterToolbar';
-import { Pager } from '@/components/ListControls';
+import { PagedTable } from '@/components/ListControls';
 import { Icon } from '@/components/Icon';
-import { ErrorState, FieldRow, PageHeader, SectionCard } from '@/components/primitives';
-import { api, getApiErrorMessage } from '@/lib/api';
+import { FieldRow, PageHeader, SectionCard } from '@/components/primitives';
+import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 
 const EMPTY_ADVANCED = { from: '', to: '', userId: '', action: '', entityId: '' };
@@ -17,6 +17,7 @@ export function AuditPage() {
   const [entity, setEntity] = useState('All');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const changePageSize = (size: number) => { setPageSize(size); setPage(1); };
   // Draft holds in-progress input; applied is what the query reads, so typing doesn't refetch
   // on every keystroke for the free-text/date filters.
   const [draft, setDraft] = useState(EMPTY_ADVANCED);
@@ -116,7 +117,7 @@ export function AuditPage() {
           },
         ]}
         rows={pageSize}
-        onRows={(size) => { setPageSize(size); setPage(1); }}
+        onRows={changePageSize}
         count={query.data?.totalCount}
       />
 
@@ -166,32 +167,19 @@ export function AuditPage() {
         )}
       </Group>
 
-      {query.isError ? (
-        <ErrorState message={getApiErrorMessage(query.error)} />
-      ) : (
-        <>
-          <DataTable
-            columns={columns}
-            rows={query.data?.items ?? []}
-            getRowKey={(entry) => entry.id}
-            onRowClick={(entry) => setSelected(entry)}
-            isLoading={query.isLoading}
-            isRefreshing={query.isPlaceholderData}
-            emptyIcon="scroll-text"
-            emptyTitle="No audit entries"
-            emptyText="There are no audit entries matching your search."
-            minWidth={760}
-          />
-          <Pager
-            page={page}
-            pageSize={pageSize}
-            totalCount={query.data?.totalCount ?? 0}
-            totalPages={query.data?.totalPages ?? 0}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
-          />
-        </>
-      )}
+      <PagedTable
+        query={query}
+        page={page}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={changePageSize}
+        columns={columns}
+        onRowClick={(entry) => setSelected(entry)}
+        emptyIcon="scroll-text"
+        emptyTitle="No audit entries"
+        emptyText="There are no audit entries matching your search."
+        minWidth={760}
+      />
 
       <AuditDetailModal entry={selected} onClose={() => setSelected(null)} />
     </div>
