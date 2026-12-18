@@ -30,8 +30,6 @@ tags:
     description: Group and membership management
   - name: Roles
     description: Role and assignment management
-  - name: ServiceAccounts
-    description: Service account (client) management
   - name: Sessions
     description: Session visibility and revocation
   - name: Providers
@@ -87,7 +85,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/UserResponse'
+                $ref: '#/components/schemas/CreateUserResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -247,7 +245,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/UserResponse'
+                $ref: '#/components/schemas/UserStatusChangeResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -269,7 +267,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/UserResponse'
+                $ref: '#/components/schemas/UserStatusChangeResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -657,16 +655,15 @@ paths:
           $ref: '#/components/responses/NotFound'
       x-required-permissions: ['groups:read']
 
+  /groups/{groupId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+      - $ref: '#/components/parameters/UserId'
+
     post:
       tags: [Groups]
       summary: Add member to group
       operationId: addGroupMember
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AddGroupMemberRequest'
       responses:
         '201':
           description: Member added
@@ -680,12 +677,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-      x-required-permissions: ['groups:update']
-
-  /groups/{groupId}/members/{userId}:
-    parameters:
-      - $ref: '#/components/parameters/GroupId'
-      - $ref: '#/components/parameters/UserId'
+      x-required-permissions: ['groups:manage-members']
 
     delete:
       tags: [Groups]
@@ -858,7 +850,7 @@ paths:
           $ref: '#/components/responses/NotFound'
       x-required-permissions: ['roles:read']
 
-    patch:
+    put:
       tags: [Roles]
       summary: Update role
       operationId: updateRole
@@ -1012,217 +1004,6 @@ paths:
       x-required-permissions: ['roles:assign']
 
   # ============================================================================
-  # SERVICE ACCOUNTS
-  # ============================================================================
-  /service-accounts:
-    get:
-      tags: [ServiceAccounts]
-      summary: List service accounts
-      operationId: listServiceAccounts
-      parameters:
-        - $ref: '#/components/parameters/PageSize'
-        - $ref: '#/components/parameters/PageToken'
-        - name: status
-          in: query
-          schema:
-            $ref: '#/components/schemas/ServiceAccountStatus'
-      responses:
-        '200':
-          description: Paginated list of service accounts
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ServiceAccountListResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-      x-required-permissions: ['clients:read']
-
-    post:
-      tags: [ServiceAccounts]
-      summary: Create service account
-      operationId: createServiceAccount
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateServiceAccountRequest'
-      responses:
-        '201':
-          description: Service account created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ServiceAccountWithSecretResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          description: Client ID already exists
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
-      x-required-permissions: ['clients:create']
-
-  /service-accounts/{serviceAccountId}:
-    parameters:
-      - $ref: '#/components/parameters/ServiceAccountId'
-
-    get:
-      tags: [ServiceAccounts]
-      summary: Get service account by ID
-      operationId: getServiceAccount
-      responses:
-        '200':
-          description: Service account details
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ServiceAccountResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-      x-required-permissions: ['clients:read']
-
-    patch:
-      tags: [ServiceAccounts]
-      summary: Update service account
-      operationId: updateServiceAccount
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateServiceAccountRequest'
-      responses:
-        '200':
-          description: Service account updated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ServiceAccountResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-      x-required-permissions: ['clients:update']
-
-    delete:
-      tags: [ServiceAccounts]
-      summary: Delete service account
-      operationId: deleteServiceAccount
-      responses:
-        '204':
-          description: Service account deleted
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-      x-required-permissions: ['clients:delete']
-
-  /service-accounts/{serviceAccountId}/credentials:
-    parameters:
-      - $ref: '#/components/parameters/ServiceAccountId'
-
-    post:
-      tags: [ServiceAccounts]
-      summary: Create new client credential (secret)
-      operationId: createClientCredential
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateClientCredentialRequest'
-      responses:
-        '201':
-          description: Credential created (secret returned only once)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ClientCredentialWithSecretResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-      x-required-permissions: ['clients:update']
-
-  /service-accounts/{serviceAccountId}/credentials/{credentialId}:
-    parameters:
-      - $ref: '#/components/parameters/ServiceAccountId'
-      - name: credentialId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-
-    delete:
-      tags: [ServiceAccounts]
-      summary: Revoke client credential
-      operationId: revokeClientCredential
-      responses:
-        '204':
-          description: Credential revoked
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-      x-required-permissions: ['clients:update']
-
-  /service-accounts/{serviceAccountId}/certificates:
-    parameters:
-      - $ref: '#/components/parameters/ServiceAccountId'
-
-    post:
-      tags: [ServiceAccounts]
-      summary: Register client certificate
-      operationId: registerClientCertificate
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RegisterClientCertificateRequest'
-      responses:
-        '201':
-          description: Certificate registered
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ClientCertificateResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-      x-required-permissions: ['clients:update']
-
-  # ============================================================================
   # SESSIONS
   # ============================================================================
   /sessions:
@@ -1312,8 +1093,12 @@ paths:
       summary: Revoke all sessions for user
       operationId: revokeAllUserSessions
       responses:
-        '204':
+        '200':
           description: All sessions revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokeAllSessionsResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1512,14 +1297,6 @@ components:
         type: string
         format: uuid
 
-    ServiceAccountId:
-      name: serviceAccountId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
-
     ProviderId:
       name: providerId
       in: path
@@ -1634,10 +1411,6 @@ components:
       type: string
       enum: [PendingVerification, Active, Disabled]
 
-    ServiceAccountStatus:
-      type: string
-      enum: [Active, Disabled]
-
     SessionStatus:
       type: string
       enum: [Active, Revoked, Expired]
@@ -1676,6 +1449,56 @@ components:
           description: Null or blank leaves the display name unchanged.
         profile:
           $ref: '#/components/schemas/UserProfileRequest'
+
+    UserProfileResponse:
+      type: object
+      properties:
+        givenName:
+          type: [string, 'null']
+        familyName:
+          type: [string, 'null']
+        middleName:
+          type: [string, 'null']
+        nickname:
+          type: [string, 'null']
+        preferredUsername:
+          type: [string, 'null']
+        profile:
+          type: [string, 'null']
+        picture:
+          type: [string, 'null']
+        website:
+          type: [string, 'null']
+        gender:
+          type: [string, 'null']
+        birthdate:
+          type: [string, 'null']
+        zoneInfo:
+          type: [string, 'null']
+        locale:
+          type: [string, 'null']
+        address:
+          $ref: '#/components/schemas/UserAddressResponse'
+        phoneNumber:
+          type: [string, 'null']
+        phoneNumberVerified:
+          type: boolean
+
+    UserAddressResponse:
+      type: [object, 'null']
+      properties:
+        formatted:
+          type: [string, 'null']
+        streetAddress:
+          type: [string, 'null']
+        locality:
+          type: [string, 'null']
+        region:
+          type: [string, 'null']
+        postalCode:
+          type: [string, 'null']
+        country:
+          type: [string, 'null']
 
     UserProfileRequest:
       type: [object, 'null']
@@ -1753,6 +1576,34 @@ components:
           type: [string, 'null']
           maxLength: 256
 
+    CreateUserResponse:
+      type: object
+      required: [id, email, displayName, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        displayName:
+          type: string
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        createdAt:
+          type: string
+          format: date-time
+
+    UserStatusChangeResponse:
+      type: object
+      required: [userId, timestamp]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+
     UpdateUserResponse:
       type: object
       required: [userId, updatedAt]
@@ -1791,6 +1642,11 @@ components:
         lastLoginAt:
           type: string
           format: date-time
+        modifiedAt:
+          type: [string, 'null']
+          format: date-time
+        profile:
+          $ref: '#/components/schemas/UserProfileResponse'
 
     EmailVerificationEvidenceResponse:
       type: object
@@ -1810,15 +1666,38 @@ components:
           type: [string, 'null']
           format: date-time
 
+    UserListItemResponse:
+      type: object
+      required: [id, email, displayName, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        displayName:
+          type: string
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        createdAt:
+          type: string
+          format: date-time
+
     UserListResponse:
       type: object
       properties:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/UserResponse'
-        nextPageToken:
-          type: string
+            $ref: '#/components/schemas/UserListItemResponse'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalCount:
+          type: integer
+        totalPages:
+          type: integer
 
     IdentityMigrationInventoryResponse:
       type: object
@@ -1897,10 +1776,14 @@ components:
 
     ResetPasswordResponse:
       type: object
+      required: [userId, resetAt]
       properties:
-        temporaryPassword:
+        userId:
           type: string
-          description: Only returned if newPassword not provided
+          format: uuid
+        resetAt:
+          type: string
+          format: date-time
 
     LinkUpstreamIdentityRequest:
       type: object
@@ -2042,14 +1925,6 @@ components:
         nextPageToken:
           type: string
 
-    AddGroupMemberRequest:
-      type: object
-      required: [userId]
-      properties:
-        userId:
-          type: string
-          format: uuid
-
     CreateGroupMappingRequest:
       type: object
       required: [mappingType, tokenTarget]
@@ -2152,143 +2027,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RoleResponse'
-        nextPageToken:
-          type: string
-
-    # Service Account schemas
-    CreateServiceAccountRequest:
-      type: object
-      required: [clientId, displayName]
-      properties:
-        clientId:
-          type: string
-          maxLength: 128
-        displayName:
-          type: string
-          maxLength: 256
-        allowedScopes:
-          type: array
-          items:
-            type: string
-        allowedGrantTypes:
-          type: array
-          items:
-            type: string
-
-    UpdateServiceAccountRequest:
-      type: object
-      properties:
-        displayName:
-          type: string
-          maxLength: 256
-        allowedScopes:
-          type: array
-          items:
-            type: string
-        status:
-          $ref: '#/components/schemas/ServiceAccountStatus'
-
-    ServiceAccountResponse:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        clientId:
-          type: string
-        displayName:
-          type: string
-        status:
-          $ref: '#/components/schemas/ServiceAccountStatus'
-        allowedScopes:
-          type: array
-          items:
-            type: string
-        allowedGrantTypes:
-          type: array
-          items:
-            type: string
-        createdAt:
-          type: string
-          format: date-time
-
-    ServiceAccountWithSecretResponse:
-      allOf:
-        - $ref: '#/components/schemas/ServiceAccountResponse'
-        - type: object
-          properties:
-            clientSecret:
-              type: string
-              description: Only returned on creation
-
-    ServiceAccountListResponse:
-      type: object
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/ServiceAccountResponse'
-        nextPageToken:
-          type: string
-
-    CreateClientCredentialRequest:
-      type: object
-      properties:
-        description:
-          type: string
-          maxLength: 256
-        expiresAt:
-          type: string
-          format: date-time
-
-    ClientCredentialWithSecretResponse:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        description:
-          type: string
-        createdAt:
-          type: string
-          format: date-time
-        expiresAt:
-          type: string
-          format: date-time
-        clientSecret:
-          type: string
-          description: Only returned on creation
-
-    RegisterClientCertificateRequest:
-      type: object
-      required: [thumbprint, subject, expiresAt]
-      properties:
-        thumbprint:
-          type: string
-          maxLength: 64
-        subject:
-          type: string
-          maxLength: 512
-        expiresAt:
-          type: string
-          format: date-time
-
-    ClientCertificateResponse:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        thumbprint:
-          type: string
-        subject:
-          type: string
-        expiresAt:
-          type: string
-          format: date-time
-        createdAt:
-          type: string
-          format: date-time
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalCount:
+          type: integer
 
     # Session schemas
     SessionResponse:
@@ -2300,12 +2044,13 @@ components:
         userId:
           type: string
           format: uuid
-        userEmail:
-          type: string
         status:
           $ref: '#/components/schemas/SessionStatus'
-        authenticationMethod:
+        clientCount:
+          type: integer
+        lastActivityAt:
           type: string
+          format: date-time
         ipAddress:
           type: string
         userAgent:
@@ -2324,8 +2069,24 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SessionResponse'
-        nextPageToken:
+        totalCount:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalPages:
+          type: integer
+
+    RevokeAllSessionsResponse:
+      type: object
+      required: [revokedCount, revokedAt]
+      properties:
+        revokedCount:
+          type: integer
+        revokedAt:
           type: string
+          format: date-time
 
     # Provider schemas
     CreateProviderRequest:
@@ -2395,7 +2156,7 @@ components:
           format: uuid
         name:
           type: string
-        slug:
+        displayName:
           type: string
         authority:
           type: string
