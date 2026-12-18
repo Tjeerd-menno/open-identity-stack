@@ -39,7 +39,14 @@ public partial class AccountController
     {
         AccessRequestPage? page = await this.LoadRequestsAsync(db, roles, ct);
         if (page is null) { return this.Forbid("Cookies"); }
-        if (!this.ModelState.IsValid || !page.Available.Any(role => role.Id.Value == roleId) ||
+        bool available = page.Available.Any(role => role.Id.Value == roleId);
+        if (roleId != Guid.Empty && !available)
+        {
+            await this.audit.LogAsync(page.UserId.Value.ToString(), "AccessRequest.SubmissionBlocked", "Role",
+                roleId.ToString(), "Role is not eligible for self-service access.", CancellationToken.None);
+        }
+
+        if (!this.ModelState.IsValid || !available ||
             durationMinutes is < 5 or > 1440 || string.IsNullOrWhiteSpace(justification) ||
             justification.Length > 250 || justification.Any(char.IsControl))
         {

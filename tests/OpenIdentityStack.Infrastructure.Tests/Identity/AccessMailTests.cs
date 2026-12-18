@@ -95,6 +95,42 @@ public sealed class AccessMailTests(SqliteTestFixture fixture) : IClassFixture<S
         await transaction.RollbackAsync();
     }
 
+    [Fact]
+    public async Task TemplatesMustFitRealDurationsAndUpdatedLinks()
+    {
+        await fixture.ClearAllDataAsync();
+        await using OpenIdentityStackDbContext db = this.CreateContext();
+        await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction = await db.Database.BeginTransactionAsync();
+        var sender = new RecordingSender();
+        var service = new AccessMailSettings(db, this.settings, this.testKeys, sender);
+        string subject = new string('x', 104) + string.Concat(Enumerable.Repeat("{{request_id}}", 4)) + "{{duration_minutes}}";
+        var draft = new MailDraft("submitted", Guid.Empty, subject, "Review this request.");
+        (await service.SaveTemplateAsync(draft, "editor", CancellationToken.None)).IsFailure.ShouldBeTrue();
+        (await db.AccessMailTemplateVersions.CountAsync()).ShouldBe(0);
+
+        draft = draft with { Subject = "{{review_url}}" };
+        (await service.SaveTemplateAsync(draft, "editor", CancellationToken.None)).IsSuccess.ShouldBeTrue();
+        MailConfiguration initial = await service.ReadAsync(CancellationToken.None);
+        string longUrl = initial.ReviewUrl + "/" + new string('a', 250);
+        (await service.SaveAsync(initial with { ReviewUrl = longUrl }, null, CancellationToken.None)).IsFailure.ShouldBeTrue();
+        (await service.ReadAsync(CancellationToken.None)).ReviewUrl.ShouldBe(initial.ReviewUrl);
+
+        // A deployment can still change configuration outside the console.
+        await SeedAsync(db);
+        this.settings.Value.ReviewUrl = longUrl;
+        await this.Worker(sender).ProcessAsync(db, CancellationToken.None);
+        sender.Messages.ShouldBeEmpty();
+        MailDeliveryPage failed = await service.HistoryAsync("failed", 1, CancellationToken.None);
+        failed.Items.ShouldNotBeEmpty();
+        foreach (MailDelivery delivery in failed.Items)
+        {
+            delivery.LastError!.ShouldContain("template");
+            delivery.NextRetryAt.ShouldBeNull();
+            delivery.CanRetry.ShouldBeTrue();
+        }
+        await transaction.RollbackAsync();
+    }
+
     [Theory]
     [InlineData("submitted", "{{review_url}}")]
     [InlineData("approved", "{{expires_at}} {{account_url}}")]

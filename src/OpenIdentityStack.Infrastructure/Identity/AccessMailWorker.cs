@@ -71,7 +71,7 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
             {
                 int failures = email.Failures + 1;
                 this.DeliveryFailed(email.Id, failures);
-                long retry = email.RequestId is null ? long.MaxValue :
+                long retry = email.RequestId is null || error is MailTemplateRenderException ? long.MaxValue :
                     DateTimeOffset.UtcNow.AddMinutes(1 << Math.Min(6, failures - 1)).ToUnixTimeSeconds();
                 string detail = MailFailure.Describe(error);
                 await owned.ExecuteUpdateAsync(setters => setters.SetProperty(item => item.AvailableAt, retry)
@@ -125,7 +125,7 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
         SharedKernel.Result<MailContent> message = MailTemplates.Render(draft, email.RequestId.Value,
             request.RequestedAt, request.DurationMinutes,
             request.GrantedUntil is long end ? DateTimeOffset.FromUnixTimeSeconds(end) : null, options.ReviewUrl, options.AccountUrl);
-        if (message.IsFailure) { throw new FormatException("Invalid notification template."); }
+        if (message.IsFailure) { throw new MailTemplateRenderException(); }
         await sender.SendAsync(options, email.Recipient, message.Value.Subject, message.Value.Body, ct);
         return true;
     }

@@ -35,7 +35,13 @@ public sealed class ResourcePermissionService : IResourcePermissionService, IAcc
         this.cache = cache ?? new AdministrativeAccessDecisionCache();
     }
 
-    public async Task<AccessExplanation> ExplainAsync(Guid applicationId, Guid resourceId, UserId userId, CancellationToken cancellationToken = default)
+    public Task<AccessExplanation> ExplainAsync(Guid applicationId, Guid resourceId, UserId userId, CancellationToken cancellationToken = default)
+        => this.ExploreAsync(applicationId, resourceId, userId, false, cancellationToken);
+
+    public Task<AccessExplanation> GetCeilingAsync(Guid applicationId, Guid resourceId, UserId userId, CancellationToken cancellationToken)
+        => this.ExploreAsync(applicationId, resourceId, userId, true, cancellationToken);
+
+    private async Task<AccessExplanation> ExploreAsync(Guid applicationId, Guid resourceId, UserId userId, bool ceilingOnly, CancellationToken cancellationToken)
     {
         Domain.Applications.Application? application = await applications.GetByIdAsync(new Domain.Applications.ApplicationId(applicationId), cancellationToken);
         if (application is null) { return new("Application no longer exists.", [], []); }
@@ -47,7 +53,9 @@ public sealed class ResourcePermissionService : IResourcePermissionService, IAcc
         ProtectedResource? resource = await resources.GetResourceAsync(resourceId, cancellationToken);
         if (resource is null) { return new("Resource no longer exists.", [], []); }
         var trace = new ProjectionTrace();
-        var request = new ResourceTokenRequest(application.ClientId, [resource.Scope], [resource.Audience], userId);
+        // Preview resolves its own assignment snapshot. Still validate the user, client and resource.
+        var request = new ResourceTokenRequest(application.ClientId, [resource.Scope], [resource.Audience], userId,
+            UserPermissions: ceilingOnly ? [] : null);
         Result<ResourceTokenProjection> result = await this.ProjectCoreAsync(request, trace, cancellationToken);
         var matching = trace.Permissions.SelectMany(static item => item.MatchingRoles).ToHashSet(StringComparer.Ordinal);
         return new(result.IsFailure ? trace.Blocker ?? "The resource request was rejected." : null,
@@ -173,12 +181,23 @@ public sealed class ResourcePermissionService : IResourcePermissionService, IAcc
         Dictionary<Guid, ClientResourceGrant>? grantsByResource = null;
         foreach (ProtectedResource resource in requested.Values)
         {
-            if (!client.AllowedScopes.Contains(resource.Scope, StringComparer.Ordinal)) { return Deny("Application does not allow this resource scope."); }
-            grantsByResource ??= (await resources.ListGrantsAsync(client.Id, cancellationToken)).ToDictionary(static grant => grant.ResourceId);
-            if (!grantsByResource.TryGetValue(resource.Id, out ClientResourceGrant? grant)) { return Deny("Application has no grant for this resource."); }
-            IReadOnlyList<string> assigned = request.UserId is null ? grant.ApplicationPermissions : grant.DelegatedPermissions;
-            if (assigned.Count == 0) { return Deny("Resource grant has no permissions for this flow."); }
-            revisions[resource.Id] = grant.Revision;
+            bool scoped = client.AllowedScopes.Contains(resource.Scope, StringComparer.Ordinal);
+            ClientResourceGrant? grant = null;
+            if (scoped)
+            {
+                grantsByResource ??= (await resources.ListGrantsAsync(client.Id, cancellationToken)).ToDictionary(static item => item.ResourceId);
+                grantsByResource.TryGetValue(resource.Id, out grant);
+            }
+            IReadOnlyList<string> assigned = (request.UserId is null ? grant?.ApplicationPermissions : grant?.DelegatedPermissions) ?? [];
+            if (assigned.Count == 0)
+            {
+                string reason = !scoped ? "Application does not allow this resource scope." :
+                    grant is null ? "Application has no grant for this resource." : "Resource grant has no permissions for this flow.";
+                // Only a read-only trace continues into the catalog with an empty ceiling.
+                if (trace is null) { return Deny(reason); }
+                trace.Blocker = reason;
+            }
+            else { revisions[resource.Id] = grant!.Revision; }
             var assignedIndex = PermissionGrantIndex.Create(assigned);
             foreach (string permissionNamespace in resource.PermissionNamespaces)
             {
@@ -218,6 +237,7 @@ public sealed class ResourcePermissionService : IResourcePermissionService, IAcc
             }
         }
 
+        if (trace?.Blocker is not null) { return ResourceAccessErrors.NotGranted; }
         if (permissions.Count == 0 && requested.Values.Any(static resource => resource.IsAdministrative))
         {
             return Deny("Administrative access requires at least one matching permission.");

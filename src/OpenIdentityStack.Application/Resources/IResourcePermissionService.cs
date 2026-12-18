@@ -28,6 +28,7 @@ public sealed record AccessExplanation(string? Blocker, IReadOnlyList<Permission
 public interface IAccessExplorer
 {
     Task<AccessExplanation> ExplainAsync(Guid applicationId, Guid resourceId, UserId userId, CancellationToken cancellationToken = default);
+    Task<AccessExplanation> GetCeilingAsync(Guid applicationId, Guid resourceId, UserId userId, CancellationToken cancellationToken);
 }
 
 public interface IResourcePermissionService

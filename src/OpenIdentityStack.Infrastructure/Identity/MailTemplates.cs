@@ -11,6 +11,8 @@ public sealed record MailContent(string Subject, string Body);
 public sealed record MailTemplateView(MailDraft Draft, MailContent Defaults, string[] Fields);
 public sealed record MailVersionInfo(int Number, Guid Revision, DateTimeOffset? PublishedAt, string? PublishedBy, int? RestoredFrom);
 
+internal sealed class MailTemplateRenderException : Exception;
+
 internal static partial class MailTemplates
 {
     private const string summary = "Submitted: {{submitted_at}}\nRequested duration: {{duration_minutes}} minutes";
@@ -86,9 +88,13 @@ internal static partial class MailTemplates
     internal static Result<MailContent> Sample(MailDraft draft, AccessMailOptions options)
     {
         var submitted = new DateTimeOffset(2026, 8, 12, 9, 0, 0, TimeSpan.Zero);
-        return Render(draft, new Guid("12345678-1234-4321-8123-123456789abc"), submitted, 60, submitted.AddMinutes(65),
-            string.IsNullOrWhiteSpace(options.ReviewUrl) ? "https://admin.example.org/access-requests" : options.ReviewUrl,
-            string.IsNullOrWhiteSpace(options.AccountUrl) ? "https://identity.example.org/Account/AccessRequests" : options.AccountUrl);
+        var id = new Guid("12345678-1234-4321-8123-123456789abc");
+        string review = string.IsNullOrWhiteSpace(options.ReviewUrl) ? "https://admin.example.org/access-requests" : options.ReviewUrl;
+        string account = string.IsNullOrWhiteSpace(options.AccountUrl) ? "https://identity.example.org/Account/AccessRequests" : options.AccountUrl;
+        // IDs and UTC timestamps have fixed widths. Check the longest valid duration before showing the sample.
+        Result<MailContent> longest = Render(draft, id, submitted, 1440, submitted.AddDays(1), review, account);
+        if (longest.IsFailure) { return longest.Error; }
+        return Render(draft, id, submitted, 60, submitted.AddMinutes(65), review, account);
     }
 }
 

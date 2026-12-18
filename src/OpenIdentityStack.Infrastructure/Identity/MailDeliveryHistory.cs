@@ -28,6 +28,7 @@ internal static class MailFailure
         AuthenticationException => "TLS negotiation failed. Check the relay certificate and STARTTLS support.",
         SocketException => "Could not connect to the SMTP relay. Check the hostname, port and network.",
         CryptographicException or InvalidOperationException => "Check SMTP credentials and the shared protection keys.",
+        MailTemplateRenderException => "Could not render the notification template. Check the template and configured links before retrying.",
         FormatException => "Invalid email address. Check the sender and recipient.",
         _ => "Delivery failed. Check SMTP settings and relay availability."
     };

@@ -1,11 +1,14 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Applications;
+using OpenIdentityStack.Application.Groups;
 using OpenIdentityStack.Application.Resources;
 using OpenIdentityStack.Application.Roles.Queries;
 using OpenIdentityStack.Application.Users.Queries;
 using OpenIdentityStack.Domain.ApplicationPermissions;
 using OpenIdentityStack.Domain.Applications;
+using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Domain.Resources;
+using OpenIdentityStack.Domain.Roles;
 using OpenIdentityStack.Domain.Users;
 using SharedKernel;
 using ApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
@@ -57,13 +60,46 @@ public sealed class ResourcePermissionServiceTests
     }
 
     [Fact]
+    public async Task Preview_ExpiringRoleIsNotLostByAddingAnUnrelatedGroup()
+    {
+        ClientApplication app = ClientApplication.Create("web-client", "Web", null, ApplicationProfile.SinglePage,
+            OAuthClientType.Public, ["authorization_code"], ["orders-api"], ["https://example.com/callback"], [], true, true, this.clock).Value;
+        this.applications.GetByIdAsync(app.Id, Arg.Any<CancellationToken>()).Returns(app);
+        this.applications.GetTokenProjectionAsync(app.ClientId, Arg.Any<CancellationToken>()).Returns(ClientProjection(app));
+        this.resources.GetResourceAsync(this.resource.Id, Arg.Any<CancellationToken>()).Returns(this.resource);
+        this.grants.Clear();
+        IRoleRepository assignments = Substitute.For<IRoleRepository>();
+        IGroupRepository groups = Substitute.For<IGroupRepository>();
+        Role temporary = Role.Create("operator", null).Value;
+        temporary.AddPermission("orders:invoice:read");
+        Group group = Group.Create("Unrelated", null, this.clock).Value;
+        groups.GetByIdAsync(group.Id, Arg.Any<CancellationToken>()).Returns(group);
+        groups.GetGroupsForUserAsync(this.user.Id, Arg.Any<CancellationToken>()).Returns(Array.Empty<Group>());
+        DateTimeOffset expires = this.clock.UtcNow.AddSeconds(1);
+        assignments.GetUserRolesAsync(this.user.Id, true, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            Role[] active = this.clock.UtcNow < expires ? [temporary] : [];
+            this.clock.UtcNow.Returns(expires);
+            return active;
+        });
+        var preview = new AccessPreviewService(this.service, assignments, groups, new RequestScopedUserGroupsProvider(groups));
+        AccessPreview result = await preview.PreviewAsync(app.Id.Value, this.resource.Id, this.user.Id,
+            "add-group", group.Id.Value, CancellationToken.None);
+
+        result.Permissions.Single(item => item.Permission == "orders:invoice:read")
+            .ShouldBe(new PermissionComparison("orders:invoice:read", true, true, false));
+        await this.roles.DidNotReceiveWithAnyArgs().HandleWithSourcesAsync(default!, default!, default);
+        await assignments.Received(1).GetUserRolesAsync(this.user.Id, true, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task ExplainAsync_UsesProjectedPermissionsAndReportsBothSidesOfTheDecision()
     {
         this.roles.HandleWithSourcesAsync(this.user.Id, Arg.Any<ICollection<RoleSource>>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 ICollection<RoleSource> sources = call.Arg<ICollection<RoleSource>>();
-                sources.Add(new("operator", true, ["Finance"]));
+                sources.Add(new("operator", false, ["Finance"]));
                 sources.Add(new("unrelated", false, ["Other"]));
                 return this.roles.HandleAsync(this.user.Id, call.Arg<CancellationToken>());
             });
@@ -81,13 +117,27 @@ public sealed class ResourcePermissionServiceTests
         explanation.Permissions.Where(p => p.Included).Select(p => p.Permission).ShouldBe(projection.Value.Permissions);
         explanation.Permissions.Single(p => !p.AllowedByClient).MatchingRoles.ShouldBe(["operator"]);
 
+        this.grants.Clear();
+        explanation = await this.service.ExplainAsync(app.Id.Value, this.resource.Id, this.user.Id);
+        explanation.Blocker.ShouldBe("Application has no grant for this resource.");
+        explanation.RoleSources.Single().Groups.ShouldBe(["Finance"]);
+        explanation.Permissions.Count.ShouldBe(2);
+        explanation.Permissions.All(p => !p.AllowedByClient && !p.Included && p.MatchingRoles.Contains("operator")).ShouldBeTrue();
+        this.grants[this.resource.Id] = ClientResourceGrant.Create(app.Id, this.resource.Id, [], ["orders:invoice:write"]).Value;
+        explanation = await this.service.ExplainAsync(app.Id.Value, this.resource.Id, this.user.Id);
+        explanation.Blocker.ShouldBe("Resource grant has no permissions for this flow.");
+        explanation.RoleSources.Single().Groups.ShouldBe(["Finance"]);
+        explanation.Permissions.Count.ShouldBe(2);
+        explanation.Permissions.All(p => !p.AllowedByClient && !p.Included).ShouldBeTrue();
+        this.grants[this.resource.Id] = ClientResourceGrant.Create(app.Id, this.resource.Id, ["orders:invoice:read"], []).Value;
+
         this.roles.HandleAsync(this.user.Id, Arg.Any<CancellationToken>()).Returns((Result<IReadOnlyList<RoleDto>>)Array.Empty<RoleDto>());
         explanation = await this.service.ExplainAsync(app.Id.Value, this.resource.Id, this.user.Id);
         explanation.Permissions.Single(p => p.AllowedByClient).Included.ShouldBeFalse();
         this.grants.Clear();
         explanation = await this.service.ExplainAsync(app.Id.Value, this.resource.Id, this.user.Id);
         explanation.Blocker.ShouldBe("Application has no grant for this resource.");
-        explanation.Permissions.ShouldBeEmpty();
+        explanation.Permissions.Count.ShouldBe(2);
         explanation.RoleSources.ShouldBeEmpty();
     }
 

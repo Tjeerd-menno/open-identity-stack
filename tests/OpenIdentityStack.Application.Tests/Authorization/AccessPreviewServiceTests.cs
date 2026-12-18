@@ -36,11 +36,10 @@ public sealed class AccessPreviewServiceTests
         roles.GetByNamesAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<CancellationToken>()).Returns(new[] { role });
         groups.GetGroupsForUserAsync(user, Arg.Any<CancellationToken>()).Returns(memberships);
         groups.GetByIdAsync(group.Id, Arg.Any<CancellationToken>()).Returns(group);
-        string[] matching = direct || member ? [role.Name] : [];
-        explorer.ExplainAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), user, Arg.Any<CancellationToken>())
+        explorer.GetCeilingAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), user, Arg.Any<CancellationToken>())
             .Returns(new AccessExplanation(null, [
-                new("orders:invoice:read", true, matching, direct || member),
-                new("orders:invoice:write", false, matching, false),
+                new("orders:invoice:read", true, [], false),
+                new("orders:invoice:write", false, [], false),
                 new("orders:other:read", true, [], false)], []));
         var service = new AccessPreviewService(explorer, roles, groups, new RequestScopedUserGroupsProvider(groups));
 
@@ -48,6 +47,8 @@ public sealed class AccessPreviewServiceTests
             change.EndsWith("role", StringComparison.Ordinal) ? role.Id.Value : group.Id.Value, CancellationToken.None);
 
         result.Notice.ShouldBeNull();
+        await roles.Received(1).GetUserRolesAsync(user, true, Arg.Any<CancellationToken>());
+        await explorer.DidNotReceiveWithAnyArgs().ExplainAsync(default, default, default!, default);
         result.Permissions[0].GrantedBefore.ShouldBe(direct || member);
         result.Permissions[0].GrantedAfter.ShouldBe(expected);
         result.Permissions[1].GrantedAfter.ShouldBe(expected);

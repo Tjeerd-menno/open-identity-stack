@@ -36,4 +36,4 @@ public interface IAdministrativeAuthoritySnapshot
 }
 
 /// <summary>Persists approval audit independently of the mutation's tracked state.</summary>
-public interface IAdministrativeApprovalAudit : IAuditLog;
+public interface IAdministrativeApprovalAudit : IImmediateAuditLog;

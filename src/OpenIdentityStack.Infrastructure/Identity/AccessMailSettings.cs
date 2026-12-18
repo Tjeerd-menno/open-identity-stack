@@ -72,6 +72,18 @@ internal sealed partial class AccessMailSettings(OpenIdentityStackDbContext db, 
                 "Check the SMTP host and port, credentials, sender, 1–100 recipient addresses and HTTPS links.");
         }
 
+        if (next.ReviewUrl != current.ReviewUrl || next.AccountUrl != current.AccountUrl)
+        {
+            foreach (MailTemplateView template in await this.TemplatesAsync(ct))
+            {
+                if (MailTemplates.Sample(template.Draft, next).IsFailure)
+                {
+                    return DomainError.Validation("InvalidTemplateLinks",
+                        $"The {template.Draft.Kind} template cannot render with these links. Shorten the links or edit the template.");
+                }
+            }
+        }
+
         if (!string.IsNullOrEmpty(password) && next.Username is not null)
         {
             next.ProtectedPassword = next.Protector(protection).Protect(password);

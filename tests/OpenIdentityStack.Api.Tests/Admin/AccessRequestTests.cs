@@ -83,6 +83,15 @@ public sealed class AccessRequestTests(AppHostFixture fixture)
         };
         (await browser.PostAsync(page, new FormUrlEncodedContent(fields))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         fields["justification"] = role.Name;
+        fields["roleId"] = elevated.Id.Value.ToString();
+        (await browser.PostAsync(page, new FormUrlEncodedContent(fields))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        await fixture.ExecuteDbContextAsync(async db =>
+        {
+            (await db.AuditLogEntries.AnyAsync(entry => entry.Action == "AccessRequest.SubmissionBlocked" &&
+                entry.UserId == user.Value.ToString() && entry.EntityId == elevated.Id.Value.ToString())).ShouldBeTrue();
+            (await db.RoleAccessRequests.AnyAsync(row => row.RoleId == elevated.Id)).ShouldBeFalse();
+        });
+        fields["roleId"] = role.Id.Value.ToString();
         (await browser.PostAsync(page, new FormUrlEncodedContent(fields))).StatusCode.ShouldBe(HttpStatusCode.Redirect);
         (await browser.PostAsync(page, new FormUrlEncodedContent(fields))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await browser.GetStringAsync(page)).ShouldContain("Pending");
@@ -114,6 +123,8 @@ public sealed class AccessRequestTests(AppHostFixture fixture)
             {
                 grant.ShouldNotBeNull();
                 grant.ExpiresAtUnixSeconds.ShouldBe(row.GrantedUntil);
+                (await db.AuditLogEntries.AnyAsync(entry => entry.Action == "User.TemporaryRoleAssigned" &&
+                    entry.EntityId == user.Value.ToString() && entry.Details!.Contains(row.Justification))).ShouldBeTrue();
                 (row.GrantedUntil!.Value - row.ReviewedAt!.Value.ToUnixTimeSeconds()).ShouldBeInRange(899L, 900L);
             }
         });
