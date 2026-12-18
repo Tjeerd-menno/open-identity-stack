@@ -12,7 +12,7 @@ info:
     
     ## Error Responses
     Errors use RFC 7807 Problem Details unless the operation specifies another response.
-  version: 4.0.0
+  version: 5.0.0
   contact:
     name: IAM Team
 
