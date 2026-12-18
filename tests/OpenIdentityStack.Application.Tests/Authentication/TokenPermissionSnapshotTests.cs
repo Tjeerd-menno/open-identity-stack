@@ -51,17 +51,17 @@ public sealed class TokenPermissionSnapshotTests
         var userId = new UserId(Guid.NewGuid());
         Group group = Group.Create("mapped", null, clock).Value;
         group.AddMapping(MappingType.Role, named.Name, null, TokenTarget.Both, clock);
-        roles.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>()).Returns(Array.Empty<Role>());
+        roles.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>()).Returns(Array.Empty<AssignedRole>());
         groups.GetGroupsForUserAsync(userId, Arg.Any<CancellationToken>()).Returns(new[] { group });
         roles.GetByNamesAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<CancellationToken>()).Returns(new[] { named });
         roles.GetByIdsAsync(Arg.Any<IEnumerable<RoleId>>(), Arg.Any<CancellationToken>()).Returns(new[] { other });
-        var snapshot = new TokenPermissionSnapshot(new GetUserEffectiveRolesQueryHandler(roles, new RequestScopedUserGroupsProvider(groups)));
+        var snapshot = new TokenPermissionSnapshot(new GetUserEffectiveRolesQueryHandler(roles, new RequestScopedUserGroupsProvider(groups)), new TemporaryAccessDeadline());
 
         Result<TokenPermissionSnapshotResult> result = await snapshot.GetAsync(userId);
 
         result.Value.Roles.Single().Id.ShouldBe(named.Id.Value);
         result.Value.Permissions.ShouldBe(["*"]);
-        await roles.Received(1).GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>());
+        await roles.Received(1).GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>());
         await groups.Received(1).GetGroupsForUserAsync(userId, Arg.Any<CancellationToken>());
         await roles.DidNotReceive().GetByIdsAsync(Arg.Any<IEnumerable<RoleId>>(), Arg.Any<CancellationToken>());
     }
@@ -71,7 +71,7 @@ public sealed class TokenPermissionSnapshotTests
     {
         IRoleRepository roles = Substitute.For<IRoleRepository>();
         IGroupRepository groups = Substitute.For<IGroupRepository>();
-        roles.GetUserRolesAsync(Arg.Any<UserId>(), true, Arg.Any<CancellationToken>()).Returns(Array.Empty<Role>());
+        roles.GetUserRoleGrantsAsync(Arg.Any<UserId>(), true, Arg.Any<CancellationToken>()).Returns(Array.Empty<AssignedRole>());
         groups.GetGroupsForUserAsync(Arg.Any<UserId>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<Group>());
         var snapshot = new DoubleQueryTokenPermissionSnapshot(
             new GetUserEffectiveRolesQueryHandler(roles, new RequestScopedUserGroupsProvider(groups)));
@@ -80,7 +80,7 @@ public sealed class TokenPermissionSnapshotTests
         await snapshot.GetAsync(userId);
 
         await Should.ThrowAsync<ReceivedCallsException>(() =>
-            roles.Received(1).GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>()));
+            roles.Received(1).GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>()));
     }
 
     private static List<string> ResolutionSites(string source, string startSignature, string endSignature)

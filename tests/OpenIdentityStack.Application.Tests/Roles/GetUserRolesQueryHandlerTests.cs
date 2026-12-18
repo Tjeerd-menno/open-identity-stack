@@ -33,7 +33,7 @@ public sealed class GetUserRolesQueryHandlerTests
 
         result.IsFailure.ShouldBeTrue();
         result.Error.Code.ShouldBe("NotFound.UserNotFound");
-        await this.roleRepository.DidNotReceive().GetUserRolesAsync(Arg.Any<UserId>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
+        await this.roleRepository.DidNotReceive().GetUserRoleGrantsAsync(Arg.Any<UserId>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -44,8 +44,8 @@ public sealed class GetUserRolesQueryHandlerTests
         Role support = Role.Create("support", "Support", "Support role").Value;
         support.SetPermissions(["tickets:read", "tickets:write"]);
         this.userRepository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
-        this.roleRepository.GetUserRolesAsync(user.Id, false, Arg.Any<CancellationToken>())
-            .Returns([admin, support]);
+        this.roleRepository.GetUserRoleGrantsAsync(user.Id, false, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(admin), new AssignedRole(support)]);
 
         Result<GetUserRolesResponse> result = await this.handler.HandleAsync(user.Id, activeOnly: false);
 
@@ -64,12 +64,12 @@ public sealed class GetUserRolesQueryHandlerTests
         User user = this.CreateUser();
         using var cts = new CancellationTokenSource();
         this.userRepository.GetByIdAsync(user.Id, cts.Token).Returns(user);
-        this.roleRepository.GetUserRolesAsync(user.Id, true, cts.Token).Returns([]);
+        this.roleRepository.GetUserRoleGrantsAsync(user.Id, true, cts.Token).Returns([]);
 
         await this.handler.HandleAsync(user.Id, activeOnly: true, cts.Token);
 
         await this.userRepository.Received(1).GetByIdAsync(user.Id, cts.Token);
-        await this.roleRepository.Received(1).GetUserRolesAsync(user.Id, true, cts.Token);
+        await this.roleRepository.Received(1).GetUserRoleGrantsAsync(user.Id, true, cts.Token);
     }
 
     private User CreateUser()

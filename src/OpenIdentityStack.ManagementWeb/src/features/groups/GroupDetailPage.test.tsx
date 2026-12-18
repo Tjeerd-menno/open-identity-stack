@@ -20,6 +20,27 @@ beforeEach(() => {
   mockApi.groups.getGroupMappings.mockResolvedValue(page([]));
 });
 
+it('previews a role mapping without submitting the open group form', async () => {
+  const user = userEvent.setup();
+  mockApi.roles.getRoles.mockResolvedValue(page([{ id: 'r1', name: 'reviewer', displayName: 'Reviewer', isActive: true }]));
+  mockApi.roles.previewImpact.mockResolvedValue({ totalCount: 1, users: [
+    { id: 'alice', displayName: 'Alice', email: 'alice@example.com', permissions: ['orders:invoice:read'] },
+  ] });
+  renderManagementWeb(
+    <Routes><Route path="/groups/:groupId" element={<GroupDetailPage />} /></Routes>,
+    { auth: makeAuth(), initialEntries: ['/groups/g1'] }
+  );
+  await user.click(await screen.findByRole('tab', { name: /mappings/i }));
+  await user.click(screen.getByRole('button', { name: 'Add mapping' }));
+  await user.click(await screen.findByPlaceholderText('Select a role'));
+  await user.click(await screen.findByRole('option', { name: 'Reviewer' }));
+  await user.click(screen.getByRole('button', { name: /Preview impact/ }));
+  expect(await screen.findByText('orders:invoice:read')).toBeVisible();
+  expect(screen.getByText('alice@example.com')).toBeVisible();
+  expect(mockApi.roles.previewImpact).toHaveBeenCalledWith('g1', 'add-mapping', 'r1', 1);
+  expect(mockApi.groups.addGroupMapping).not.toHaveBeenCalled();
+});
+
 it('maps a group to a role beyond the first page of available roles', async () => {
   const user = userEvent.setup();
   const roles = Array.from({ length: 101 }, (_, index) => ({

@@ -65,6 +65,9 @@ public static class OpenIddictSetup
             {
                 options.AddTokenIssuanceTransaction();
                 options.AddEventHandler<OpenIddictServerEvents.GenerateTokenContext>(builder =>
+                    builder.UseScopedHandler<TemporaryAccessTokenHandler>()
+                        .SetOrder(OpenIddictServerHandlers.Protection.CreateTokenEntry.Descriptor.Order - 1));
+                options.AddEventHandler<OpenIddictServerEvents.GenerateTokenContext>(builder =>
                     builder.UseScopedHandler<ApplicationTokenSubjectMetadata>()
                         .SetOrder(OpenIddictServerHandlers.Protection.CreateTokenEntry.Descriptor.Order + 1_000));
                 options.AddEventHandler<OpenIddictServerEvents.ValidateTokenContext>(builder =>

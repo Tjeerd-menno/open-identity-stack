@@ -38,6 +38,68 @@ public sealed class AssignRoleUseCaseTests
             this._logger, Substitute.For<IAdministrativeApproval>());
     }
 
+    [Theory]
+    [InlineData(0, "ticket")]
+    [InlineData(4, "ticket")]
+    [InlineData(1441, "ticket")]
+    [InlineData(30, " ")]
+    [InlineData(30, "line\nbreak")]
+    public async Task InvalidTemporaryGrantNeverCreatesAnAssignment(int duration, string reason)
+    {
+        User user = CreateUser();
+        user.VerifyEmail(this._dateTimeProvider);
+        Role role = CreateRole();
+        this._userRepository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+        this._roleRepository.GetByIdAsync(role.Id, Arg.Any<CancellationToken>()).Returns(role);
+        Result result = await this._sut.ExecuteAsync(new(user.Id, role.Id, "admin", duration, reason));
+        result.IsFailure.ShouldBeTrue();
+        await this._roleRepository.DidNotReceive().AssignRoleAsync(Arg.Any<RoleAssignment>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task TemporaryGrantStagesJustificationBeforeSaving()
+    {
+        User user = CreateUser();
+        user.VerifyEmail(this._dateTimeProvider);
+        Role role = CreateRole();
+        this._userRepository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+        this._roleRepository.GetByIdAsync(role.Id, Arg.Any<CancellationToken>()).Returns(role);
+        IAdministrativeApproval approval = Substitute.For<IAdministrativeApproval>();
+        approval.RequireAsync("User.AssignTemporaryRole", Arg.Any<string>(), false, Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
+        var service = new AssignRoleUseCase(this._userRepository, this._roleRepository, this._dateTimeProvider,
+            this._auditLog, this._logger, approval);
+
+        (await service.ExecuteAsync(new(user.Id, role.Id, "admin", 30, "Maintenance"))).IsSuccess.ShouldBeTrue();
+
+        Received.InOrder(() =>
+        {
+            this._roleRepository.AssignRoleAsync(Arg.Any<RoleAssignment>(), Arg.Any<CancellationToken>());
+            this._auditLog.Stage("admin", "User.TemporaryRoleAssigned", "User", user.Id.Value.ToString(),
+                Arg.Is<string>(detail => detail.Contains("Reason: Maintenance")));
+            this._roleRepository.SaveChangesAsync(Arg.Any<CancellationToken>());
+        });
+    }
+
+    [Fact]
+    public async Task ChangedRequestIsAuditedWithoutGrantingTheRole()
+    {
+        User user = CreateUser();
+        user.VerifyEmail(this._dateTimeProvider);
+        Role role = CreateRole();
+        role.SetPermissions(["*"]);
+        this._userRepository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+        this._roleRepository.GetByIdAsync(role.Id, Arg.Any<CancellationToken>()).Returns(role);
+        var request = new RoleAccessRequest { UserId = user.Id, RoleId = role.Id, DurationMinutes = 30, Justification = "Maintenance" };
+        Result result = await this._sut.ExecuteAsync(new(user.Id, role.Id, "admin", 30, request.Justification) { Request = request });
+
+        result.Error.Code.ShouldBe("Conflict.RequestChanged");
+        await this._auditLog.Received(1).LogAsync("admin", "AccessRequest.ReviewBlocked", "AccessRequest",
+            request.Id.ToString(), Arg.Is<string>(detail => detail.Contains("RequestChanged")), CancellationToken.None);
+        await this._roleRepository.DidNotReceive().AssignRoleAsync(Arg.Any<RoleAssignment>(), Arg.Any<CancellationToken>());
+        request.Approved.ShouldBeNull();
+    }
+
     [Fact]
     public async Task ExecuteAsync_WithValidUserAndRole_AssignsRole()
     {

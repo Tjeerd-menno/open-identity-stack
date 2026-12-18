@@ -48,7 +48,15 @@ export type PlatformPermissionCatalogResponse = {
   items: PlatformPermissionCatalogItem[];
 };
 
+export type ImpactChange = 'add-permission' | 'remove-permission' | 'add-mapping' | 'remove-mapping';
+export type ChangeImpact = {
+  notice?: string | null;
+  totalCount: number;
+  users: { id: string; displayName: string; email: string; permissions: string[] }[];
+};
+
 export type RolesContract = {
+  previewImpact: (subjectId: string, change: ImpactChange, target: string, page: number) => Promise<ChangeImpact>;
   getRoles: (params?: RoleListParams) => Promise<RoleListResponse>;
   getRole: (roleId: string) => Promise<Role>;
   createRole: (data: CreateRoleRequest) => Promise<Role>;
@@ -59,6 +67,7 @@ export type RolesContract = {
 
 export function createRolesContract(client: AdminApiClient): RolesContract {
   return {
+    previewImpact: (subjectId, change, target, page) => client.get<ChangeImpact>(`/api/admin/roles/${subjectId}/change-impact`, { change, target, page }),
     getRoles: (params) => client.get<RoleListResponse>('/api/admin/roles', params),
     getRole: (roleId) => client.get<Role>(`/api/admin/roles/${roleId}`),
     createRole: (data) => client.post<Role>('/api/admin/roles', data),

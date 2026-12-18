@@ -34,7 +34,13 @@ public sealed partial class AuditLogService : IAuditLog
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        this.Stage(userId, action, entityType, entityId, details);
+        await this.dbContext.SaveChangesAsync(cancellationToken);
+    }
 
+    /// <inheritdoc />
+    public void Stage(string userId, string action, string entityType, string entityId, string? details)
+    {
         DateTimeOffset timestamp = this.dateTimeProvider.UtcNow;
         var entry = new AuditLogEntry
         {
@@ -47,7 +53,6 @@ public sealed partial class AuditLogService : IAuditLog
         };
         LogAuditAction(this.logger, entry.UserId, action, entityType, entityId, timestamp, details ?? "N/A");
         this.dbContext.AuditLogEntries.Add(entry);
-        await this.dbContext.SaveChangesAsync(cancellationToken);
     }
 
     /// <inheritdoc />

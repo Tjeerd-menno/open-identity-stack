@@ -1,3 +1,7 @@
+import { rolesAssign, rolesRead, usersRead } from './generated-permissions';
+
+export const accessRequestPermissions = [usersRead, rolesRead, rolesAssign];
+
 export {
   allPermissions,
   hasAnyPermission,

@@ -45,6 +45,28 @@ function renderDetail(auth = makeAuth()) {
 }
 
 describe('UserDetailPage', () => {
+  it('requires an audit reason for temporary access and shows the granted expiry', async () => {
+    const user = userEvent.setup();
+    const role = { id: 'ops', name: 'ops', displayName: 'Operations', isSystemRole: false, isActive: true, permissions: [] };
+    mockApi.roles.getRoles.mockResolvedValue(page([role]));
+    mockApi.users.assignTemporaryRole.mockImplementation(async () => {
+      mockApi.users.getUserRoles.mockResolvedValue([{ ...role, assignedUntil: new Date(Date.now() + 900000).toISOString() }]);
+    });
+    renderDetail();
+    await user.click(await screen.findByRole('tab', { name: /roles/i }));
+    await user.type(screen.getByPlaceholderText('Select a role'), 'Operations');
+    await user.click(await screen.findByRole('option', { name: 'Operations' }));
+    await user.click(screen.getByRole('combobox', { name: 'Access duration' }));
+    await user.click(await screen.findByRole('option', { name: '15 minutes' }));
+    const grant = screen.getByRole('button', { name: 'Grant temporary access' });
+    expect(grant).toBeDisabled();
+    await user.type(screen.getByLabelText(/Reason for access/), ' INC-42 ');
+    await user.click(grant);
+    expect(await screen.findByText(/Temporary · expires/)).toBeInTheDocument();
+    expect(mockApi.users.assignTemporaryRole).toHaveBeenCalledWith('u1', 'ops', 15, 'INC-42');
+    expect(mockApi.users.assignUserRole).not.toHaveBeenCalled();
+  });
+
   it('assigns a role beyond the first page of available roles', async () => {
     const user = userEvent.setup();
     const roles = Array.from({ length: 101 }, (_, index) => ({

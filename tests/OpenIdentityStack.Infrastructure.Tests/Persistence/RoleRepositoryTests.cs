@@ -37,6 +37,32 @@ public sealed class RoleRepositoryTests : IClassFixture<SqliteTestFixture>, IAsy
     }
 
     [Fact]
+    public async Task TemporaryRole_ExpiresAtBoundaryAndCanBeGrantedAgain()
+    {
+        var clock = Substitute.For<TimeProvider>();
+        var start = DateTimeOffset.FromUnixTimeSeconds(1800000000);
+        clock.GetUtcNow().Returns(start);
+        this._dbContext.AssignmentClock = clock;
+        var user = UserId.Create();
+        Role role = await this.SeedAsync("temporary-role", "Temporary role");
+        await this._repository.AssignRoleAsync(RoleAssignment.Create(user, role.Id, start, 5).Value);
+        await this._repository.SaveChangesAsync();
+        clock.GetUtcNow().Returns(start.AddSeconds(299));
+        (await this._repository.GetUserRolesAsync(user)).Single().Id.ShouldBe(role.Id);
+        (await this._repository.GetUserRoleGrantsAsync(user, true, CancellationToken.None)).Single().AssignedUntil.ShouldBe(start.AddMinutes(5));
+
+        clock.GetUtcNow().Returns(start.AddMinutes(5));
+        (await this._repository.GetUserRolesAsync(user)).ShouldBeEmpty();
+        (await this._repository.IsRoleAssignedAsync(user, role.Id)).ShouldBeFalse();
+        await this._repository.AssignRoleAsync(RoleAssignment.Create(user, role.Id, start.AddMinutes(5), 10).Value);
+        await this._repository.SaveChangesAsync();
+        (await this._repository.GetUserRoleGrantsAsync(user, true, CancellationToken.None)).Single().AssignedUntil.ShouldBe(start.AddMinutes(15));
+        await this._repository.RemoveRoleAssignmentAsync(user, role.Id);
+        await this._repository.SaveChangesAsync();
+        (await this._repository.IsRoleAssignedAsync(user, role.Id)).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task GetByIdAsync_ReturnsRole_WhenExists()
     {
         Role role = await this.SeedAsync("test-role", "Test Role");

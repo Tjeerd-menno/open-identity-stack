@@ -35,6 +35,7 @@ public sealed record RoleResponse
     /// Gets or sets a value indicating whether the role is active.
     /// </summary>
     public bool IsActive { get; init; }
+    public DateTimeOffset? AssignedUntil { get; init; }
 
     /// <summary>
     /// Gets or sets the permissions granted by this role.

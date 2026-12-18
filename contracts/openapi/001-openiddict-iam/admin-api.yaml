@@ -2015,6 +2015,10 @@ components:
           type: boolean
         isActive:
           type: boolean
+        assignedUntil:
+          type: [string, 'null']
+          format: date-time
+          description: Expiry of a temporary role assignment, if applicable.
         permissions:
           type: array
           items:

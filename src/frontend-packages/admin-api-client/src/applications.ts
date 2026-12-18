@@ -160,6 +160,8 @@ export type AddApplicationCertificateResponse = {
 };
 
 export type ApplicationsContract = {
+  previewDelegatedAccess: (applicationId: string, resourceId: string, userId: string, change: AssignmentChange, targetId: string) => Promise<AccessPreview>;
+  explainDelegatedAccess: (applicationId: string, resourceId: string, userId: string) => Promise<AccessExplanation>;
   listProtectedResources: () => Promise<ProtectedResource[]>;
   createProtectedResource: (data: ResourceConfiguration) => Promise<ProtectedResource>;
   configureProtectedResource: (resourceId: string, data: ResourceConfiguration) => Promise<ProtectedResource>;
@@ -183,6 +185,8 @@ export type ApplicationsContract = {
 
 export function createApplicationsContract(client: AdminApiClient): ApplicationsContract {
   return {
+    previewDelegatedAccess: (applicationId, resourceId, userId, change, targetId) => client.get<AccessPreview>(`/api/admin/applications/${applicationId}/resources/${resourceId}/access-preview`, { userId, change, targetId }),
+    explainDelegatedAccess: (applicationId, resourceId, userId) => client.get<AccessExplanation>(`/api/admin/applications/${applicationId}/resources/${resourceId}/access-explanation`, { userId }),
     listProtectedResources: () => client.get<ProtectedResource[]>('/api/admin/applications/resources'),
     createProtectedResource: (data) => client.post<ProtectedResource>('/api/admin/applications/resources', data),
     configureProtectedResource: (resourceId, data) => client.put<ProtectedResource>(`/api/admin/applications/resources/${resourceId}`, data),
@@ -215,6 +219,18 @@ export function createApplicationsContract(client: AdminApiClient): Applications
       client.delete<void>(`/api/admin/applications/${applicationId}/credentials/${credentialId}`),
   };
 }
+
+export type AssignmentChange = 'add-role' | 'remove-role' | 'add-group' | 'remove-group';
+export type AccessPreview = {
+  notice?: string | null;
+  permissions: { permission: string; grantedBefore: boolean; grantedAfter: boolean; allowedByClient: boolean }[];
+};
+
+export type AccessExplanation = {
+  roleSources: { role: string; direct: boolean; groups: string[] }[];
+  blocker?: string | null;
+  permissions: { permission: string; allowedByClient: boolean; matchingRoles: string[]; included: boolean }[];
+};
 
 export type ProtectedResource = {
   id: string;

@@ -21,6 +21,22 @@ internal static class ResourceAccessApi
                     extensions: new Dictionary<string, object?> { ["code"] = "Conflict.ResourceAccess.Conflict" });
             }
         });
+        RouteGroupBuilder explorer = group.MapGroup("{id:guid}/resources/{resourceId:guid}")
+            .RequireAuthorization(Permissions.Applications.Read, Permissions.Users.Read, Permissions.Roles.Read,
+                Permissions.Groups.Read, Permissions.ApplicationPermissions.Read);
+        explorer.MapGet("access-preview", async (Guid id, Guid resourceId, [FromQuery] Guid userId,
+            [FromQuery] string change, [FromQuery] Guid targetId, AccessPreviewService service, HttpResponse response, CancellationToken ct) =>
+        {
+            response.Headers.CacheControl = "no-store";
+            return TypedResults.Ok(await service.PreviewAsync(id, resourceId, new UserId(userId), change, targetId, ct));
+        }).Produces<AccessPreview>().WithName("PreviewDelegatedAccess");
+        explorer.MapGet("access-explanation", async (Guid id, Guid resourceId, [FromQuery] Guid userId,
+            IAccessExplorer service, HttpResponse response, CancellationToken ct) =>
+        {
+            response.Headers.CacheControl = "no-store";
+            return TypedResults.Ok(await service.ExplainAsync(id, resourceId, new UserId(userId), ct));
+        })
+            .Produces<AccessExplanation>().WithName("ExplainDelegatedAccess");
         group.MapGet("resources", async (ResourceAccessWorkflow workflow, CancellationToken ct) => TypedResults.Ok(await workflow.ListResourcesAsync(ct)))
             .RequireAuthorization(Permissions.Applications.Read).Produces<IReadOnlyList<ProtectedResourceDto>>().WithName("ListProtectedResources");
         group.MapPost("resources", async (ResourceConfiguration request, ResourceAccessWorkflow workflow, ClaimsPrincipal user, CancellationToken ct) =>

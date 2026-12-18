@@ -81,7 +81,7 @@ public sealed class AdministrativeAuthorityAuditInterceptor(
         return entry.Entity switch
         {
             Role role when entry.State != EntityState.Added => new(nameof(Role), role.Id.Value.ToString(), ChangedFields(entry, nameof(Role.Permissions), nameof(Role.IsActive))),
-            RoleAssignment assignment when entry.State != EntityState.Modified => new(nameof(RoleAssignment), $"{assignment.UserId.Value}:{assignment.RoleId.Value}", [nameof(RoleAssignment.UserId), nameof(RoleAssignment.RoleId)]),
+            RoleAssignment assignment => new(nameof(RoleAssignment), $"{assignment.UserId.Value}:{assignment.RoleId.Value}", [nameof(RoleAssignment.UserId), nameof(RoleAssignment.RoleId), nameof(RoleAssignment.ExpiresAtUnixSeconds)]),
             GroupMembership membership when entry.State != EntityState.Modified => new(nameof(GroupMembership), $"{membership.GroupId.Value}:{membership.UserId.Value}", [nameof(GroupMembership.GroupId), nameof(GroupMembership.UserId)]),
             GroupMapping mapping when mapping.Type == MappingType.Role && entry.State != EntityState.Modified => DescribeRoleMapping(entry, mapping),
             Group group when entry.State == EntityState.Deleted => new(nameof(Group), group.Id.Value.ToString(), [nameof(Group.Memberships), nameof(Group.Mappings)]),

@@ -40,6 +40,7 @@ describe('ApplicationsPage', () => {
     expect(await screen.findByText('Northwind Web')).toBeInTheDocument();
     expect(screen.getByText('northwind-web')).toBeInTheDocument();
     expect(screen.getByText('Confidential')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'OIDC Playground' })).toHaveAttribute('href', expect.stringMatching(/\/playground$/));
   });
 
   it('exposes profile and status filters', async () => {

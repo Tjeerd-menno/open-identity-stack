@@ -17,7 +17,8 @@ import { useDisclosure } from '@mantine/hooks';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useAuth } from '@/lib/auth-context';
 import { crudRoutePolicies } from '@/lib/generated-crud-route-policies';
-import { hasAnyPermission } from '@/lib/permissions';
+import { systemManageSettings, systemViewMetrics } from '@/lib/generated-permissions';
+import { accessRequestPermissions, hasAnyPermission, hasEveryPermission } from '@/lib/permissions';
 import { getInitials } from '@/lib/format';
 import { useThemePreference } from './ThemeProvider';
 import { Icon, type IconName } from './Icon';
@@ -28,11 +29,13 @@ type NavItem = {
   icon: IconName;
   match: string[];
   permissions?: string[];
+  requireAll?: boolean;
 };
 
 const NAV: NavItem[] = [
   { label: 'Overview', to: '/', icon: 'layout-dashboard', match: ['/'] },
   { label: 'Users', to: '/users', icon: 'users', match: ['/users'], permissions: [crudRoutePolicies.users] },
+  { label: 'Access requests', to: '/access-requests', icon: 'list-checks', match: ['/access-requests'], permissions: accessRequestPermissions, requireAll: true },
   { label: 'Groups', to: '/groups', icon: 'users-round', match: ['/groups'], permissions: [crudRoutePolicies.groups] },
   { label: 'Roles', to: '/roles', icon: 'shield', match: ['/roles'], permissions: [crudRoutePolicies.roles] },
   {
@@ -52,6 +55,8 @@ const NAV: NavItem[] = [
     match: ['/providers/settings'],
     permissions: [crudRoutePolicies.authenticationSettings],
   },
+  { label: 'Email notifications', to: '/settings/email', icon: 'settings', match: ['/settings/email'], permissions: [systemManageSettings] },
+  { label: 'Identity Health Center', to: '/identity-health', icon: 'shield-check', match: ['/identity-health'], permissions: [systemViewMetrics] },
   { label: 'Audit', to: '/audit-entries', icon: 'scroll-text', match: ['/audit-entries'], permissions: [crudRoutePolicies.auditEntries] },
 ];
 
@@ -71,7 +76,8 @@ export function AppShell() {
   const { resolvedTheme, toggle: toggleTheme } = useThemePreference();
   const location = useLocation();
 
-  const visibleNav = NAV.filter((item) => !item.permissions || hasAnyPermission(auth.permissions, item.permissions));
+  const visibleNav = NAV.filter((item) => !item.permissions ||
+    (item.requireAll ? hasEveryPermission : hasAnyPermission)(auth.permissions, item.permissions));
   const current = [...visibleNav].reverse().find((item) => isActive(location.pathname, item));
 
   return (

@@ -19,6 +19,18 @@ public sealed class AdminApiRouteMappingTests
 {
     private static readonly Assembly ApiAssembly = typeof(PermissionRequirement).Assembly;
 
+    [Fact]
+    public void ChangeImpact_RequiresAllReadPermissions()
+    {
+        using WebApplication app = CreateApplication();
+        InvokeMapMethod("OpenIdentityStack.Api.Admin.RolesApi", "MapRolesApi", app);
+        Endpoint endpoint = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
+            .Single(item => item.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "PreviewChangeImpact");
+        endpoint.Metadata.OfType<IAuthorizeData>().Select(item => item.Policy).ShouldBe(
+            [Permissions.Roles.Read, Permissions.Users.Read, Permissions.Groups.Read, Permissions.ApplicationPermissions.Read],
+            ignoreOrder: true);
+    }
+
     [Theory]
     [MemberData(nameof(GetApiExpectations))]
     public void MapApi_RegistersExpectedEndpoints(ApiExpectation expectation)
@@ -114,6 +126,7 @@ public sealed class AdminApiRouteMappingTests
             new(roles, "MapRolesApi", "AddRolePermission", typeof(ProblemDetails), "application/problem+json"),
             new(users, "MapUsersApi", "EnableUser", typeof(ProblemDetails), "application/problem+json"),
             new(users, "MapUsersApi", "ResetPassword", typeof(ProblemDetails), "application/problem+json"),
+            new(users, "MapUsersApi", "AssignTemporaryRole", typeof(ProblemDetails), "application/problem+json"),
             new(users, "MapUsersApi", "AssignRole", typeof(ProblemDetails), "application/problem+json"),
             new(groups, "MapGroupsApi", "AddGroupMember", typeof(ProblemDetails), "application/problem+json"),
             new(groups, "MapGroupsApi", "AddGroupMapping", typeof(ProblemDetails), "application/problem+json"),
@@ -231,6 +244,7 @@ public sealed class AdminApiRouteMappingTests
                 new("EnableUser", "api/admin/users/{id:guid}/enable", "POST", Permissions.Users.Write),
                 new("ResetPassword", "api/admin/users/{id:guid}/reset-password", "POST", Permissions.Users.ResetPassword),
                 new("GetUserRoles", "api/admin/users/{id:guid}/roles", "GET", Permissions.Roles.Read),
+                new("AssignTemporaryRole", "api/admin/users/{userId:guid}/roles/{roleId:guid}/temporary", "POST", Permissions.Roles.Assign),
                 new("AssignRole", "api/admin/users/{userId:guid}/roles/{roleId:guid}", "POST", Permissions.Roles.Assign),
                 new("UnassignRole", "api/admin/users/{userId:guid}/roles/{roleId:guid}", "DELETE", Permissions.Roles.Assign),
                 new("GetUserGroups", "api/admin/users/{id:guid}/groups", "GET", Permissions.Groups.Read),
@@ -244,6 +258,7 @@ public sealed class AdminApiRouteMappingTests
             "MapRolesApi",
             "RolesApi",
             [
+                new("PreviewChangeImpact", "api/admin/roles/{subjectId:guid}/change-impact", "GET", Permissions.Roles.Read),
                 new("ListRoles", "api/admin/roles", "GET", Permissions.Roles.Read),
                 new("GetRole", "api/admin/roles/{id:guid}", "GET", Permissions.Roles.Read),
                 new("CreateRole", "api/admin/roles", "POST", Permissions.Roles.Write),

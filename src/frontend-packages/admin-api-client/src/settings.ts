@@ -23,7 +23,68 @@ export type SetLocalFallbackRequest = {
   enabled: boolean;
 };
 
+export type IdentityHealthReport = {
+  checkedAt: string;
+  temporaryRoles: number;
+  checks: { id: string; title: string; status: 'healthy' | 'warning' | 'critical'; detail: string }[];
+};
+
+export type EmailSettings = {
+  revision: string;
+  enabled: boolean;
+  host: string;
+  port: number;
+  username: string | null;
+  from: string;
+  administrators: string[];
+  reviewUrl: string;
+  accountUrl: string;
+  hasPassword: boolean;
+};
+
+export type MailDelivery = {
+  id: string;
+  requestId: string | null;
+  kind: string;
+  recipient: string;
+  status: 'pending' | 'failed' | 'sent' | 'skipped';
+  failures: number;
+  queuedAt: string;
+  lastAttemptAt: string | null;
+  sentAt: string | null;
+  nextRetryAt: string | null;
+  lastError: string | null;
+  canRetry: boolean;
+};
+
+type MailHistory = { items: MailDelivery[]; total: number; page: number; pageSize: number; enabled: boolean };
+
+export type MailContent = { subject: string; body: string };
+export type MailDraft = MailContent & { kind: 'submitted' | 'approved' | 'denied'; revision: string };
+export type MailTemplateView = { draft: MailDraft; defaults: MailContent; fields: string[] };
+
+export type MailVersionInfo = {
+  number: number;
+  revision: string;
+  publishedAt: string | null;
+  publishedBy: string | null;
+  restoredFrom: number | null;
+};
+
 export type SettingsContract = {
+  getMailVersions: (kind: MailDraft['kind']) => Promise<MailVersionInfo[]>;
+  getMailVersion: (kind: MailDraft['kind'], number: number) => Promise<MailDraft>;
+  restoreMailVersion: (kind: MailDraft['kind'], number: number, currentRevision: string) => Promise<MailTemplateView>;
+  getMailTemplates: () => Promise<MailTemplateView[]>;
+  previewMailTemplate: (draft: MailDraft) => Promise<MailContent>;
+  saveMailTemplate: (draft: MailDraft) => Promise<MailTemplateView>;
+  testMailTemplate: (revision: string, recipient: string, template: MailDraft) => Promise<void>;
+  getMailHistory: (status: string, page: number) => Promise<MailHistory>;
+  retryMail: (id: string, failures: number) => Promise<void>;
+  getEmailSettings: () => Promise<EmailSettings>;
+  saveEmailSettings: (settings: EmailSettings, password?: string) => Promise<EmailSettings>;
+  sendTestEmail: (revision: string, recipient: string) => Promise<void>;
+  getIdentityHealth: () => Promise<IdentityHealthReport>;
   getAuthenticationSettings: () => Promise<AuthenticationSettings>;
   getAuthenticationProviders: () => Promise<AuthenticationProvider[]>;
   setDefaultProvider: (data: SetDefaultProviderRequest) => Promise<AuthenticationSettings>;
@@ -32,6 +93,20 @@ export type SettingsContract = {
 
 export function createSettingsContract(client: AdminApiClient): SettingsContract {
   return {
+    getMailHistory: (status, page) => client.get<MailHistory>('/api/admin/email-settings/deliveries', { status, page }),
+    retryMail: (id, failures) => client.post<void>(`/api/admin/email-settings/deliveries/${id}/retry`, { failures }),
+    getMailVersions: kind => client.get<MailVersionInfo[]>(`/api/admin/email-settings/templates/${kind}/versions`),
+    getMailVersion: (kind, number) => client.get<MailDraft>(`/api/admin/email-settings/templates/${kind}/versions/${number}`),
+    restoreMailVersion: (kind, number, currentRevision) => client.post<MailTemplateView>(
+      `/api/admin/email-settings/templates/${kind}/versions/${number}/restore`, { currentRevision }),
+    getMailTemplates: () => client.get<MailTemplateView[]>('/api/admin/email-settings/templates'),
+    previewMailTemplate: draft => client.post<MailContent>('/api/admin/email-settings/templates/preview', draft),
+    saveMailTemplate: draft => client.put<MailTemplateView>('/api/admin/email-settings/templates', draft),
+    testMailTemplate: (revision, recipient, template) => client.post<void>('/api/admin/email-settings/test', { revision, recipient, template }),
+    getEmailSettings: () => client.get<EmailSettings>('/api/admin/email-settings'),
+    saveEmailSettings: (settings, password) => client.put<EmailSettings>('/api/admin/email-settings', { settings, password }),
+    sendTestEmail: (revision, recipient) => client.post<void>('/api/admin/email-settings/test', { revision, recipient }),
+    getIdentityHealth: () => client.get<IdentityHealthReport>('/api/admin/identity-health'),
     getAuthenticationSettings: () => client.get<AuthenticationSettings>('/api/admin/authentication-settings'),
     getAuthenticationProviders: () => client.get<AuthenticationProvider[]>('/api/admin/authentication-settings/providers'),
     setDefaultProvider: (data) => client.put<AuthenticationSettings>('/api/admin/authentication-settings/default-provider', data),

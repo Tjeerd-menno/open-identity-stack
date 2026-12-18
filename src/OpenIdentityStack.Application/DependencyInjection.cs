@@ -42,6 +42,7 @@ public static class DependencyInjection
         AddApplicationUseCases(services);
         AddApplicationPermissionUseCases(services);
         AddSessionAndLogoutUseCases(services);
+        services.AddScoped<TemporaryAccessDeadline>();
         services.AddScoped<ITokenPermissionSnapshot, TokenPermissionSnapshot>();
         AddAuditUseCases(services);
         AddProviderUseCases(services);
@@ -141,6 +142,8 @@ public static class DependencyInjection
         services.AddScoped<IApplicationsAdminWorkflow, ApplicationsAdminWorkflow>();
         services.AddSingleton<Resources.AdministrativeAccessDecisionCache>();
         services.AddScopedInternal<Resources.IResourcePermissionService, Resources.ResourcePermissionService>();
+        services.AddScopedInternal<Resources.IAccessExplorer, Resources.ResourcePermissionService>();
+        services.AddScopedInternal<Resources.AccessPreviewService>();
         services.AddScopedInternal<Resources.ResourceAccessWorkflow>();
     }
 

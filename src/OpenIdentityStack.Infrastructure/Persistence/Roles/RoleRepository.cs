@@ -179,7 +179,29 @@ internal sealed class RoleRepository : IRoleRepository
     /// <inheritdoc />
     public async Task AssignRoleAsync(RoleAssignment assignment, CancellationToken cancellationToken = default)
     {
+        // Expired assignments retain their composite key. Reuse only an expired row.
+        long now = this.dbContext.CurrentUnixSeconds;
+        RoleAssignment? expired = await this.dbContext.RoleAssignments.IgnoreQueryFilters().SingleOrDefaultAsync(item =>
+            item.UserId == assignment.UserId && item.RoleId == assignment.RoleId && item.ExpiresAtUnixSeconds <= now, cancellationToken);
+        if (expired is not null)
+        {
+            this.dbContext.Entry(expired).CurrentValues.SetValues(assignment);
+            return;
+        }
+
         await this.dbContext.RoleAssignments.AddAsync(assignment, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<AssignedRole>> GetUserRoleGrantsAsync(UserId userId, bool activeOnly, CancellationToken cancellationToken)
+    {
+        var rows = await (from ra in this.dbContext.RoleAssignments.AsNoTracking()
+                          join r in this.dbContext.Roles.AsNoTracking() on ra.RoleId equals r.Id
+                          where ra.UserId == userId && (!activeOnly || r.IsActive)
+                          orderby r.Name
+                          select new { Role = r, ra.ExpiresAtUnixSeconds }).ToListAsync(cancellationToken);
+
+        return rows.Select(row => new AssignedRole(row.Role,
+            row.ExpiresAtUnixSeconds is long end ? DateTimeOffset.FromUnixTimeSeconds(end) : null)).ToArray();
     }
 
     /// <inheritdoc />
@@ -207,20 +229,8 @@ internal sealed class RoleRepository : IRoleRepository
         bool activeOnly = true,
         CancellationToken cancellationToken = default)
     {
-        IQueryable<Role> query = from ra in this.dbContext.RoleAssignments
-                join r in this.dbContext.Roles on ra.RoleId equals r.Id
-                    where ra.UserId == userId
-                    select r;
-
-        if (activeOnly)
-        {
-            query = query.Where(r => r.IsActive);
-        }
-
-        return await query
-            .AsNoTracking()
-            .OrderBy(r => r.Name)
-            .ToListAsync(cancellationToken);
+        IReadOnlyList<AssignedRole> grants = await this.GetUserRoleGrantsAsync(userId, activeOnly, cancellationToken);
+        return grants.Select(grant => grant.Role).ToArray();
     }
 
     /// <inheritdoc />

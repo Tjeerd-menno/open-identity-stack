@@ -3,7 +3,14 @@ namespace OpenIdentityStack.Application.Abstractions;
 /// <summary>
 /// Provides audit logging capabilities for tracking administrative actions.
 /// </summary>
-public interface IAuditLog
+public interface IAuditLog : IImmediateAuditLog
+{
+    /// <summary>Stage an audit entry for the same save as the pending mutation.</summary>
+    void Stage(string userId, string action, string entityType, string entityId, string? details);
+}
+
+/// <summary>Writes audit events immediately, including when a mutation is denied.</summary>
+public interface IImmediateAuditLog
 {
     /// <summary>
     /// Logs an action performed by a user.

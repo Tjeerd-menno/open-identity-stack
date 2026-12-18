@@ -21,6 +21,21 @@ internal static class RolesApi
         RouteGroupBuilder group = app.MapGroup("api/admin/roles")
             .WithTags(nameof(RolesApi));
 
+        group.MapGet("{subjectId:guid}/change-impact", async (Guid subjectId, [FromQuery] string change, [FromQuery] string target,
+            [FromQuery] int page, [FromServices] IChangeImpactReader reader, HttpResponse response, CancellationToken ct) =>
+        {
+            response.Headers.CacheControl = "no-store";
+            if (page < 1 || string.IsNullOrWhiteSpace(target) ||
+                change is not ("add-permission" or "remove-permission" or "add-mapping" or "remove-mapping"))
+            {
+                return Results.BadRequest();
+            }
+
+            return Results.Ok(await reader.ReadAsync(subjectId, change, target, page, ct));
+        })
+            .RequireAuthorization(Permissions.Roles.Read, Permissions.Users.Read, Permissions.Groups.Read, Permissions.ApplicationPermissions.Read)
+            .Produces<ChangeImpact>().Produces(400).Produces(403).WithName("PreviewChangeImpact");
+
         // Role CRUD
         group.MapGet(string.Empty, ListRoles)
             .RequireAuthorization(Permissions.Roles.Read)

@@ -116,6 +116,12 @@ internal static class UsersApi
             .WithName("AssignRole")
             .WithSummary("Assigns a role to a user");
 
+        group.MapPost("{userId:guid}/roles/{roleId:guid}/temporary", AssignTemporaryRole)
+            .RequireAuthorization(Permissions.Roles.Assign)
+            .Produces<AssignRoleResponse>().Produces(400).Produces(404).ProducesProblem(409)
+            .Produces<AdministrativeApprovalProblemDetails>(403, "application/problem+json")
+            .WithName("AssignTemporaryRole");
+
         group.MapDelete("{userId:guid}/roles/{roleId:guid}", UnassignRole)
             .RequireAuthorization(Permissions.Roles.Assign)
             .Produces<UnassignRoleResponse>(StatusCodes.Status200OK)
@@ -357,7 +363,8 @@ internal static class UsersApi
                 DisplayName = r.DisplayName,
                 Description = r.Description,
                 IsSystemRole = r.IsSystemRole,
-                IsActive = r.IsActive
+                IsActive = r.IsActive,
+                AssignedUntil = r.AssignedUntil
             }).ToList()
         };
 
@@ -376,15 +383,23 @@ internal static class UsersApi
         return TypedResults.Ok(result.Value);
     }
 
-    private static async Task<IResult> AssignRole(
+    private static Task<IResult> AssignTemporaryRole(HttpContext context, [FromServices] IAssignRoleUseCase assignRoleUseCase,
+        [FromHeader(Name = Authorization.AdministrativeActorContext.ApprovalHeader)] string? administrativeApproval,
+        Guid userId, Guid roleId, [FromBody] TemporaryRoleRequest request) =>
+        AssignAsync(context, assignRoleUseCase, new AssignRoleCommand(new UserId(userId), new RoleId(roleId),
+            GetActorId(context), request.DurationMinutes, request.Reason));
+
+    private static Task<IResult> AssignRole(
         HttpContext context,
         [FromServices] IAssignRoleUseCase assignRoleUseCase,
         // Advertise the optional header in OpenAPI; AdministrativeActorContext reads it for approval.
         [FromHeader(Name = Authorization.AdministrativeActorContext.ApprovalHeader)] string? administrativeApproval,
         Guid userId,
-        Guid roleId)
+        Guid roleId) =>
+        AssignAsync(context, assignRoleUseCase, new AssignRoleCommand(new UserId(userId), new RoleId(roleId), GetActorId(context)));
+
+    private static async Task<IResult> AssignAsync(HttpContext context, IAssignRoleUseCase assignRoleUseCase, AssignRoleCommand command)
     {
-        var command = new AssignRoleCommand(new UserId(userId), new RoleId(roleId), GetActorId(context));
         Result result = await assignRoleUseCase.ExecuteAsync(command, context.RequestAborted);
 
         if (result.IsFailure)
@@ -392,7 +407,7 @@ internal static class UsersApi
             return ErrorResultMapper.ToErrorResult(result.Error);
         }
 
-        return TypedResults.Ok(new AssignRoleResponse(userId, roleId, DateTimeOffset.UtcNow));
+        return TypedResults.Ok(new AssignRoleResponse(command.UserId.Value, command.RoleId.Value, DateTimeOffset.UtcNow));
     }
 
     private static async Task<IResult> UnassignRole(

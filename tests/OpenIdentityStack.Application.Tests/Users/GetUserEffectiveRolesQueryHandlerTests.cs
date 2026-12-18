@@ -11,6 +11,30 @@ namespace OpenIdentityStack.Application.Tests.Users;
 public class GetUserEffectiveRolesQueryHandlerTests
 {
     [Fact]
+    public async Task Sources_PreserveDirectAndMultipleMappedPathsWithoutDuplicates()
+    {
+        var userId = new UserId(Guid.NewGuid());
+        Role direct = Role.Create("operator", null).Value;
+        Role indirect = Role.Create("reviewer", null).Value;
+        Group first = Group.Create("Finance", null, this._dateTimeProvider).Value;
+        Group second = Group.Create("Accounts", null, this._dateTimeProvider).Value;
+        first.AddMapping(MappingType.Role, "OPERATOR", null, TokenTarget.Both, this._dateTimeProvider);
+        first.AddMapping(MappingType.Role, direct.Id.Value.ToString(), null, TokenTarget.Both, this._dateTimeProvider);
+        second.AddMapping(MappingType.Role, "operator", null, TokenTarget.Both, this._dateTimeProvider);
+        second.AddMapping(MappingType.Role, indirect.Id.Value.ToString(), null, TokenTarget.Both, this._dateTimeProvider);
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>()).Returns([new AssignedRole(direct)]);
+        this._groupRepository.GetGroupsForUserAsync(userId, Arg.Any<CancellationToken>()).Returns(new[] { first, second });
+        this._roleRepository.GetByNamesAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<Role>());
+        this._roleRepository.GetByIdsAsync(Arg.Any<IEnumerable<RoleId>>(), Arg.Any<CancellationToken>()).Returns(new[] { direct, indirect });
+
+        var sources = new List<RoleSource>();
+        await this._handler.HandleWithSourcesAsync(userId, sources);
+
+        sources.Single(source => source.Direct).Groups.ShouldBe(["Accounts", "Finance"]);
+        sources.Single(source => !source.Direct).Groups.ShouldBe(["Accounts"]);
+    }
+
+    [Fact]
     public async Task GuidShapedRoleNameTakesPrecedenceForEntitlementsAndApproval()
     {
         Role other = Role.Create("other", null).Value;
@@ -19,7 +43,7 @@ public class GetUserEffectiveRolesQueryHandlerTests
         var userId = new UserId(Guid.NewGuid());
         Group group = Group.Create("mapped", null, this._dateTimeProvider).Value;
         group.AddMapping(MappingType.Role, named.Name, null, TokenTarget.Both, this._dateTimeProvider);
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>()).Returns(Array.Empty<Role>());
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>()).Returns(Array.Empty<AssignedRole>());
         this._groupRepository.GetGroupsForUserAsync(userId, Arg.Any<CancellationToken>()).Returns(new[] { group });
         this._roleRepository.GetByNameAsync(named.Name, Arg.Any<CancellationToken>()).Returns(named);
         this._roleRepository.GetByIdAsync(other.Id, Arg.Any<CancellationToken>()).Returns(other);
@@ -42,7 +66,7 @@ public class GetUserEffectiveRolesQueryHandlerTests
         Group group = Group.Create("mapped", null, this._dateTimeProvider).Value;
         group.AddMapping(MappingType.Role, byId.Id.Value.ToString(), null, TokenTarget.Both, this._dateTimeProvider);
         group.AddMapping(MappingType.Role, "missing-role", null, TokenTarget.Both, this._dateTimeProvider);
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>()).Returns(Array.Empty<Role>());
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>()).Returns(Array.Empty<AssignedRole>());
         this._groupRepository.GetGroupsForUserAsync(userId, Arg.Any<CancellationToken>()).Returns(new[] { group });
         this._roleRepository.GetByNamesAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<Role>());
         this._roleRepository.GetByIdsAsync(Arg.Any<IEnumerable<RoleId>>(), Arg.Any<CancellationToken>()).Returns(new[] { byId });
@@ -64,7 +88,7 @@ public class GetUserEffectiveRolesQueryHandlerTests
     public async Task HandleAsync_ShouldResolveGroupRolesInSingleBatchedQuery_WhenMultipleMappingsExist()
     {
         var userId = new UserId(Guid.NewGuid());
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>()).Returns(new List<Role>());
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>()).Returns(new List<AssignedRole>());
 
         Role roleA = Role.Create("RoleA", "Role A").Value;
         Role roleB = Role.Create("RoleB", "Role B").Value;
@@ -81,9 +105,12 @@ public class GetUserEffectiveRolesQueryHandlerTests
         this._roleRepository.GetByNamesAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<CancellationToken>())
             .Returns(new List<Role> { roleA, roleB, inactive });
 
-        Result<IReadOnlyList<RoleDto>> result = await this._handler.HandleAsync(userId, CancellationToken.None);
+        var sources = new List<RoleSource>();
+        Result<IReadOnlyList<RoleDto>> result = await this._handler.HandleWithSourcesAsync(userId, sources, CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
+        sources.Count.ShouldBe(2);
+        sources.Single(source => source.Role == roleA.Name).Groups.ShouldBe([group1.Name, group2.Name]);
         result.Value.Select(r => r.Name).ShouldBe(["rolea", "roleb"], ignoreOrder: true);
         await this._roleRepository.Received(1).GetByNamesAsync(
             Arg.Is<IEnumerable<string>>(names => names.Count() == 3),
@@ -112,8 +139,8 @@ public class GetUserEffectiveRolesQueryHandlerTests
         var userId = new UserId(Guid.NewGuid());
         Role role1 = Role.Create("Role1", "Role 1").Value;
 
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { role1 });
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(role1)]);
 
         this._groupRepository.GetGroupsForUserAsync(userId, Arg.Any<CancellationToken>())
             .Returns(new List<Group>());
@@ -135,8 +162,8 @@ public class GetUserEffectiveRolesQueryHandlerTests
 
         // Direct Role
         Role roleDirect = Role.Create("DirectRole", "Direct Role").Value;
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { roleDirect });
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(roleDirect)]);
 
         // Group Role
         Role roleGroup = Role.Create("GroupRole", "Group Role").Value;
@@ -172,8 +199,8 @@ public class GetUserEffectiveRolesQueryHandlerTests
         Role role1 = Role.Create("Role1", "Role 1").Value;
 
         // Direct returns Role1 (name will be "role1")
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { role1 });
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(role1)]);
 
         // Group maps to Role1
         Group group = Group.Create("Group1", "Group 1", this._dateTimeProvider).Value;

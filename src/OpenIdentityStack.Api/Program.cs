@@ -68,6 +68,8 @@ builder.Services.AddScoped<ITokenClaimProjectionService, TokenClaimProjectionSer
 builder.Services.AddScoped<ISessionMonitoringCookieService, SessionMonitoringCookieService>();
 
 // Add authentication and authorization
+builder.Services.AddAccountPasskeys(builder.Configuration);
+builder.Services.AddOidcPlayground(builder.Configuration);
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultScheme = "Cookies";
@@ -210,12 +212,15 @@ app.MapAdministrativeAccessApi();
 app.MapUsersApi();
 app.MapPublicProfilesApi();
 app.MapRolesApi();
+app.MapIdentityHealthApi();
+app.MapAccessRequestsApi();
 app.MapGroupsApi();
 app.MapSessionsApi();
 app.MapPermissionsApi();
 app.MapApplicationPermissionsApi();
 app.MapProvidersApi();
 app.MapAuthenticationSettingsApi();
+app.MapEmailSettingsApi();
 app.MapAuditEntriesApi();
 
 // Map Razor Pages for login UI

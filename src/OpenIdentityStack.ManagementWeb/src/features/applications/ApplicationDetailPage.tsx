@@ -26,6 +26,7 @@ import { DataTable, type Column } from '@/components/DataTable';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { BackLink, CenteredState, DetailHeader, ErrorState, FieldRow, MetaStrip, SectionCard, StatusBadge } from '@/components/primitives';
 import { EditOAuthModal } from './EditOAuthModal';
+import { AccessExplorer } from './AccessExplorer';
 import { ResourceAccessPanel } from './ResourceAccessPanel';
 import { AdministrativeAccessPanel } from './AdministrativeAccessPanel';
 import { api, getApiErrorMessage } from '@/lib/api';
@@ -35,6 +36,11 @@ import {
   applicationsManageCertificates,
   applicationsManageCredentials,
   applicationsWrite,
+  applicationsRead,
+  applicationPermissionsRead,
+  usersRead,
+  groupsRead,
+  rolesRead,
 } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
 import { formatDateTime } from '@/lib/format';
@@ -229,12 +235,16 @@ function ApplicationDetailTabs({
   onEdited,
   onDelete,
 }: ApplicationDetailTabsProps) {
+  const { permissions } = useAuth();
+  const canExplore = [applicationsRead, usersRead, groupsRead, rolesRead, applicationPermissionsRead]
+    .every((permission) => hasPermission(permissions, permission));
   return (
     <Tabs defaultValue="config" color="blue" keepMounted={false}>
       <Tabs.List mb="lg">
         <Tabs.Tab value="config">Configuration</Tabs.Tab>
         <Tabs.Tab value="oauth">Scopes &amp; grants</Tabs.Tab>
         <Tabs.Tab value="resources">Resource access</Tabs.Tab>
+        {canExplore && <Tabs.Tab value="explorer">Access Explorer</Tabs.Tab>}
         <Tabs.Tab value="uris">Redirect URIs</Tabs.Tab>
         <Tabs.Tab value="credentials">Credentials ({credentials.length})</Tabs.Tab>
         <Tabs.Tab value="settings">Settings</Tabs.Tab>
@@ -244,6 +254,7 @@ function ApplicationDetailTabs({
       <Tabs.Panel value="config"><ApplicationConfiguration app={app} /></Tabs.Panel>
       <Tabs.Panel value="oauth"><ApplicationOAuthSettings app={app} /></Tabs.Panel>
       <Tabs.Panel value="resources"><ResourceAccessPanel applicationId={applicationId} canWrite={canWrite} /></Tabs.Panel>
+      {canExplore && <Tabs.Panel value="explorer"><AccessExplorer key={applicationId} applicationId={applicationId} /></Tabs.Panel>}
       <Tabs.Panel value="uris"><ApplicationRedirectUris app={app} /></Tabs.Panel>
       <Tabs.Panel value="credentials">
         <ApplicationCredentials

@@ -27,7 +27,7 @@ namespace OpenIdentityStack.Api.Authentication;
 /// <summary>
 /// Controller for user account operations (login, logout).
 /// </summary>
-public class AccountController : Controller
+public partial class AccountController : Controller
 {
     private readonly IValidateUserCredentialsUseCase validateCredentialsUseCase;
     private readonly ICreateSessionUseCase createSessionUseCase;
@@ -356,16 +356,22 @@ public class AccountController : Controller
             return this.View(model);
         }
 
+        return await this.CompleteLocalLoginAsync(result.Value, model, returnUrl, emergencyProof, emergency);
+    }
+
+    private async Task<IActionResult> CompleteLocalLoginAsync(ValidateUserCredentialsResult account, LoginViewModel? model,
+        string? returnUrl, string? emergencyProof = null, EmergencySignInContext? emergency = null)
+    {
         DateTimeOffset authenticationTime = DateTimeOffset.UtcNow;
 
         // Create claims for the authenticated user
         var claims = new List<Claim>
         {
-            new(ClaimTypes.NameIdentifier, result.Value.UserId.Value.ToString()),
-            new(ClaimTypes.Email, result.Value.Email),
-            new(ClaimTypes.Name, result.Value.DisplayName),
+            new(ClaimTypes.NameIdentifier, account.UserId.Value.ToString()),
+            new(ClaimTypes.Email, account.Email),
+            new(ClaimTypes.Name, account.DisplayName),
             new(Claims.AuthenticationTime, authenticationTime.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
-            new(OpenIdentityStack.Api.Authorization.AdministrativeActorContext.HumanSubjectClaim, result.Value.UserId.Value.ToString()),
+            new(OpenIdentityStack.Api.Authorization.AdministrativeActorContext.HumanSubjectClaim, account.UserId.Value.ToString()),
             new(OpenIdentityStack.Api.Authorization.AdministrativeActorContext.HumanAuthenticationClaim, authenticationTime.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer64)
         };
 
@@ -373,14 +379,15 @@ public class AccountController : Controller
         string ipAddress = this.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "0.0.0.0";
         string userAgent = this.Request.Headers.UserAgent.ToString();
         var createSessionCommand = new CreateSessionCommand(
-            result.Value.UserId,
+            account.UserId,
             ipAddress,
             userAgent,
-            ExpectedSecurityVersion: result.Value.SecurityVersion);
+            ExpectedSecurityVersion: account.SecurityVersion);
 
         Result<CreateSessionResult> sessionResult = await this.createSessionUseCase.ExecuteAsync(createSessionCommand);
         if (sessionResult.IsFailure)
         {
+            if (model is null) { return this.BadRequest(); }
             this.ModelState.AddModelError(string.Empty, "Unable to complete sign-in. Please try again.");
             return this.View(model);
         }
@@ -388,9 +395,9 @@ public class AccountController : Controller
         claims.Add(new Claim("sid", sessionId));
         claims.Add(new Claim("session_id", sessionId));
 
-        if (emergencyProof is not null && result.Value.UserId.Value == emergency?.DesignatedUserId)
+        if (emergencyProof is not null && account.UserId.Value == emergency?.DesignatedUserId)
         {
-            string actor = result.Value.UserId.Value.ToString();
+            string actor = account.UserId.Value.ToString();
             await this.audit.LogAsync(actor, "EmergencyAdministrator.Authenticated", "User", actor);
             claims.Add(new Claim(AdministrativeMfaPolicy.ClaimType, emergencyProof));
         }
@@ -400,14 +407,14 @@ public class AccountController : Controller
 
         var authProperties = new AuthenticationProperties
         {
-            IsPersistent = model.RememberMe == true,
+            IsPersistent = model?.RememberMe == true,
             IssuedUtc = authenticationTime,
-            ExpiresUtc = DateTimeOffset.UtcNow.AddHours(model.RememberMe == true ? 24 : 1)
+            ExpiresUtc = DateTimeOffset.UtcNow.AddHours(model?.RememberMe == true ? 24 : 1)
         };
 
         await this.HttpContext.SignInAsync("Cookies", claimsPrincipal, authProperties);
         this.AppendSessionMonitoringCookie(
-            result.Value.UserId, sessionResult.Value.SessionId, authProperties.ExpiresUtc!.Value);
+            account.UserId, sessionResult.Value.SessionId, authProperties.ExpiresUtc!.Value);
 
         return this.RedirectToValidatedUrl(returnUrl);
     }

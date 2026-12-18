@@ -103,6 +103,8 @@ public sealed record PasswordResetResponse(
     DateTimeOffset ResetAt);
 
 /// <summary>Receipt for a role assigned to a user.</summary>
+public sealed record TemporaryRoleRequest(int DurationMinutes, string Reason);
+
 public sealed record AssignRoleResponse(Guid UserId, Guid RoleId, DateTimeOffset AssignedAt);
 
 /// <summary>Receipt for a role removed from a user.</summary>

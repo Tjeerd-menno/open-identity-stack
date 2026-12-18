@@ -27,8 +27,8 @@ public sealed class PermissionCheckerTests
         var userId = UserId.Create();
         Role role = CreateRoleWithPermissions("Admin", Permissions.Users.Read, Permissions.Users.Write);
 
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { role });
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(role)]);
 
         // Act
         bool result = await this._permissionChecker.HasPermissionAsync(userId, Permissions.Users.Read);
@@ -44,8 +44,8 @@ public sealed class PermissionCheckerTests
         var userId = UserId.Create();
         Role role = CreateRoleWithPermissions("SuperAdmin", Permissions.All);
 
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { role });
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(role)]);
 
         // Act
         bool result = await this._permissionChecker.HasPermissionAsync(userId, Permissions.Users.Delete);
@@ -61,8 +61,8 @@ public sealed class PermissionCheckerTests
         var userId = UserId.Create();
         Role role = CreateRoleWithPermissions("UserAdmin", "users:*");
 
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { role });
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(role)]);
 
         // Act
         bool canRead = await this._permissionChecker.HasPermissionAsync(userId, Permissions.Users.Read);
@@ -84,8 +84,8 @@ public sealed class PermissionCheckerTests
         var userId = UserId.Create();
         Role role = CreateRoleWithPermissions("ReadOnly", Permissions.Users.Read);
 
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { role });
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(role)]);
 
         // Act
         bool result = await this._permissionChecker.HasPermissionAsync(userId, Permissions.Users.Delete);
@@ -102,8 +102,8 @@ public sealed class PermissionCheckerTests
         Role role1 = CreateRoleWithPermissions("UserReader", Permissions.Users.Read);
         Role role2 = CreateRoleWithPermissions("RoleReader", Permissions.Roles.Read);
 
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { role1, role2 });
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(role1), new AssignedRole(role2)]);
 
         // Act
         bool canReadUsers = await this._permissionChecker.HasPermissionAsync(userId, Permissions.Users.Read);
@@ -119,8 +119,8 @@ public sealed class PermissionCheckerTests
     {
         // Arrange
         var userId = UserId.Create();
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role>());
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns(new List<AssignedRole>());
 
         // Act
         bool result = await this._permissionChecker.HasPermissionAsync(userId, Permissions.Users.Read);
@@ -135,8 +135,8 @@ public sealed class PermissionCheckerTests
         // Arrange
         var userId = UserId.Create();
 
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role>());
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns(new List<AssignedRole>());
 
         // Act
         bool result = await this._permissionChecker.HasPermissionAsync(userId, Permissions.Users.Read);
@@ -152,8 +152,8 @@ public sealed class PermissionCheckerTests
         var userId = UserId.Create();
         Role role = CreateRoleWithPermissions("UserReader", Permissions.Users.Read);
 
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { role });
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(role)]);
 
         // Act
         bool result = await this._permissionChecker.HasAnyPermissionAsync(
@@ -171,8 +171,8 @@ public sealed class PermissionCheckerTests
         var userId = UserId.Create();
         Role role = CreateRoleWithPermissions("UserReader", Permissions.Users.Read);
 
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { role });
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(role)]);
 
         // Act
         bool result = await this._permissionChecker.HasAnyPermissionAsync(
@@ -190,8 +190,8 @@ public sealed class PermissionCheckerTests
         var userId = UserId.Create();
         Role role = CreateRoleWithPermissions("UserAdmin", Permissions.Users.Read, Permissions.Users.Write);
 
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { role });
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(role)]);
 
         // Act
         bool result = await this._permissionChecker.HasAllPermissionsAsync(
@@ -209,8 +209,8 @@ public sealed class PermissionCheckerTests
         var userId = UserId.Create();
         Role role = CreateRoleWithPermissions("UserReader", Permissions.Users.Read);
 
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { role });
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(role)]);
 
         // Act
         bool result = await this._permissionChecker.HasAllPermissionsAsync(
@@ -229,8 +229,8 @@ public sealed class PermissionCheckerTests
         Role role1 = CreateRoleWithPermissions("UserAdmin", Permissions.Users.Read, Permissions.Users.Write);
         Role role2 = CreateRoleWithPermissions("RoleAdmin", Permissions.Roles.Read, Permissions.Roles.Write);
 
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { role1, role2 });
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(role1), new AssignedRole(role2)]);
 
         // Act
         IReadOnlyList<string> permissions = await this._permissionChecker.GetAllPermissionsAsync(userId);
@@ -250,8 +250,8 @@ public sealed class PermissionCheckerTests
         Role role1 = CreateRoleWithPermissions("UserReader", Permissions.Users.Read);
         Role role2 = CreateRoleWithPermissions("UserReader2", Permissions.Users.Read);
 
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { role1, role2 });
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(role1), new AssignedRole(role2)]);
 
         // Act
         IReadOnlyList<string> permissions = await this._permissionChecker.GetAllPermissionsAsync(userId);
@@ -268,8 +268,8 @@ public sealed class PermissionCheckerTests
         var userId = UserId.Create();
         Role role = CreateRoleWithPermissions("UserAdmin", Permissions.Users.Read);
 
-        this._roleRepository.GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { role });
+        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(role)]);
 
         // Act
         IReadOnlyList<string> first = await this._permissionChecker.GetAllPermissionsAsync(userId);
@@ -277,7 +277,7 @@ public sealed class PermissionCheckerTests
 
         // Assert
         second.ShouldBe(first);
-        await this._roleRepository.Received(1).GetUserRolesAsync(userId, true, Arg.Any<CancellationToken>());
+        await this._roleRepository.Received(1).GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -287,10 +287,10 @@ public sealed class PermissionCheckerTests
         var firstUserId = UserId.Create();
         var secondUserId = UserId.Create();
 
-        this._roleRepository.GetUserRolesAsync(firstUserId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { CreateRoleWithPermissions("UserReader", Permissions.Users.Read) });
-        this._roleRepository.GetUserRolesAsync(secondUserId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<Role> { CreateRoleWithPermissions("RoleReader", Permissions.Roles.Read) });
+        this._roleRepository.GetUserRoleGrantsAsync(firstUserId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(CreateRoleWithPermissions("UserReader", Permissions.Users.Read))]);
+        this._roleRepository.GetUserRoleGrantsAsync(secondUserId, true, Arg.Any<CancellationToken>())
+            .Returns([new AssignedRole(CreateRoleWithPermissions("RoleReader", Permissions.Roles.Read))]);
 
         // Act
         IReadOnlyList<string> first = await this._permissionChecker.GetAllPermissionsAsync(firstUserId);
@@ -301,7 +301,7 @@ public sealed class PermissionCheckerTests
         first.ShouldNotContain(Permissions.Roles.Read);
         second.ShouldContain(Permissions.Roles.Read);
         second.ShouldNotContain(Permissions.Users.Read);
-        await this._roleRepository.Received(2).GetUserRolesAsync(Arg.Any<UserId>(), true, Arg.Any<CancellationToken>());
+        await this._roleRepository.Received(2).GetUserRoleGrantsAsync(Arg.Any<UserId>(), true, Arg.Any<CancellationToken>());
     }
 
     private static Role CreateRoleWithPermissions(string name, params string[] permissions)

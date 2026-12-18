@@ -28,6 +28,7 @@ import { BackLink, CenteredState, DetailHeader, ErrorState, MetaStrip, SectionCa
 import { api, getApiErrorMessage } from '@/lib/api';
 import { getAllRoles } from '@/lib/roles';
 import { useAuth } from '@/lib/auth-context';
+import { ChangeImpactButton } from '@/components/ChangeImpactButton';
 import { groupsDelete, groupsManageMembers, groupsWrite, rolesRead } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
 import { formatDateTime, getInitials } from '@/lib/format';
@@ -153,6 +154,7 @@ export function GroupDetailPage() {
 
         <Tabs.Panel value="mappings">
           <GroupMappingsPanel
+            groupId={groupId}
             mappings={mappings}
             canWrite={canWrite}
             onAdd={addMappingControls.open}
@@ -293,12 +295,14 @@ function GroupMembersPanel({
 }
 
 function GroupMappingsPanel({
+  groupId,
   mappings,
   canWrite,
   onAdd,
   onRemove,
 }: {
   mappings: GroupMapping[];
+  groupId: string;
   canWrite: boolean;
   onAdd: () => void;
   onRemove: (mapping: GroupMapping) => void;
@@ -319,7 +323,10 @@ function GroupMappingsPanel({
                 <Badge color={mapping.type === 'Role' ? 'blue' : 'grape'} variant="light">{mapping.type}</Badge>
                 <Text className="mw-mono" size="sm">{mapping.value}</Text>
               </Group>
-              {canWrite && <Button color="red" size="xs" variant="subtle" onClick={() => onRemove(mapping)}>Remove</Button>}
+              <Group gap="xs">
+                {mapping.type === 'Role' && <ChangeImpactButton subjectId={groupId} change="remove-mapping" target={mapping.id} label={mapping.value} />}
+                {canWrite && <Button color="red" size="xs" variant="subtle" onClick={() => onRemove(mapping)}>Remove</Button>}
+              </Group>
             </Group>
           ))}
         </Stack>
@@ -474,6 +481,8 @@ function AddMappingModal({
             <Button variant="default" onClick={onClose}>
               Cancel
             </Button>
+            {form.values.type === 'Role' && form.values.value && <ChangeImpactButton subjectId={groupId} change="add-mapping"
+              target={form.values.value} label={rolesQuery.data?.find((role) => role.id === form.values.value)?.displayName ?? form.values.value} />}
             <Button type="submit" loading={mutation.isPending}>
               Add mapping
             </Button>

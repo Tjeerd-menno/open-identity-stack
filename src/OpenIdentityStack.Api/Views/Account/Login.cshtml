@@ -95,5 +95,18 @@
                 @(showExternalProvider ? "Sign in with local account" : "Sign In")
             </button>
         </form>
+        @if (isLocalDefault && AccountPasskeys.Matches(Context.Request))
+        {
+            <div class="divider"><span>or</span></div>
+            <form method="post" action="@Url.Action("FinishPasskey", "Account")" data-passkey="@Url.Action("PasskeyOptions", "Account")">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
+                <button type="submit" class="btn-secondary">Sign in with a passkey</button>
+                <p role="status"></p>
+            </form>
+            <a href="@Url.Action("Passkeys", "Account")">Manage passkeys</a>
+            <script src="~/passkeys.js" defer></script>
+        }
     }
+    <p><a href="@Url.Action("AccessRequests", "Account")">Request temporary access</a></p>
 </div>

@@ -108,8 +108,34 @@ public sealed class AssignRoleUseCase : IAssignRoleUseCase
                 DomainError.Conflict("RoleAlreadyAssigned", "Role is already assigned to this user."));
         }
 
-        // Create and save the assignment
-        if (UnrestrictedGrantPolicy.IncludesAllPermissions(role.Permissions))
+        if (command.Request is { } request &&
+            (request.Approved.HasValue || request.UserId != command.UserId || request.RoleId != command.RoleId ||
+             request.DurationMinutes != command.DurationMinutes || request.Justification != command.Reason ||
+             role.IsSystemRole || UnrestrictedGrantPolicy.IncludesAllPermissions(role.Permissions)))
+        {
+            await this.auditLog.LogAsync(command.ActorId, "AccessRequest.ReviewBlocked", "AccessRequest",
+                request.Id.ToString(), $"RoleId: {command.RoleId.Value}, Code: RequestChanged", CancellationToken.None);
+            return DomainError.Conflict("RequestChanged", "The request is no longer eligible for approval.");
+        }
+
+        if (command.DurationMinutes is int minutes)
+        {
+            if (minutes is < 5 or > 1440 || string.IsNullOrWhiteSpace(command.Reason) || command.Reason.Length > 250 ||
+                command.Reason.Any(char.IsControl) || user.Status != UserStatus.Active)
+            {
+                return DomainError.Validation("InvalidTemporaryAccess", "Choose an active user, 5 to 1440 minutes and a single-line reason of up to 250 characters.");
+            }
+
+            Result approved = await this.approval.RequireAsync("User.AssignTemporaryRole",
+                $"user:{command.UserId.Value}/role:{command.RoleId.Value}/minutes:{minutes}", cancellationToken: cancellationToken);
+            if (approved.IsFailure)
+            {
+                await this.auditLog.LogAsync(command.ActorId, "User.TemporaryRoleDenied", "User", command.UserId.Value.ToString(),
+                    $"RoleId: {command.RoleId.Value}, Code: {approved.Error.Code}", CancellationToken.None);
+                return approved.Error;
+            }
+        }
+        else if (UnrestrictedGrantPolicy.IncludesAllPermissions(role.Permissions))
         {
             Result approvalResult = await this.approval.RequireAsync("User.AssignUnrestrictedRole", $"user:{command.UserId.Value}/role:{command.RoleId.Value}", cancellationToken: cancellationToken);
             if (approvalResult.IsFailure) { return approvalResult.Error; }
@@ -118,7 +144,7 @@ public sealed class AssignRoleUseCase : IAssignRoleUseCase
         Result<RoleAssignment> assignmentResult = RoleAssignment.Create(
             command.UserId,
             command.RoleId,
-            this.dateTimeProvider.UtcNow);
+            this.dateTimeProvider.UtcNow, command.DurationMinutes);
 
         if (assignmentResult.IsFailure)
         {
@@ -126,19 +152,20 @@ public sealed class AssignRoleUseCase : IAssignRoleUseCase
         }
 
         await this.roleRepository.AssignRoleAsync(assignmentResult.Value, cancellationToken);
-        await this.roleRepository.SaveChangesAsync(cancellationToken);
-        await this.approval.RecordOutcomeAsync(true, cancellationToken);
-
-        this.logger.LogRoleAssigned(command.RoleId.Value, command.UserId.Value);
-
-        await this.auditLog.LogAsync(
+        // Commit the decision, grant and justification in one optimistic save.
+        command.Request?.Review(command.ActorId, this.dateTimeProvider.UtcNow, assignmentResult.Value.ExpiresAtUnixSeconds);
+        this.auditLog.Stage(
             command.ActorId,
-            "User.RoleAssigned",
+            command.DurationMinutes is null ? "User.RoleAssigned" : "User.TemporaryRoleAssigned",
             "User",
             command.UserId.Value.ToString(),
-            $"RoleId: {command.RoleId.Value}, Role: {role.Name}",
-            cancellationToken);
+            $"RoleId: {command.RoleId.Value}, Role: {role.Name}" +
+                (assignmentResult.Value.ExpiresAtUnixSeconds is long end
+                    ? $", Expires: {DateTimeOffset.FromUnixTimeSeconds(end):O}, Reason: {command.Reason!.Trim()}" : string.Empty));
 
+        await this.roleRepository.SaveChangesAsync(cancellationToken);
+        await this.approval.RecordOutcomeAsync(true, CancellationToken.None);
+        this.logger.LogRoleAssigned(command.RoleId.Value, command.UserId.Value);
         return Result.Success();
     }
 }
