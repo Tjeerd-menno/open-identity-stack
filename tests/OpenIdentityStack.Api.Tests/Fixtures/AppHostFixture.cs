@@ -295,6 +295,9 @@ public class AppHostFixture : IAsyncLifetime
     /// <summary>
     /// Creates a test user via the test seeding API.
     /// </summary>
+    internal Task CreatePlaygroundClientAsync() => this.TestSeeder!.CreatePublicClientAsync(
+        "ois-playground", "Playground", ["https://issuer.example.com/playground/callback"], allowedScopes: ["openid", "profile"]);
+
     public async Task<Guid> CreateTestUserAsync(
         string email,
         string displayName,
@@ -415,6 +418,8 @@ public class AppHostFixture : IAsyncLifetime
 
             builder.ConfigureTestServices(services =>
             {
+                services.Configure<Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectOptions>(
+                    "PlaygroundOidc", options => options.BackchannelHttpHandler = this.Server.CreateHandler());
                 services.PostConfigure<OpenApiOptions>("v1", options =>
                 {
                     Func<ApiDescription, bool> include = options.ShouldInclude;

@@ -42,6 +42,15 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
     /// Gets or sets the Users DbSet.
     /// </summary>
     public DbSet<User> Users => this.Set<User>();
+    public DbSet<RoleAccessRequest> RoleAccessRequests => this.Set<RoleAccessRequest>();
+    internal DbSet<OpenIdentityStack.Infrastructure.Identity.AccessMailOptions> AccessMailSettings =>
+        this.Set<OpenIdentityStack.Infrastructure.Identity.AccessMailOptions>();
+    internal DbSet<AccessMailTemplate> AccessMailTemplates => this.Set<AccessMailTemplate>();
+    internal DbSet<AccessMailTemplateVersion> AccessMailTemplateVersions => this.Set<AccessMailTemplateVersion>();
+    internal DbSet<AccessRequestEmail> AccessRequestEmails => this.Set<AccessRequestEmail>();
+
+    public DbSet<PasskeyRecord> Passkeys => this.Set<PasskeyRecord>();
+    public DbSet<PasskeyChallenge> PasskeyChallenges => this.Set<PasskeyChallenge>();
 
     /// <summary>
     /// Gets or sets the UpstreamProviders DbSet.
@@ -57,6 +66,9 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
     /// Gets or sets the RoleAssignments DbSet.
     /// </summary>
     public DbSet<RoleAssignment> RoleAssignments => this.Set<RoleAssignment>();
+
+    internal TimeProvider AssignmentClock { get; set; } = TimeProvider.System;
+    internal long CurrentUnixSeconds => this.AssignmentClock.GetUtcNow().ToUnixTimeSeconds();
 
     /// <summary>
     /// Gets or sets the Groups DbSet.
@@ -136,6 +148,40 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<RoleAssignment>().HasQueryFilter(assignment =>
+            assignment.ExpiresAtUnixSeconds == null || assignment.ExpiresAtUnixSeconds > this.CurrentUnixSeconds);
+        modelBuilder.Entity<RoleAssignment>().Property(assignment => assignment.ExpiresAtUnixSeconds).IsConcurrencyToken();
+        modelBuilder.Entity<RoleAssignment>().HasIndex(assignment => assignment.ExpiresAtUnixSeconds);
+        modelBuilder.Entity<OpenIdentityStack.Infrastructure.Identity.AccessMailOptions>(settings =>
+        {
+            settings.Property(item => item.Id).ValueGeneratedNever();
+            settings.Property(item => item.Revision).IsConcurrencyToken();
+        });
+        modelBuilder.Entity<AccessMailTemplateVersion>().HasKey(item => new { item.Kind, item.Number });
+        modelBuilder.Entity<AccessMailTemplate>(template =>
+        {
+            template.HasKey(item => item.Kind);
+            template.Property(item => item.Revision).IsConcurrencyToken();
+        });
+        modelBuilder.Entity<AccessRequestEmail>(email =>
+        {
+            email.HasIndex(item => new { item.RequestId, item.Administrator }).IsUnique();
+            email.HasIndex(item => new { item.Status, item.QueuedAt });
+            email.HasIndex(item => item.QueuedAt);
+            email.HasOne<RoleAccessRequest>().WithMany().HasForeignKey(item => item.RequestId).OnDelete(DeleteBehavior.Cascade);
+            email.HasIndex(item => item.AvailableAt);
+        });
+        modelBuilder.Entity<RoleAccessRequest>(request =>
+        {
+            request.HasOne<User>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+            request.HasOne<Role>().WithMany().HasForeignKey(item => item.RoleId).OnDelete(DeleteBehavior.Cascade);
+            request.Property(item => item.Approved).IsConcurrencyToken();
+            request.HasIndex(item => new { item.UserId, item.RoleId }).IsUnique().HasFilter("\"Approved\" IS NULL");
+            request.Property(item => item.Justification).HasMaxLength(250);
+        });
+        modelBuilder.Entity<PasskeyRecord>().Property(key => key.Revision).IsConcurrencyToken();
+        modelBuilder.Entity<PasskeyRecord>().HasOne<User>().WithMany().HasForeignKey(key => key.UserId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<PasskeyChallenge>().HasIndex(challenge => challenge.ExpiresAt);
 
         // Ignore domain event types - they are not persisted entities
         modelBuilder.Ignore<DomainEvent>();

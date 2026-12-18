@@ -209,6 +209,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IProviderEmailTrustStore, ProviderEmailTrustStore>();
         services.AddScoped<IEmailTrustCredentialInvalidator, EmailTrustCredentialInvalidator>();
         services.AddScoped<IRoleRepository, RoleRepository>();
+        services.AddScoped<IChangeImpactReader, ChangeImpactReader>();
         services.AddScoped<IGroupRepository, GroupRepository>();
         services.AddScoped<ISessionRepository, SessionRepository>();
         services.AddScoped<ICredentialTerminationService, CredentialTerminationService>();
@@ -239,6 +240,15 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>(),
             configuration["OpenIddict:Issuer"]));
         services.AddHostedService<PendingLogoutNotificationWorker>();
+        services.AddOptions<AccessMailOptions>().Bind(configuration.GetSection("AccessRequestEmail"))
+            .Validate(options => !options.Enabled || options.IsValid(), "Check access request SMTP, sender, administrators and HTTPS page URLs.")
+            .ValidateOnStart();
+        services.AddSingleton<AccessMailInterceptor>();
+        services.ConfigureDbContext<OpenIdentityStackDbContext>((provider, options) =>
+            options.AddInterceptors(provider.GetRequiredService<AccessMailInterceptor>()));
+        services.AddSingleton<IAccessMailSender, SmtpAccessMailSender>();
+        services.AddScoped<IAccessMailSettings, AccessMailSettings>();
+        services.AddHostedService<AccessMailWorker>();
     }
 
     private static void AddInfrastructureUseCases(IServiceCollection services)

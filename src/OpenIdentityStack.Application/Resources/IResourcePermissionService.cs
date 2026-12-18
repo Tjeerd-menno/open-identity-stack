@@ -20,6 +20,16 @@ public sealed record ResourceTokenProjection(
     IReadOnlyList<string> Permissions,
     IReadOnlyDictionary<Guid, long> GrantRevisions);
 
+public sealed record PermissionExplanation(string Permission, bool AllowedByClient, IReadOnlyList<string> MatchingRoles, bool Included);
+
+public sealed record AccessExplanation(string? Blocker, IReadOnlyList<PermissionExplanation> Permissions,
+    IReadOnlyList<Users.Queries.RoleSource> RoleSources);
+
+public interface IAccessExplorer
+{
+    Task<AccessExplanation> ExplainAsync(Guid applicationId, Guid resourceId, UserId userId, CancellationToken cancellationToken = default);
+}
+
 public interface IResourcePermissionService
 {
     Task<Result<ResourceTokenProjection>> ProjectAsync(ResourceTokenRequest request, CancellationToken cancellationToken = default);

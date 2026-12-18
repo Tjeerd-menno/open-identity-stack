@@ -1,0 +1,56 @@
+@model OpenIdentityStack.Api.Authentication.AccessRequestPage
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Temporary access";
+}
+<main class="container">
+    <h1>Temporary access</h1>
+    <p>@Model.Email</p>
+    @Html.ValidationSummary(false, "", new { @class = "validation-error" })
+    @if (Model.Available.Length > 0)
+    {
+        <form method="post" action="@Url.Action("RequestAccess", "Account")">
+            @Html.AntiForgeryToken()
+            <div class="form-group">
+                <label for="role">Role</label>
+                <select id="role" name="roleId" required>
+                    <option value="">Choose a role</option>
+                    @foreach (var role in Model.Available)
+                    {
+                        <option value="@role.Id.Value">@role.DisplayName (@role.Name)</option>
+                    }
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="duration">Duration in minutes (5–1440)</label>
+                <input id="duration" name="durationMinutes" type="number" min="5" max="1440" value="60" required />
+            </div>
+            <div class="form-group">
+                <label for="reason">Why do you need access?</label>
+                <input type="text" id="reason" name="justification" maxlength="250" required placeholder="Task or incident reference" />
+            </div>
+            <p>Access starts when approved. Your justification goes into the audit log. Leave out passwords and secrets.</p>
+            <button type="submit" class="btn-primary">Request access</button>
+        </form>
+    }
+    else
+    {
+        <p>No additional roles are available to request.</p>
+    }
+    <h2>My requests</h2>
+    @if (Model.History.Length == 0) { <p>No requests yet.</p> }
+    @foreach (var item in Model.History)
+    {
+        var request = item.Request;
+        <details>
+            <summary>@item.Role · @request.DurationMinutes min · @(request.Approved switch { true => "Approved", false => "Denied", null => "Pending" })</summary>
+            <p>Submitted @request.RequestedAt.ToString("u")</p>
+            <p>@request.Justification</p>
+            @if (request.GrantedUntil is long end)
+            {
+                <p>Scheduled expiry @DateTimeOffset.FromUnixTimeSeconds(end).ToString("u"). Sign in again to pick up new permissions.</p>
+            }
+        </details>
+    }
+    <p><a href="@Url.Action("AccessRequests", "Account")">Refresh status</a></p>
+</main>

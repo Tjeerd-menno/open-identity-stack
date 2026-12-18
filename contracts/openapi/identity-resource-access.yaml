@@ -8,6 +8,80 @@ servers:
 security:
   - bearerAuth: []
 paths:
+  /{id}/resources/{resourceId}/access-preview:
+    get:
+      operationId: PreviewDelegatedAccess
+      description: Compare effective permissions for one hypothetical assignment change without saving it. Requires all listed permissions.
+      x-required-permissions: ['applications:read', 'users:read', 'roles:read', 'groups:read', 'application-permissions:read']
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: resourceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: userId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: change, in: query, required: true, schema: { type: string, enum: [add-role, remove-role, add-group, remove-group] } }
+        - { name: targetId, in: query, required: true, description: Role or group ID, schema: { type: string, format: uuid } }
+      responses:
+        '403':
+          description: Missing one or more read permissions.
+        '200':
+          description: Comparison before applying the application ceiling, or a notice when a preview is unavailable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [permissions]
+                properties:
+                  notice: { type: [string, 'null'] }
+                  permissions:
+                    type: array
+                    items:
+                      type: object
+                      required: [permission, grantedBefore, grantedAfter, allowedByClient]
+                      properties:
+                        permission: { type: string }
+                        grantedBefore: { type: boolean }
+                        grantedAfter: { type: boolean }
+                        allowedByClient: { type: boolean }
+  /{id}/resources/{resourceId}/access-explanation:
+    get:
+      operationId: ExplainDelegatedAccess
+      description: Read-only projection for one user and resource in a new authorization code flow. Requires all listed permissions.
+      x-required-permissions: ['applications:read', 'users:read', 'roles:read', 'groups:read', 'application-permissions:read']
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: resourceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: userId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '403':
+          description: Missing one or more read permissions.
+        '200':
+          description: First request blocker, if any, and decisions for evaluated permissions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [permissions, roleSources]
+                properties:
+                  roleSources:
+                    type: array
+                    description: Assignment paths for matching active roles, keyed by role name.
+                    items:
+                      type: object
+                      required: [role, direct, groups]
+                      properties:
+                        role: { type: string }
+                        direct: { type: boolean }
+                        groups: { type: array, items: { type: string }, uniqueItems: true }
+                  blocker: { type: [string, 'null'] }
+                  permissions:
+                    type: array
+                    items:
+                      type: object
+                      required: [permission, allowedByClient, matchingRoles, included]
+                      properties:
+                        permission: { type: string }
+                        allowedByClient: { type: boolean }
+                        matchingRoles: { type: array, items: { type: string } }
+                        included: { type: boolean }
   /resources:
     get:
       operationId: ListProtectedResources

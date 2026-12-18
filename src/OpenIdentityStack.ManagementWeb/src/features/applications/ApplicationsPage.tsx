@@ -19,6 +19,7 @@ import { PageHeader, StatusBadge } from '@/components/primitives';
 import { CreateApplicationModal } from './CreateApplicationModal';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { getOidcAuthority } from '@/lib/runtime-config';
 import { applicationsDelete, applicationsWrite } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
 import { formatRelativeTime } from '@/lib/format';
@@ -157,11 +158,13 @@ export function ApplicationsPage() {
         title="Applications"
         description="OAuth/OIDC software registrations that can sign users in or request tokens."
         actions={
-          canWrite ? (
-            <Button leftSection={<Icon name="plus" size={16} />} onClick={createControls.open}>
+          <Group gap="sm">
+            <Button component="a" variant="default" href={`${getOidcAuthority().replace(/\/$/, '')}/playground`}
+              target="_blank" rel="noopener noreferrer">OIDC Playground</Button>
+            {canWrite && <Button leftSection={<Icon name="plus" size={16} />} onClick={createControls.open}>
               Create application
-            </Button>
-          ) : undefined
+            </Button>}
+          </Group>
         }
       />
 

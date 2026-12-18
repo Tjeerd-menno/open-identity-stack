@@ -56,6 +56,41 @@ public sealed class ResourcePermissionServiceTests
         this.service = new ResourcePermissionService(this.resources, this.applications, this.registry, this.users, this.roles);
     }
 
+    [Fact]
+    public async Task ExplainAsync_UsesProjectedPermissionsAndReportsBothSidesOfTheDecision()
+    {
+        this.roles.HandleWithSourcesAsync(this.user.Id, Arg.Any<ICollection<RoleSource>>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                ICollection<RoleSource> sources = call.Arg<ICollection<RoleSource>>();
+                sources.Add(new("operator", true, ["Finance"]));
+                sources.Add(new("unrelated", false, ["Other"]));
+                return this.roles.HandleAsync(this.user.Id, call.Arg<CancellationToken>());
+            });
+        ClientApplication app = ClientApplication.Create("web-client", "Web", null, ApplicationProfile.SinglePage,
+            OAuthClientType.Public, ["authorization_code"], ["orders-api"], ["https://example.com/callback"], [], true, true, this.clock).Value;
+        this.applications.GetByIdAsync(app.Id, Arg.Any<CancellationToken>()).Returns(app);
+        this.applications.GetTokenProjectionAsync(app.ClientId, Arg.Any<CancellationToken>()).Returns(ClientProjection(app));
+        this.resources.GetResourceAsync(this.resource.Id, Arg.Any<CancellationToken>()).Returns(this.resource);
+        this.grants[this.resource.Id] = ClientResourceGrant.Create(app.Id, this.resource.Id, ["orders:invoice:read"], []).Value;
+
+        AccessExplanation explanation = await this.service.ExplainAsync(app.Id.Value, this.resource.Id, this.user.Id);
+        Result<ResourceTokenProjection> projection = await this.service.ProjectAsync(new(app.ClientId, [this.resource.Scope], [], this.user.Id));
+        explanation.Blocker.ShouldBeNull();
+        explanation.RoleSources.Single().Groups.ShouldBe(["Finance"]);
+        explanation.Permissions.Where(p => p.Included).Select(p => p.Permission).ShouldBe(projection.Value.Permissions);
+        explanation.Permissions.Single(p => !p.AllowedByClient).MatchingRoles.ShouldBe(["operator"]);
+
+        this.roles.HandleAsync(this.user.Id, Arg.Any<CancellationToken>()).Returns((Result<IReadOnlyList<RoleDto>>)Array.Empty<RoleDto>());
+        explanation = await this.service.ExplainAsync(app.Id.Value, this.resource.Id, this.user.Id);
+        explanation.Permissions.Single(p => p.AllowedByClient).Included.ShouldBeFalse();
+        this.grants.Clear();
+        explanation = await this.service.ExplainAsync(app.Id.Value, this.resource.Id, this.user.Id);
+        explanation.Blocker.ShouldBe("Application has no grant for this resource.");
+        explanation.Permissions.ShouldBeEmpty();
+        explanation.RoleSources.ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData(true, "orders:invoice:read")]
     [InlineData(false, "orders:invoice:write")]

@@ -59,11 +59,11 @@ public sealed class PermissionChecker : IPermissionChecker
         }
 
         // Get roles from the RoleAssignments table via the repository
-        IReadOnlyList<Role> roles = await this.roleRepository.GetUserRolesAsync(userId, activeOnly: true, cancellationToken);
+        IReadOnlyList<AssignedRole> grants = await this.roleRepository.GetUserRoleGrantsAsync(userId, activeOnly: true, cancellationToken);
         
         var allPermissions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (Role role in roles)
+        foreach (Role role in grants.Select(grant => grant.Role))
         {
             foreach (string permission in role.Permissions)
             {
@@ -72,7 +72,7 @@ public sealed class PermissionChecker : IPermissionChecker
         }
 
         string[] resolved = [.. allPermissions];
-        this.snapshot = new PermissionSnapshot(userId, resolved);
+        if (grants.All(grant => grant.AssignedUntil is null)) { this.snapshot = new PermissionSnapshot(userId, resolved); }
 
         return resolved;
     }

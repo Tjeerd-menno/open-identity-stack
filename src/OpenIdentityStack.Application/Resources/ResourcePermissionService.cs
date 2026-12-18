@@ -10,7 +10,7 @@ using SharedKernel;
 
 namespace OpenIdentityStack.Application.Resources;
 
-public sealed class ResourcePermissionService : IResourcePermissionService
+public sealed class ResourcePermissionService : IResourcePermissionService, IAccessExplorer
 {
     private readonly IResourceAccessRepository resources;
     private readonly IApplicationRepository applications;
@@ -35,8 +35,45 @@ public sealed class ResourcePermissionService : IResourcePermissionService
         this.cache = cache ?? new AdministrativeAccessDecisionCache();
     }
 
-    public async Task<Result<ResourceTokenProjection>> ProjectAsync(ResourceTokenRequest request, CancellationToken cancellationToken = default)
+    public async Task<AccessExplanation> ExplainAsync(Guid applicationId, Guid resourceId, UserId userId, CancellationToken cancellationToken = default)
     {
+        Domain.Applications.Application? application = await applications.GetByIdAsync(new Domain.Applications.ApplicationId(applicationId), cancellationToken);
+        if (application is null) { return new("Application no longer exists.", [], []); }
+        if (!application.AllowedGrantTypes.Contains("authorization_code", StringComparer.Ordinal))
+        {
+            return new("Access Explorer requires an application with the authorization code grant.", [], []);
+        }
+
+        ProtectedResource? resource = await resources.GetResourceAsync(resourceId, cancellationToken);
+        if (resource is null) { return new("Resource no longer exists.", [], []); }
+        var trace = new ProjectionTrace();
+        var request = new ResourceTokenRequest(application.ClientId, [resource.Scope], [resource.Audience], userId);
+        Result<ResourceTokenProjection> result = await this.ProjectCoreAsync(request, trace, cancellationToken);
+        var matching = trace.Permissions.SelectMany(static item => item.MatchingRoles).ToHashSet(StringComparer.Ordinal);
+        return new(result.IsFailure ? trace.Blocker ?? "The resource request was rejected." : null,
+            trace.Permissions.OrderBy(static item => item.Permission, StringComparer.Ordinal).ToArray(),
+            trace.Sources.Where(source => matching.Contains(source.Role)).ToArray());
+    }
+
+    private sealed class ProjectionTrace
+    {
+        public string? Blocker { get; set; }
+        public List<RoleSource> Sources { get; } = [];
+        public List<PermissionExplanation> Permissions { get; } = [];
+        public List<(string Name, PermissionGrantIndex Grants)> Roles { get; } = [];
+    }
+
+    public Task<Result<ResourceTokenProjection>> ProjectAsync(ResourceTokenRequest request, CancellationToken cancellationToken = default)
+        => this.ProjectCoreAsync(request, null, cancellationToken);
+
+    private async Task<Result<ResourceTokenProjection>> ProjectCoreAsync(ResourceTokenRequest request, ProjectionTrace? trace, CancellationToken cancellationToken)
+    {
+        Result<ResourceTokenProjection> Deny(string reason)
+        {
+            if (trace is not null) { trace.Blocker = reason; }
+            return ResourceAccessErrors.NotGranted;
+        }
+
         if (await this.FindCachedAdministrativeProjectionAsync(request, cancellationToken) is { } cached)
         {
             return cached;
@@ -45,7 +82,7 @@ public sealed class ResourcePermissionService : IResourcePermissionService
         ClientTokenProjection? client = await applications.GetTokenProjectionAsync(request.ClientId, cancellationToken);
         if (client is null || client.Status != ApplicationStatus.Active)
         {
-            return ResourceAccessErrors.NotGranted;
+            return Deny("Application is missing or inactive.");
         }
 
         string[] requestedScopes = request.Scopes.Where(static scope => !ProtectedResource.IsProtocolScope(scope)).Distinct(StringComparer.Ordinal).ToArray();
@@ -56,7 +93,11 @@ public sealed class ResourcePermissionService : IResourcePermissionService
                 .ToDictionary(static resource => resource.Scope, StringComparer.Ordinal);
             foreach (string scope in requestedScopes)
             {
-                if (!resourcesByScope.TryGetValue(scope, out ProtectedResource? resource) || !resource.Enabled) { return ResourceAccessErrors.UnknownResource; }
+                if (!resourcesByScope.TryGetValue(scope, out ProtectedResource? resource) || !resource.Enabled)
+                {
+                    if (trace is not null) { trace.Blocker = "Resource is missing or disabled."; }
+                    return ResourceAccessErrors.UnknownResource;
+                }
                 requested[resource.Id] = resource;
             }
         }
@@ -92,10 +133,11 @@ public sealed class ResourcePermissionService : IResourcePermissionService
         }
 
         IReadOnlyList<string> userPermissions = [];
+        bool temporaryAccess = false;
         if (request.UserId is { } userId)
         {
             User? user = await users.GetByIdAsync(userId, cancellationToken);
-            if (user is null || user.Status != UserStatus.Active) { return ResourceAccessErrors.NotGranted; }
+            if (user is null || user.Status != UserStatus.Active) { return Deny("User is missing or inactive."); }
             if (request.UserPermissions is not null)
             {
                 // Caller already resolved the user's effective roles for this request; reuse them
@@ -104,8 +146,18 @@ public sealed class ResourcePermissionService : IResourcePermissionService
             }
             else
             {
-                Result<IReadOnlyList<Roles.Queries.RoleDto>> effectiveRoles = await roles.HandleAsync(userId, cancellationToken);
-                if (effectiveRoles.IsFailure) { return ResourceAccessErrors.NotGranted; }
+                Result<IReadOnlyList<Roles.Queries.RoleDto>> effectiveRoles = trace is null
+                    ? await roles.HandleAsync(userId, cancellationToken)
+                    : await roles.HandleWithSourcesAsync(userId, trace.Sources, cancellationToken);
+                if (effectiveRoles.IsFailure) { return Deny("Effective roles could not be resolved."); }
+                temporaryAccess = effectiveRoles.Value.Any(static role => role.AssignedUntil.HasValue);
+                if (trace is not null)
+                {
+                    foreach (Roles.Queries.RoleDto role in effectiveRoles.Value.Where(static role => role.IsActive))
+                    {
+                        trace.Roles.Add((role.Name, PermissionGrantIndex.Create(role.Permissions)));
+                    }
+                }
                 userPermissions = effectiveRoles.Value.Where(static role => role.IsActive).SelectMany(static role => role.Permissions).ToArray();
             }
         }
@@ -121,11 +173,11 @@ public sealed class ResourcePermissionService : IResourcePermissionService
         Dictionary<Guid, ClientResourceGrant>? grantsByResource = null;
         foreach (ProtectedResource resource in requested.Values)
         {
-            if (!client.AllowedScopes.Contains(resource.Scope, StringComparer.Ordinal)) { return ResourceAccessErrors.NotGranted; }
+            if (!client.AllowedScopes.Contains(resource.Scope, StringComparer.Ordinal)) { return Deny("Application does not allow this resource scope."); }
             grantsByResource ??= (await resources.ListGrantsAsync(client.Id, cancellationToken)).ToDictionary(static grant => grant.ResourceId);
-            if (!grantsByResource.TryGetValue(resource.Id, out ClientResourceGrant? grant)) { return ResourceAccessErrors.NotGranted; }
+            if (!grantsByResource.TryGetValue(resource.Id, out ClientResourceGrant? grant)) { return Deny("Application has no grant for this resource."); }
             IReadOnlyList<string> assigned = request.UserId is null ? grant.ApplicationPermissions : grant.DelegatedPermissions;
-            if (assigned.Count == 0) { return ResourceAccessErrors.NotGranted; }
+            if (assigned.Count == 0) { return Deny("Resource grant has no permissions for this flow."); }
             revisions[resource.Id] = grant.Revision;
             var assignedIndex = PermissionGrantIndex.Create(assigned);
             foreach (string permissionNamespace in resource.PermissionNamespaces)
@@ -148,9 +200,17 @@ public sealed class ResourcePermissionService : IResourcePermissionService
 
                 foreach (string candidate in candidates)
                 {
-                    if (assignedIndex.Covers(candidate)
+                    bool allowed = assignedIndex.Covers(candidate);
+                    bool included = allowed
                         && (userPermissionIndex is null || userPermissionIndex.Covers(candidate))
-                        && (request.OriginalPermissions is null || request.OriginalPermissions.Contains(candidate, StringComparer.Ordinal)))
+                        && (request.OriginalPermissions is null || request.OriginalPermissions.Contains(candidate, StringComparer.Ordinal));
+                    if (trace is not null)
+                    {
+                        string[] matching = trace.Roles.Where(role => role.Grants.Covers(candidate)).Select(static role => role.Name).ToArray();
+                        trace.Permissions.Add(new(candidate, allowed, matching, included));
+                    }
+
+                    if (included)
                     {
                         permissions.Add(candidate);
                     }
@@ -160,12 +220,13 @@ public sealed class ResourcePermissionService : IResourcePermissionService
 
         if (permissions.Count == 0 && requested.Values.Any(static resource => resource.IsAdministrative))
         {
-            return ResourceAccessErrors.NotGranted;
+            return Deny("Administrative access requires at least one matching permission.");
         }
 
         var projection = new ResourceTokenProjection(requested.Values.Select(static resource => resource.Audience).Order(StringComparer.Ordinal).ToArray(),
             permissions.Order(StringComparer.Ordinal).ToArray(), revisions);
-        this.RememberAdministrativeProjection(request, projection);
+        // Time passing does not advance the authority revision.
+        if (!temporaryAccess) { this.RememberAdministrativeProjection(request, projection); }
         return projection;
     }
 

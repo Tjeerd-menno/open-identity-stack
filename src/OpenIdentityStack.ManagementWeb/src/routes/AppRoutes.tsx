@@ -6,9 +6,15 @@ import { Icon } from '@/components/Icon';
 import { CenteredState } from '@/components/primitives';
 import { useAuth } from '@/lib/auth-context';
 import { crudRoutePolicies } from '@/lib/generated-crud-route-policies';
-import { hasAnyPermission } from '@/lib/permissions';
+import { systemManageSettings, systemViewMetrics } from '@/lib/generated-permissions';
+import { accessRequestPermissions, hasAnyPermission, hasEveryPermission } from '@/lib/permissions';
 
 // Feature pages are lazily loaded so each route ships as its own chunk instead of in the initial bundle.
+const AccessRequestsPage = lazy(() => import('@/features/users/AccessRequestsPage'));
+const MailTemplatesPage = lazy(() => import('@/features/settings/MailTemplatesPage'));
+const MailHistoryPage = lazy(() => import('@/features/settings/MailHistoryPage'));
+const EmailSettingsPage = lazy(() => import('@/features/settings/EmailSettingsPage'));
+const IdentityHealthPage = lazy(() => import('@/features/health/IdentityHealthPage'));
 const OverviewPage = lazy(() => import('@/features/overview/OverviewPage').then((m) => ({ default: m.OverviewPage })));
 const UsersPage = lazy(() => import('@/features/users/UsersPage').then((m) => ({ default: m.UsersPage })));
 const UserDetailPage = lazy(() => import('@/features/users/UserDetailPage').then((m) => ({ default: m.UserDetailPage })));
@@ -97,15 +103,15 @@ function LazyPageOutlet() {
   );
 }
 
-function RequirePermissions({ permissions, children }: { permissions: string[]; children: ReactNode }) {
+function RequirePermissions({ permissions, children, requireAll = false }: { permissions: string[]; children: ReactNode; requireAll?: boolean }) {
   const auth = useAuth();
-  if (!hasAnyPermission(auth.permissions, permissions)) {
+  if (!(requireAll ? hasEveryPermission : hasAnyPermission)(auth.permissions, permissions)) {
     return (
       <CenteredState
         icon="shield-off"
         iconColor="orange"
         title="Access denied"
-        text={`You need one of: ${permissions.join(', ')} to view this area.`}
+        text={`You need ${requireAll ? 'all' : 'one'} of: ${permissions.join(', ')} to view this area.`}
       />
     );
   }
@@ -133,6 +139,21 @@ export function AppRoutes() {
       <Route element={<AppShell />}>
         <Route element={<LazyPageOutlet />}>
           <Route index element={<OverviewPage />} />
+          <Route path="access-requests" element={
+            <RequirePermissions permissions={accessRequestPermissions} requireAll><AccessRequestsPage /></RequirePermissions>
+          } />
+          <Route path="settings/email/templates" element={
+            <RequirePermissions permissions={[systemManageSettings]}><MailTemplatesPage /></RequirePermissions>
+          } />
+          <Route path="settings/email/history" element={
+            <RequirePermissions permissions={[systemManageSettings]}><MailHistoryPage /></RequirePermissions>
+          } />
+          <Route path="settings/email" element={
+            <RequirePermissions permissions={[systemManageSettings]}><EmailSettingsPage /></RequirePermissions>
+          } />
+          <Route path="identity-health" element={
+            <RequirePermissions permissions={[systemViewMetrics]}><IdentityHealthPage /></RequirePermissions>
+          } />
           <Route
             path="users"
             element={

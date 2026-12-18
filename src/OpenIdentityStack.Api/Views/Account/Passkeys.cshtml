@@ -1,0 +1,37 @@
+@model OpenIdentityStack.Api.Authentication.PasskeySummary[]
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Manage passkeys";
+}
+<main class="container">
+    <h1>Passkeys</h1>
+    <p>@ViewData["Email"]</p>
+    <p>Use your device PIN, fingerprint or face to sign in. Confirm your password to add or remove a passkey.</p>
+    <form method="post" action="@Url.Action("FinishPasskey", "Account")" data-passkey="@Url.Action("PasskeyOptions", "Account")">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="register" value="true" />
+        <div class="form-group">
+            <label for="confirm-password">Current password</label>
+            <input id="confirm-password" type="password" name="password" autocomplete="current-password" required />
+        </div>
+        <button type="submit" class="btn-primary">Add a passkey</button>
+        <p role="status"></p>
+    </form>
+    @foreach (var key in Model)
+    {
+        <details>
+            <summary>Added @key.CreatedAt.UtcDateTime.ToString("u") · @key.Id[..8] @(key.Active ? "" : "(inactive)")</summary>
+            <form method="post" action="@Url.Action("RemovePasskey", "Account")">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@key.Id" />
+                <div class="form-group">
+                    <label for="password-@key.Id">Current password</label>
+                    <input type="password" name="password" id="password-@key.Id" autocomplete="current-password" required />
+                </div>
+                <button type="submit" class="btn-secondary">Remove this passkey</button>
+            </form>
+        </details>
+    }
+    <p><a href="@Url.Action("Login", "Account")">Back to sign-in</a></p>
+</main>
+<script src="~/passkeys.js" defer></script>

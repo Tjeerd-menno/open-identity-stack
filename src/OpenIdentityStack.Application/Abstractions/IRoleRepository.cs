@@ -7,6 +7,8 @@ namespace OpenIdentityStack.Application.Abstractions;
 /// </summary>
 internal interface IRoleRepository
 {
+    Task<IReadOnlyList<AssignedRole>> GetUserRoleGrantsAsync(UserId userId, bool activeOnly, CancellationToken cancellationToken);
+
     /// <summary>
     /// Gets a role by its ID.
     /// </summary>
@@ -127,3 +129,5 @@ internal interface IRoleRepository
     /// <param name="cancellationToken">Cancellation token.</param>
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }
+
+internal sealed record AssignedRole(Role Role, DateTimeOffset? AssignedUntil = null);

@@ -17,4 +17,7 @@ public sealed record RoleDto(
     string? Description,
     bool IsSystemRole,
     bool IsActive,
-    IReadOnlyList<string> Permissions);
+    IReadOnlyList<string> Permissions)
+{
+    public DateTimeOffset? AssignedUntil { get; init; }
+}

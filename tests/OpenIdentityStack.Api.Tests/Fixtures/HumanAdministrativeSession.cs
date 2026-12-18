@@ -20,6 +20,8 @@ internal sealed record HumanAdministrativeSession(
     string RefreshToken,
     string MonitoringCookie)
 {
+    public long ExpiresIn { get; init; }
+
     public static async Task<HumanAdministrativeSession> SignInAsync(AppHostFixture fixture, string email, string password, IReadOnlyList<string> ceiling, HttpClient? browser = null, HttpClient? loginBrowser = null)
     {
         string clientId = $"human-admin-{Guid.NewGuid():N}";
@@ -78,6 +80,9 @@ internal sealed record HumanAdministrativeSession(
         tokenResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
         JsonNode tokens = (await tokenResponse.Content.ReadFromJsonAsync<JsonNode>())!;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens["access_token"]!.GetValue<string>());
-        return new(client, clientId, secret, tokens["refresh_token"]!.GetValue<string>(), monitoringCookie);
+        return new(client, clientId, secret, tokens["refresh_token"]!.GetValue<string>(), monitoringCookie)
+        {
+            ExpiresIn = tokens["expires_in"]!.GetValue<long>()
+        };
     }
 }

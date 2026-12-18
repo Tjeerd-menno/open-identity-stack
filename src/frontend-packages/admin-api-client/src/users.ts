@@ -22,6 +22,7 @@ export type User = UserListItem & {
 };
 
 export type RoleListItem = {
+  assignedUntil?: string | null;
   id: string;
   name: string;
   displayName: string;
@@ -148,7 +149,21 @@ export type PasswordResetResponse = {
   temporaryPassword?: string;
 };
 
+export type AccessRequest = {
+  id: string;
+  userId: string;
+  email: string;
+  roleId: string;
+  role: string;
+  durationMinutes: number;
+  justification: string;
+  requestedAt: string;
+  isOwn: boolean;
+};
+
 export type UsersContract = {
+  getAccessRequests: () => Promise<AccessRequest[]>;
+  reviewAccessRequest: (id: string, decision: 'approve' | 'deny') => Promise<void>;
   getUsers: (params?: UserListParams) => Promise<PaginatedResponse<UserListItem>>;
   getUser: (userId: string) => Promise<User>;
   createUser: (data: CreateUserRequest) => Promise<User>;
@@ -158,6 +173,7 @@ export type UsersContract = {
   deleteUser: (userId: string) => Promise<void>;
   resetUserPassword: (userId: string, data: ResetPasswordRequest) => Promise<PasswordResetResponse>;
   getUserRoles: (userId: string) => Promise<RoleListItem[]>;
+  assignTemporaryRole: (userId: string, roleId: string, durationMinutes: number, reason: string) => Promise<void>;
   assignUserRole: (userId: string, roleId: string) => Promise<void>;
   unassignUserRole: (userId: string, roleId: string) => Promise<void>;
   getUserGroups: (userId: string) => Promise<UserGroup[]>;
@@ -190,6 +206,10 @@ export function createUsersContract(client: AdminApiClient): UsersContract {
       );
       return normalizeUserRolesResponse(response);
     },
+    getAccessRequests: () => client.get<AccessRequest[]>('/api/admin/access-requests'),
+    reviewAccessRequest: (id, decision) => client.post<void>(`/api/admin/access-requests/${id}/${decision}`),
+    assignTemporaryRole: (userId, roleId, durationMinutes, reason) =>
+      client.post<void>(`/api/admin/users/${userId}/roles/${roleId}/temporary`, { durationMinutes, reason }),
     assignUserRole: (userId, roleId) => client.post<void>(`/api/admin/users/${userId}/roles/${roleId}`),
     unassignUserRole: (userId, roleId) => client.delete<void>(`/api/admin/users/${userId}/roles/${roleId}`),
     getUserGroups: (userId) => client.get<UserGroup[]>(`/api/admin/users/${userId}/groups`),

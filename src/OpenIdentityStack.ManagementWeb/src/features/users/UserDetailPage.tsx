@@ -37,13 +37,16 @@ export function UserDetailPage() {
   const canReadGroups = hasPermission(auth.permissions, groupsRead);
   // Assignment is authorized with roles:assign; listing the roles to pick from needs roles:read.
   const canAssignRoles = hasPermission(auth.permissions, rolesAssign);
-  const [roleToAssign, setRoleToAssign] = useState<string | null>(null);
   const [resetOpened, resetControls] = useDisclosure(false);
 
   const userQuery = useQuery({ queryKey: ['user', userId], queryFn: () => api.users.getUser(userId) });
   const rolesQuery = useQuery({
     queryKey: ['user', userId, 'roles'],
     queryFn: () => api.users.getUserRoles(userId),
+    refetchInterval: (query) => {
+      const expiry = Math.min(...(query.state.data ?? []).map(role => role.assignedUntil ? Date.parse(role.assignedUntil) : Infinity));
+      return Number.isFinite(expiry) ? Math.max(1000, expiry - Date.now() + 500) : false;
+    },
     enabled: canReadRoles,
   });
   const groupsQuery = useQuery({
@@ -61,13 +64,16 @@ export function UserDetailPage() {
     enabled: canAssignRoles && canReadRoles,
   });
 
-  const invalidateRoles = () => void queryClient.invalidateQueries({ queryKey: ['user', userId, 'roles'] });
+  const invalidateRoles = () => {
+    void queryClient.invalidateQueries({ queryKey: ['user', userId, 'roles'] });
+    void queryClient.invalidateQueries({ queryKey: ['identity-health'] });
+  };
 
   const assignRole = useMutation({
-    mutationFn: (roleId: string) => api.users.assignUserRole(userId, roleId),
+    mutationFn: ({ roleId, minutes, reason }: { roleId: string; minutes: number; reason: string }) =>
+      minutes ? api.users.assignTemporaryRole(userId, roleId, minutes, reason) : api.users.assignUserRole(userId, roleId),
     onSuccess: () => {
       notifications.show({ message: 'Role assigned', color: 'green' });
-      setRoleToAssign(null);
       invalidateRoles();
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
@@ -131,10 +137,8 @@ export function UserDetailPage() {
       groups={groups}
       identities={identities}
       availableRoles={allRolesQuery.data ?? []}
-      roleToAssign={roleToAssign}
-      onRoleToAssign={setRoleToAssign}
       isAssigningRole={assignRole.isPending}
-      onAssignRole={() => roleToAssign && assignRole.mutate(roleToAssign)}
+      onAssignRole={(roleId, minutes, reason, onSuccess) => assignRole.mutate({ roleId, minutes, reason }, { onSuccess })}
       pendingRoleId={unassignRole.isPending ? unassignRole.variables : undefined}
       onUnassignRole={(roleId) => unassignRole.mutate(roleId)}
       isUnlinkingIdentity={unlinkIdentity.isPending}
@@ -162,10 +166,8 @@ type UserDetailViewProps = {
   groups: UserGroup[];
   identities: UpstreamIdentity[];
   availableRoles: RoleListItem[];
-  roleToAssign: string | null;
-  onRoleToAssign: (roleId: string | null) => void;
   isAssigningRole: boolean;
-  onAssignRole: () => void;
+  onAssignRole: (roleId: string, minutes: number, reason: string, onSuccess: () => void) => void;
   pendingRoleId: string | undefined;
   onUnassignRole: (roleId: string) => void;
   isUnlinkingIdentity: boolean;
@@ -259,33 +261,50 @@ function UserRolesPanel({
   canAssignRoles,
   roles,
   availableRoles,
-  roleToAssign,
-  onRoleToAssign,
   isAssigningRole,
   onAssignRole,
   pendingRoleId,
   onUnassignRole,
 }: UserDetailViewProps) {
-  const assignableRoles = availableRoles.filter((role) => !roles.some((assigned) => assigned.id === role.id));
+  const [roleToAssign, setRoleToAssign] = useState<string | null>(null);
+  const [duration, setDuration] = useState('0');
+  const [reason, setReason] = useState('');
+  const temporary = duration !== '0';
+  const assignableRoles = availableRoles.filter((role) => role.isActive && !roles.some((assigned) => assigned.id === role.id));
 
   return (
     <SectionCard
       title="Assigned roles"
       description="Platform roles assigned directly to this user. Members inherit the permissions of every assigned role."
-      right={canAssignRoles ? (
-        <Group gap="xs" wrap="nowrap">
+    >
+      {canAssignRoles && <Stack gap="xs" mb="md">
+        <Group gap="xs" align="end">
           <Select
+              label="Role"
             placeholder="Select a role"
             searchable
             w={200}
             data={assignableRoles.map((role) => ({ value: role.id, label: role.displayName }))}
             value={roleToAssign}
-            onChange={onRoleToAssign}
+            onChange={(value) => { setReason(''); setRoleToAssign(value); }}
           />
-          <Button disabled={!roleToAssign} loading={isAssigningRole} onClick={onAssignRole}>Assign</Button>
+          <Select label="Access duration" value={duration} allowDeselect={false}
+            onChange={(value) => { if (value) setDuration(value); }}
+            data={[
+              { value: '0', label: 'Permanent' }, { value: '5', label: '5 minutes' }, { value: '15', label: '15 minutes' },
+              { value: '30', label: '30 minutes' }, { value: '60', label: '1 hour' }, { value: '240', label: '4 hours' },
+              { value: '480', label: '8 hours' }, { value: '1440', label: '24 hours' },
+            ]} />
+          {temporary && <TextInput label="Reason for access" maxLength={250} required value={reason}
+            onChange={(event) => setReason(event.currentTarget.value)} placeholder="Incident or change reference" />}
+          <Button disabled={!roleToAssign || (temporary && !reason.trim())} loading={isAssigningRole}
+            onClick={() => roleToAssign && onAssignRole(roleToAssign, Number(duration), reason.trim(), () => {
+              setRoleToAssign(null);
+              setReason('');
+            })}>{temporary ? 'Grant temporary access' : 'Assign'}</Button>
         </Group>
-      ) : undefined}
-    >
+        {temporary && <Text size="sm" c="dimmed">Just-in-time access requires fresh administrator approval. The reason is recorded in the audit log. The user may need a new sign-in to receive the role.</Text>}
+      </Stack>}
       {roles.length === 0 ? (
         <Text c="dimmed" size="sm">No roles assigned.</Text>
       ) : (
@@ -294,6 +313,7 @@ function UserRolesPanel({
             <Group key={role.id} justify="space-between" wrap="nowrap" py="sm" style={{ borderBottom: index === roles.length - 1 ? undefined : '1px solid var(--mw-border)' }}>
               <Group gap="sm" wrap="nowrap">
                 <Badge color="blue" variant="light">{role.displayName}</Badge>
+                {role.assignedUntil && <Text size="sm" c="orange">Temporary · expires {formatDateTime(role.assignedUntil)}</Text>}
                 {role.isSystemRole && <Text c="dimmed" size="xs">System role</Text>}
               </Group>
               {canAssignRoles && (

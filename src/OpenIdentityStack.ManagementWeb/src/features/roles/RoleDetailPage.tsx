@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import type { Role } from '@openidentitystack/admin-api-client';
+import { ChangeImpactButton } from '@/components/ChangeImpactButton';
 import { Icon } from '@/components/Icon';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { BackLink, CenteredState, DetailHeader, ErrorState, MetaStrip, SectionCard } from '@/components/primitives';
@@ -140,7 +141,7 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
       description="Console RBAC actions this role grants across the admin domains."
       right={
         canEdit ? (
-          <Group gap="xs" wrap="nowrap">
+          <Group gap="xs">
             <Select
               placeholder="Add a permission"
               searchable
@@ -150,6 +151,7 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
               onChange={setPermToAdd}
               nothingFoundMessage="No assignable permissions"
             />
+            {permToAdd && <ChangeImpactButton subjectId={role.id} change="add-permission" target={permToAdd} label={permToAdd} />}
             <Button
               disabled={!permToAdd}
               loading={save.isPending}
@@ -174,8 +176,8 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
               </Text>
               <Group gap={6}>
                 {family.items.map((item) => (
+                  <Group key={item.key} gap={4}>
                   <Badge
-                    key={item.key}
                     color="green"
                     size="sm"
                     variant="light"
@@ -196,6 +198,8 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
                   >
                     {item.action}
                   </Badge>
+                  {canEdit && <ChangeImpactButton subjectId={role.id} change="remove-permission" target={item.key} label={item.key} />}
+                  </Group>
                 ))}
               </Group>
             </Group>

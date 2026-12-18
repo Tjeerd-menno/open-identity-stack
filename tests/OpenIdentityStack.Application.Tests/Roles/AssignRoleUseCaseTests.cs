@@ -38,6 +38,24 @@ public sealed class AssignRoleUseCaseTests
             this._logger, Substitute.For<IAdministrativeApproval>());
     }
 
+    [Theory]
+    [InlineData(0, "ticket")]
+    [InlineData(4, "ticket")]
+    [InlineData(1441, "ticket")]
+    [InlineData(30, " ")]
+    [InlineData(30, "line\nbreak")]
+    public async Task InvalidTemporaryGrantNeverCreatesAnAssignment(int duration, string reason)
+    {
+        User user = CreateUser();
+        user.VerifyEmail(this._dateTimeProvider);
+        Role role = CreateRole();
+        this._userRepository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+        this._roleRepository.GetByIdAsync(role.Id, Arg.Any<CancellationToken>()).Returns(role);
+        Result result = await this._sut.ExecuteAsync(new(user.Id, role.Id, "admin", duration, reason));
+        result.IsFailure.ShouldBeTrue();
+        await this._roleRepository.DidNotReceive().AssignRoleAsync(Arg.Any<RoleAssignment>(), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task ExecuteAsync_WithValidUserAndRole_AssignsRole()
     {

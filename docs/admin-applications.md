@@ -50,6 +50,24 @@ The resource API contract is recorded in `contracts/openapi/identity-resource-ac
 5. Copy client secrets once when they are displayed.
 6. Disable or delete Applications that are no longer used.
 
+### Access Explorer
+
+Open **Applications → an application → Access Explorer**. Search for a user, select the account and choose a protected resource. The tab and API require all five read permissions `applications:read`, `users:read`, `roles:read`, `groups:read` and `application-permissions:read`.
+
+The explorer evaluates a new authorization code flow for the selected resource alone. It uses the token permission service without issuing a token or changing grants. If the request is blocked, review the first reported reason. Otherwise, filter by permission key to compare matching active roles with the application's delegated ceiling. A permission requires both. Machine permissions never count toward this decision.
+
+Choose **View paths** under a matching role to see how the user gets that permission. A direct assignment goes from the user to the role. An inherited assignment passes through the group that maps to the role. If several groups grant the same role, each path appears separately. Paths remain visible when the application ceiling excludes the permission. A row with no matching active role has no assignment path.
+
+Only active catalog entries for the resource appear. For a missing key, check its namespace and registration. Use **Check again** after a configuration change. Results do not establish that sign-in or consent will succeed, describe an existing token, or predict additional rules enforced by the target API.
+
+#### What-if analysis
+
+Select **What-if analysis** to preview one direct role assignment or group membership change. Choose add or remove, then search for the role or group and select it. The preview recalculates permissions for the same user, application and resource. It never saves an assignment or issues a token.
+
+**Current** and **Proposed** show what the user's active roles grant. **Delegated token** shows how the application ceiling affects the result. For example, adding Finance may grant both read and write while the application permits only read. Select **Show unchanged** to see permissions retained through other paths. Removing a direct assignment leaves group mappings intact. Removing a membership leaves other memberships and direct roles intact.
+
+Close the preview to discard it. Each preview starts from current assignments. It does not check whether a real change would be approved or permitted.
+
 ## Machine-to-machine applications
 
 Machine-to-machine Applications replace Service Accounts. They are confidential Applications with the `client_credentials` grant and no redirect URIs. Manage their client secrets and certificates from the Application detail credentials area.

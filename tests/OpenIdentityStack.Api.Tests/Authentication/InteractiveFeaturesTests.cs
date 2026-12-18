@@ -1,0 +1,157 @@
+using System.Formats.Cbor;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.WebUtilities;
+using OpenIdentityStack.Api.Tests.Fixtures;
+
+namespace OpenIdentityStack.Api.Tests.Authentication;
+
+[Collection("AppHostFixtureCollection")]
+public sealed class InteractiveFeaturesTests(AppHostFixture fixture)
+{
+    private const string origin = "https://issuer.example.com";
+    private readonly string password = $"Aa1!{Guid.NewGuid():N}";
+
+    [Fact]
+    public async Task Playground_RedeemsPublicClientCodeAndDisplaysOnlyOneResult()
+    {
+        await fixture.CreatePlaygroundClientAsync();
+        using HttpClient client = fixture.CreateClient(false);
+        await this.LoginAsync(client);
+        string form = await client.GetStringAsync("/playground");
+        using HttpResponseMessage forbidden = await PostAsync(client, "/playground", form, ("scopes", "ois.admin"));
+        forbidden.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using HttpResponseMessage start = await PostAsync(client, "/playground", form, ("scopes", "profile"));
+        start.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        Uri location = start.Headers.Location!;
+        location.AbsolutePath.ShouldBe("/connect/authorize");
+        QueryHelpers.ParseQuery(location.Query)["code_challenge_method"].ToString().ShouldBe("S256");
+        string response = await client.GetStringAsync(location);
+        using HttpResponseMessage callback = await client.PostAsync("/playground/callback", new FormUrlEncodedContent(
+            Regex.Matches(response, "name=\"([^\"]+)\"[^>]*value=\"([^\"]*)\"", RegexOptions.None, TimeSpan.FromSeconds(1))
+                .ToDictionary(match => match.Groups[1].Value, match => WebUtility.HtmlDecode(match.Groups[2].Value))));
+        callback.Headers.Location!.ToString().ShouldBe("/playground");
+        string result = await client.GetStringAsync("/playground");
+        result.ShouldContain("ID token validated");
+        result.ShouldContain("openid profile");
+        result.ShouldNotContain("access_token");
+        (await client.GetStringAsync("/playground")).ShouldNotContain("ID token validated");
+    }
+
+    [Fact]
+    public async Task Passkey_RegistersVerifiesAndRemovesWithOneUseChallenges()
+    {
+        using HttpClient owner = fixture.CreateClient(false);
+        await this.LoginAsync(owner);
+        string page = await owner.GetStringAsync("/Account/Passkeys");
+        using HttpResponseMessage denied = await PostAsync(owner, "/Account/Passkeys/Options", page, ("register", "true"), ("password", "incorrect"));
+        denied.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using HttpResponseMessage options = await PostAsync(owner, "/Account/Passkeys/Options", page, ("register", "true"), ("password", this.password));
+        options.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var creation = JsonDocument.Parse(await options.Content.ReadAsStringAsync());
+        string handle = creation.RootElement.GetProperty("user").GetProperty("id").GetString()!;
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        byte[] id = RandomNumberGenerator.GetBytes(32);
+        string registration = Credential(key, id, handle, creation.RootElement.GetProperty("challenge").GetString()!, true);
+        using HttpResponseMessage registered = await PostAsync(owner, "/Account/Passkeys/Finish", page, ("credential", registration));
+        registered.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        using HttpResponseMessage replay = await PostAsync(owner, "/Account/Passkeys/Finish", page, ("credential", registration));
+        replay.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using HttpClient browser = fixture.CreateClient(false);
+        browser.DefaultRequestHeaders.Add("Origin", origin);
+        string login = await browser.GetStringAsync("/Account/Login");
+        login.ShouldContain("/passkeys.js");
+        (await browser.GetStringAsync("/passkeys.js")).ShouldContain("navigator.credentials.get");
+        using HttpResponseMessage request = await PostAsync(browser, "/Account/Passkeys/Options", login);
+        request.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var assertion = JsonDocument.Parse(await request.Content.ReadAsStringAsync());
+        string proof = Credential(key, id, handle, assertion.RootElement.GetProperty("challenge").GetString()!, false);
+        using HttpResponseMessage verified = await PostAsync(browser, "/Account/Passkeys/Finish", login, ("credential", proof), ("returnUrl", "/Account/Passkeys"));
+        verified.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        string list = await browser.GetStringAsync("/Account/Passkeys");
+        string record = Convert.ToHexString(SHA256.HashData(id));
+        list.ShouldContain(record);
+        using HttpResponseMessage removed = await PostAsync(browser, "/Account/Passkeys/Remove", list, ("id", record), ("password", this.password));
+        removed.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (await browser.GetStringAsync("/Account/Passkeys")).ShouldNotContain(record);
+        using HttpClient revoked = fixture.CreateClient(false);
+        revoked.DefaultRequestHeaders.Add("Origin", origin);
+        string retry = await revoked.GetStringAsync("/Account/Login");
+        using HttpResponseMessage retryRequest = await PostAsync(revoked, "/Account/Passkeys/Options", retry);
+        using var retryOptions = JsonDocument.Parse(await retryRequest.Content.ReadAsStringAsync());
+        string retryProof = Credential(key, id, handle, retryOptions.RootElement.GetProperty("challenge").GetString()!, false);
+        using HttpResponseMessage rejected = await PostAsync(revoked, "/Account/Passkeys/Finish", retry, ("credential", retryProof));
+        rejected.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Theory]
+    [InlineData("https://unrelated.example.com")]
+    [InlineData("https://issuer.example.com:8443")]
+    public async Task Passkey_RequiresConfiguredOrigin(string otherOrigin)
+    {
+        using HttpClient client = fixture.CreateClient(false);
+        string html = await client.GetStringAsync("/Account/Login");
+        client.DefaultRequestHeaders.Add("Origin", otherOrigin);
+        using HttpResponseMessage response = await PostAsync(client, "/Account/Passkeys/Options", html);
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    private async Task LoginAsync(HttpClient client)
+    {
+        client.DefaultRequestHeaders.Add("Origin", origin);
+        string email = $"interactive-{Guid.NewGuid():N}@example.test";
+        await fixture.CreateTestUserAsync(email, "Interactive user", this.password);
+        string login = await client.GetStringAsync("/Account/Login");
+        using HttpResponseMessage signedIn = await PostAsync(client, "/Account/Login", login, ("Email", email), ("Password", this.password));
+        signedIn.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+    }
+
+    private static Task<HttpResponseMessage> PostAsync(HttpClient client, string path, string html, params (string Name, string Value)[] fields)
+    {
+        Dictionary<string, string> values = fields.ToDictionary(item => item.Name, item => item.Value);
+        values["__RequestVerificationToken"] = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]+value=\"([^\"]+)\"",
+            RegexOptions.None, TimeSpan.FromSeconds(1)).Groups[1].Value;
+        return client.PostAsync(path, new FormUrlEncodedContent(values));
+    }
+
+    private static string Credential(ECDsa key, byte[] id, string handle, string challenge, bool create)
+    {
+        byte[] clientData = JsonSerializer.SerializeToUtf8Bytes(new { type = create ? "webauthn.create" : "webauthn.get", challenge, origin });
+        byte[] rp = SHA256.HashData(Encoding.UTF8.GetBytes("issuer.example.com"));
+        var response = new Dictionary<string, string> { ["clientDataJSON"] = WebEncoders.Base64UrlEncode(clientData) };
+        if (create)
+        {
+            ECPoint point = key.ExportParameters(false).Q;
+            var cose = new CborWriter();
+            cose.WriteStartMap(5);
+            cose.WriteInt32(1); cose.WriteInt32(2);
+            cose.WriteInt32(3); cose.WriteInt32(-7);
+            cose.WriteInt32(-1); cose.WriteInt32(1);
+            cose.WriteInt32(-2); cose.WriteByteString(point.X!);
+            cose.WriteInt32(-3); cose.WriteByteString(point.Y!);
+            cose.WriteEndMap();
+            byte[] data = [.. rp, 0x45, 0, 0, 0, 0, .. new byte[16], 0, (byte)id.Length, .. id, .. cose.Encode()];
+            var attestation = new CborWriter();
+            attestation.WriteStartMap(3);
+            attestation.WriteTextString("fmt"); attestation.WriteTextString("none");
+            attestation.WriteTextString("authData"); attestation.WriteByteString(data);
+            attestation.WriteTextString("attStmt"); attestation.WriteStartMap(0); attestation.WriteEndMap();
+            attestation.WriteEndMap();
+            response["attestationObject"] = WebEncoders.Base64UrlEncode(attestation.Encode());
+        }
+        else
+        {
+            byte[] data = [.. rp, 0x05, 0, 0, 0, 1];
+            byte[] signed = [.. data, .. SHA256.HashData(clientData)];
+            response["authenticatorData"] = WebEncoders.Base64UrlEncode(data);
+            response["userHandle"] = handle;
+            response["signature"] = WebEncoders.Base64UrlEncode(key.SignData(signed, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence));
+        }
+
+        string rawId = WebEncoders.Base64UrlEncode(id);
+        return JsonSerializer.Serialize(new { id = rawId, rawId, type = "public-key", response, clientExtensionResults = new { } });
+    }
+}

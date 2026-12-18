@@ -9,6 +9,10 @@ Groups give you a cleaner way to assign identity context and delegated administr
 - grant a narrow set of admin permissions to a support or platform subgroup
 - model tenant-aware or service-aware administration
 
+## Preview a role mapping
+
+On the group's **Mappings** tab, choose **Add mapping**, select a role and choose **Preview impact** before adding it. For removal, choose **Preview impact** beside an existing role mapping. The preview lists active members who would gain or lose permissions, accounting for direct roles and other group mappings. Claim mappings are outside this calculation. See [permission change previews](users-and-roles.md#preview-a-permission-change) for the read permissions and scope.
+
 ## Recommended workflow
 
 1. create the group

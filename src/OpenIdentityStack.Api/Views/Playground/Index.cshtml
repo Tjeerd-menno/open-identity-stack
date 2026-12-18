@@ -1,0 +1,73 @@
+@model PlaygroundView
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "OIDC Playground";
+}
+<style>
+    .playground { max-width: 860px; color: #17243b; overflow-wrap: anywhere; }
+    .playground h1 { margin: 0 0 8px; }
+    .playground h2 { font-size: 18px; margin-bottom: 16px; }
+    .playground p { line-height: 1.5; color: #465769; }
+    .playground .grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,290px),1fr)); gap: 24px; }
+    .playground section { background: #f3f6fa; padding: 20px; border-radius: 10px; min-width: 0; }
+    .playground code { display: block; margin: 5px 0 16px; color: #164778; }
+    .playground label { display: block; margin-bottom: 12px; }
+    .playground input { accent-color: #145ac1; }
+    .playground .notice { padding: 12px; background: #fff1dc; }
+    .playground .ok { color: #106247; }
+</style>
+<main class="container playground">
+    <h1>OIDC Playground</h1>
+    <p>Authorization code flow · PKCE with SHA-256 · Public client</p>
+    @if (Model.Issuer is null)
+    {
+        <p class="notice">Configure an HTTPS OpenIddict issuer and open this page on that issuer's host.</p>
+    }
+    else
+    {
+        @if (Model.Failed)
+        {
+            <p class="notice" role="alert">The flow was cancelled or failed validation. Check the client ID, allowed scopes and exact redirect URI, then try again.</p>
+        }
+        <div class="grid">
+            <section>
+                <h2>Authorization request</h2>
+                Issuer <code>@Model.Issuer</code>
+                Client ID <code>@Model.ClientId</code>
+                Redirect URI <code>@(Model.Issuer.GetLeftPart(UriPartial.Authority) + OidcPlayground.Callback)</code>
+                <form method="post" action="/playground">
+                    @Html.AntiForgeryToken()
+                    <label><input type="checkbox" checked disabled /> openid</label>
+                    @foreach (string scope in OidcPlayground.OptionalScopes)
+                    {
+                        <label><input type="checkbox" name="scopes" value="@scope" checked="@(Model.Ticket?.Properties.Items["requested"]?.Split(' ').Contains(scope) ?? scope == "profile")" /> @scope</label>
+                    }
+                    <label><input type="checkbox" name="fresh" value="true" /> Require a new sign-in</label>
+                    <button class="btn-primary" type="submit">Run authorization flow</button>
+                </form>
+            </section>
+            <section>
+                @if (Model.Ticket is { } ticket && !Model.Failed)
+                {
+                    <h2 class="ok">ID token validated</h2>
+                    <div>Requested scopes <code>@ticket.Properties.Items["requested"]</code></div>
+                    <div>Granted scopes <code>@ticket.Properties.Items["granted"]</code></div>
+                    <div>Access token <code>@ticket.Properties.Items["type"] · @ticket.Properties.Items["expires"] seconds</code></div>
+                    <h2>ID token claims</h2>
+                    @foreach (var claim in ticket.Principal.Claims)
+                    {
+                        <div>@claim.Type <code>@claim.Value</code></div>
+                    }
+                    <a href="/playground">Clear result</a>
+                }
+                else
+                {
+                    <h2>Before you run</h2>
+                    <p>Register the client shown here as a public single-page application with the exact redirect URI, authorization code grant and selected scopes.</p>
+                    <p>This uses your real sign-in session. Consent decisions may be saved. Only selected validated claims and token metadata will appear here.</p>
+                    <a href="@(new Uri(Model.Issuer, ".well-known/openid-configuration"))">View discovery document</a>
+                }
+            </section>
+        </div>
+    }
+</main>

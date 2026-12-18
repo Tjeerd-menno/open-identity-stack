@@ -11,6 +11,7 @@ This section is for application teams connecting their software to OpenIdentityS
 ## Start here
 
 - [Web app OIDC integration](web-app-oidc.md)
+- [OIDC Playground](playground.md)
 - [API protection](api-protection.md)
 - [Machine-to-machine access](machine-to-machine.md)
 - [Verify an integration](verify-integration.md)

@@ -36,6 +36,8 @@ public sealed class RoleAssignment
     /// </summary>
     public DateTimeOffset AssignedAt { get; private set; }
 
+    public long? ExpiresAtUnixSeconds { get; private set; }
+
     /// <summary>
     /// Creates a new role assignment.
     /// </summary>
@@ -43,7 +45,7 @@ public sealed class RoleAssignment
     /// <param name="roleId">The ID of the role.</param>
     /// <param name="assignedAt">When the role was assigned.</param>
     /// <returns>A result containing the assignment or an error.</returns>
-    public static Result<RoleAssignment> Create(UserId userId, RoleId roleId, DateTimeOffset assignedAt)
+    public static Result<RoleAssignment> Create(UserId userId, RoleId roleId, DateTimeOffset assignedAt, int? durationMinutes = null)
     {
         if (userId == default)
         {
@@ -55,7 +57,15 @@ public sealed class RoleAssignment
             return DomainError.Validation("RoleIdRequired", "Role ID is required.");
         }
 
-        return new RoleAssignment(userId, roleId, assignedAt);
+        if (durationMinutes is < 5 or > 1440)
+        {
+            return DomainError.Validation("InvalidDuration", "Temporary access must last between 5 minutes and 24 hours.");
+        }
+
+        return new RoleAssignment(userId, roleId, assignedAt)
+        {
+            ExpiresAtUnixSeconds = durationMinutes is int minutes ? assignedAt.AddMinutes(minutes).ToUnixTimeSeconds() : null
+        };
     }
 
     /// <summary>
