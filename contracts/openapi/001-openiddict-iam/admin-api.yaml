@@ -12,7 +12,7 @@ info:
     
     ## Error Responses
     Errors use RFC 7807 Problem Details unless the operation specifies another response.
-  version: 5.0.0
+  version: 6.0.0
   contact:
     name: IAM Team
 
@@ -239,6 +239,12 @@ paths:
       tags: [Users]
       summary: Disable user
       operationId: disableUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisableUserRequest'
       responses:
         '200':
           description: User disabled
@@ -1419,14 +1425,10 @@ components:
       type: string
       enum: [Role, Claim]
 
-    TokenTarget:
-      type: string
-      enum: [AccessToken, IdToken, Both]
-
     # User schemas
     CreateUserRequest:
       type: object
-      required: [email, displayName]
+      required: [email, displayName, password]
       properties:
         email:
           type: string
@@ -1438,6 +1440,16 @@ components:
         password:
           type: string
           minLength: 8
+        profile:
+          $ref: '#/components/schemas/UserProfileRequest'
+
+    DisableUserRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          description: The reason for disabling the user.
 
     UpdateUserRequest:
       type: object
@@ -1766,13 +1778,11 @@ components:
 
     ResetPasswordRequest:
       type: object
+      required: [newPassword]
       properties:
         newPassword:
           type: string
           minLength: 8
-        requireChangeOnLogin:
-          type: boolean
-          default: false
 
     ResetPasswordResponse:
       type: object
@@ -1787,12 +1797,15 @@ components:
 
     LinkUpstreamIdentityRequest:
       type: object
-      required: [issuer, subject]
+      required: [providerId, subjectId, email]
       properties:
-        issuer:
+        providerId:
           type: string
-        subject:
+          format: uuid
+        subjectId:
           type: string
+        email:
+          type: [string, 'null']
 
     UpstreamIdentityResponse:
       type: object
@@ -1927,24 +1940,16 @@ components:
 
     CreateGroupMappingRequest:
       type: object
-      required: [mappingType, tokenTarget]
+      required: [type, value]
       properties:
-        mappingType:
-          $ref: '#/components/schemas/MappingType'
-        targetRoleId:
+        type:
           type: string
-          format: uuid
-        claimType:
+          description: Role or Claim, matched case-insensitively.
+        value:
           type: string
-          maxLength: 256
-        claimValue:
-          type: string
-          maxLength: 1024
-        tokenTarget:
-          $ref: '#/components/schemas/TokenTarget'
-        priority:
-          type: integer
-          default: 0
+          description: >-
+            The role ID for role mappings, or 'claimType' / 'claimType:claimValue'
+            for claim mappings. Mappings always target the access token.
 
     GroupMappingsListResponse:
       type: object
@@ -1986,17 +1991,44 @@ components:
       properties:
         name:
           type: string
-          maxLength: 128
+          minLength: 1
+          maxLength: 100
+          description: Normalized to lowercase.
+        displayName:
+          type: [string, 'null']
+          maxLength: 100
+          description: Defaults to the name when omitted.
         description:
-          type: string
-          maxLength: 512
+          type: [string, 'null']
+          maxLength: 500
+        permissions:
+          type: [array, 'null']
+          items:
+            type: string
+        acknowledgeWildcardGrant:
+          type: boolean
+          default: false
+          description: Confirms that broad wildcard permission grants are intended.
 
     UpdateRoleRequest:
       type: object
       properties:
+        displayName:
+          type: [string, 'null']
+          maxLength: 100
+          description: Omitted leaves the display name unchanged.
         description:
-          type: string
-          maxLength: 512
+          type: [string, 'null']
+          maxLength: 500
+        permissions:
+          type: [array, 'null']
+          items:
+            type: string
+          description: Omitted leaves the permissions unchanged.
+        acknowledgeWildcardGrant:
+          type: boolean
+          default: false
+          description: Confirms that broad wildcard permission grants are intended.
 
     RoleResponse:
       type: object
@@ -2095,15 +2127,14 @@ components:
     # Provider schemas
     CreateProviderRequest:
       type: object
-      required: [name, slug, authority, clientId]
+      required: [name, authority, clientId]
       properties:
         name:
           type: string
           maxLength: 128
-        slug:
-          type: string
-          maxLength: 64
-          pattern: ^[a-z0-9-]+$
+          description: Unique provider name, also used as its slug.
+        displayName:
+          type: [string, 'null']
         authority:
           type: string
           format: uri
@@ -2124,9 +2155,11 @@ components:
       description: Authority replacement is rejected with HTTP 400. Register a new provider and migrate identities explicitly.
       type: object
       properties:
-        name:
-          type: string
-          maxLength: 128
+        authority:
+          type: [string, 'null']
+          description: Any supplied value is rejected with HTTP 400.
+        displayName:
+          type: [string, 'null']
         clientId:
           type: string
           maxLength: 256
