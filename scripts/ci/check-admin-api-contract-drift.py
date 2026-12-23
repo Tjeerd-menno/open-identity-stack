@@ -13,6 +13,8 @@ Checked:
 - its success status codes equal the server's;
 - its success response JSON schema has the same properties and types as the server's
   (schema names, descriptions, formats and required lists are ignored);
+- its application/json request body schema has the same properties and types as the server's,
+  and it documents a request body exactly when the server accepts one;
 - every /api/admin route the admin-api-client calls is served by the server.
 
 usage: check-admin-api-contract-drift.py <generated-admin-api.json> [--repo ROOT]
@@ -58,6 +60,10 @@ def json_schema(response, doc):
     content = (response or {}).get('content') or {}
     media = content.get('application/json')
     return media.get('schema') if media else None
+
+
+def request_json_schema(op, doc):
+    return json_schema(op.get('requestBody'), doc)
 
 
 def shape(schema, doc, depth=0, seen=frozenset()):
@@ -208,6 +214,10 @@ def main():
             problems.append(f'{label} is not served by the Admin API (no such operation in the generated OpenAPI).')
             continue
         gop = gops[key]
+        ys, gs = request_json_schema(op, spec), request_json_schema(gop, gen)
+        a_, b_ = shape(ys, spec) if ys is not None else None, shape(gs, gen) if gs is not None else None
+        if a_ != b_:
+            problems.append(f'{label} request body schema differs from the server.\n    yaml:   {json.dumps(a_, sort_keys=True)}\n    server: {json.dumps(b_, sort_keys=True)}')
         y2, g2 = success(op.get('responses') or {}), success(gop.get('responses') or {})
         if y2 != g2:
             problems.append(f'{label} documents success status {y2}, the server returns {g2}.')
