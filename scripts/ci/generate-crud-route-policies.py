@@ -12,7 +12,8 @@ OUTPUT = REPO / "src/OpenIdentityStack.ManagementWeb/src/lib/generated-crud-rout
 CLASS_PATTERN = re.compile(r"\bpublic static class (\w+)")
 CONST_PATTERN = re.compile(r'\bpublic const string (\w+) = "([^"]*)";')
 MAP_CALL = re.compile(r"\bMap(?:Get|Post|Put|Delete|Patch|Group|Methods)\(")
-MAP_GET = re.compile(r'\bMapGet\(\s*(string\.Empty|"([^"]*)")')
+MAP_GET = re.compile(r'\bMapGet\(\s*(string\.Empty|"/?([^"]*)")')
+MAP_GROUP = re.compile(r'\bMapGroup\(\s*"/?([^"]*)"\s*\)')
 AUTH = re.compile(r"RequireAuthorization\(\s*(Permissions(?:\.\w+)+)")
 
 # Screens whose route has one permission. Combined-permission screens stay explicit.
@@ -33,6 +34,11 @@ SCREENS = [
     ("providerDetail", "src/OpenIdentityStack.Api/Federation/ProvidersApi.cs", "api/admin/providers", "{id:guid}"),
     ("authenticationSettings", "src/OpenIdentityStack.Api/Settings/AuthenticationSettingsApi.cs", "api/admin/authentication-settings", ""),
     ("auditEntries", "src/OpenIdentityStack.Api/Audit/AuditEntriesApi.cs", "api/admin/audit-entries", ""),
+    ("emailSettings", "src/OpenIdentityStack.Api/Settings/EmailSettingsApi.cs", "api/admin/email-settings", ""),
+    ("emailTemplates", "src/OpenIdentityStack.Api/Settings/EmailSettingsApi.cs", "api/admin/email-settings", "templates"),
+    ("emailHistory", "src/OpenIdentityStack.Api/Settings/EmailSettingsApi.cs", "api/admin/email-settings", "deliveries"),
+    # An empty group is a standalone endpoint mapped with its full route.
+    ("identityHealth", "src/OpenIdentityStack.Api/Admin/IdentityHealthApi.cs", "", "api/admin/identity-health"),
 ]
 
 
@@ -74,21 +80,36 @@ def parse_constants(source: str) -> dict[str, str]:
     return exports
 
 
+def chain_policies(source: str, match: re.Match[str]) -> list[str]:
+    next_call = MAP_CALL.search(source, match.end())
+    chain_end = next_call.start() if next_call is not None else len(source)
+    return AUTH.findall(source, match.start(), chain_end)
+
+
 def endpoint_policy(api_file: str, group: str, template: str, exports: dict[str, str]) -> str:
-    source = (REPO / api_file).read_text(encoding="utf-8")
-    if f'MapGroup("{group}")' not in source:
-        raise SystemExit(f"{api_file} does not map {group}.")
-    found: list[str] = []
+    return source_policy((REPO / api_file).read_text(encoding="utf-8"), api_file, group, template, exports)
+
+
+def source_policy(source: str, api_file: str, group: str, template: str, exports: dict[str, str]) -> str:
+    """Return the export for GET group/template. Group and endpoint policies both apply."""
+    group_policies: list[str] = []
+    if group:
+        group_match = next((m for m in MAP_GROUP.finditer(source) if m.group(1) == group), None)
+        if group_match is None:
+            raise SystemExit(f"{api_file} does not map {group}.")
+        group_policies = chain_policies(source, group_match)
+    operation = f"{group}/{template}".strip("/")
+    found: list[str] | None = None
     for match in MAP_GET.finditer(source):
         argument = "" if match.group(1) == "string.Empty" else match.group(2)
         if argument != template:
             continue
-        next_call = MAP_CALL.search(source, match.end())
-        chain_end = next_call.start() if next_call is not None else len(source)
-        found = AUTH.findall(source, match.start(), chain_end)
+        found = group_policies + chain_policies(source, match)
         break
+    if found is None:
+        raise SystemExit(f"{api_file} has no MapGet for {operation}.")
     if len(found) != 1:
-        raise SystemExit(f"{api_file} GET {group}/{template} is not a single-permission endpoint.")
+        raise SystemExit(f"{api_file} GET {operation} is not a single-permission endpoint.")
     export = exports.get(found[0])
     if export is None:
         raise SystemExit(f"{found[0]} is not a Permissions.cs constant.")

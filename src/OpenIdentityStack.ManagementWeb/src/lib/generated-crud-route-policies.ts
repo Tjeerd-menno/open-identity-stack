@@ -9,6 +9,7 @@ import {
   rolesRead,
   sessionsRead,
   systemManageSettings,
+  systemViewMetrics,
   usersRead,
 } from "./generated-permissions";
 
@@ -19,8 +20,12 @@ export const crudRoutePolicies = {
   applications: applicationsRead,
   auditEntries: auditLogsRead,
   authenticationSettings: systemManageSettings,
+  emailHistory: systemManageSettings,
+  emailSettings: systemManageSettings,
+  emailTemplates: systemManageSettings,
   groupDetail: groupsRead,
   groups: groupsRead,
+  identityHealth: systemViewMetrics,
   providerDetail: providersRead,
   providers: providersRead,
   roleDetail: rolesRead,

@@ -6,7 +6,6 @@ import { Icon } from '@/components/Icon';
 import { CenteredState } from '@/components/primitives';
 import { useAuth } from '@/lib/auth-context';
 import { crudRoutePolicies } from '@/lib/generated-crud-route-policies';
-import { systemManageSettings, systemViewMetrics } from '@/lib/generated-permissions';
 import { accessRequestPermissions, hasAnyPermission, hasEveryPermission } from '@/lib/permissions';
 
 // Feature pages are lazily loaded so each route ships as its own chunk instead of in the initial bundle.
@@ -143,16 +142,16 @@ export function AppRoutes() {
             <RequirePermissions permissions={accessRequestPermissions} requireAll><AccessRequestsPage /></RequirePermissions>
           } />
           <Route path="settings/email/templates" element={
-            <RequirePermissions permissions={[systemManageSettings]}><MailTemplatesPage /></RequirePermissions>
+            <RequirePermissions permissions={[crudRoutePolicies.emailTemplates]}><MailTemplatesPage /></RequirePermissions>
           } />
           <Route path="settings/email/history" element={
-            <RequirePermissions permissions={[systemManageSettings]}><MailHistoryPage /></RequirePermissions>
+            <RequirePermissions permissions={[crudRoutePolicies.emailHistory]}><MailHistoryPage /></RequirePermissions>
           } />
           <Route path="settings/email" element={
-            <RequirePermissions permissions={[systemManageSettings]}><EmailSettingsPage /></RequirePermissions>
+            <RequirePermissions permissions={[crudRoutePolicies.emailSettings]}><EmailSettingsPage /></RequirePermissions>
           } />
           <Route path="identity-health" element={
-            <RequirePermissions permissions={[systemViewMetrics]}><IdentityHealthPage /></RequirePermissions>
+            <RequirePermissions permissions={[crudRoutePolicies.identityHealth]}><IdentityHealthPage /></RequirePermissions>
           } />
           <Route
             path="users"
