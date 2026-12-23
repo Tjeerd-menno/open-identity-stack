@@ -17,7 +17,6 @@ import { useDisclosure } from '@mantine/hooks';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useAuth } from '@/lib/auth-context';
 import { crudRoutePolicies } from '@/lib/generated-crud-route-policies';
-import { systemManageSettings, systemViewMetrics } from '@/lib/generated-permissions';
 import { accessRequestPermissions, hasAnyPermission, hasEveryPermission } from '@/lib/permissions';
 import { getInitials } from '@/lib/format';
 import { useThemePreference } from './ThemeProvider';
@@ -55,8 +54,8 @@ const NAV: NavItem[] = [
     match: ['/providers/settings'],
     permissions: [crudRoutePolicies.authenticationSettings],
   },
-  { label: 'Email notifications', to: '/settings/email', icon: 'settings', match: ['/settings/email'], permissions: [systemManageSettings] },
-  { label: 'Identity Health Center', to: '/identity-health', icon: 'shield-check', match: ['/identity-health'], permissions: [systemViewMetrics] },
+  { label: 'Email notifications', to: '/settings/email', icon: 'settings', match: ['/settings/email'], permissions: [crudRoutePolicies.emailSettings] },
+  { label: 'Identity Health Center', to: '/identity-health', icon: 'shield-check', match: ['/identity-health'], permissions: [crudRoutePolicies.identityHealth] },
   { label: 'Audit', to: '/audit-entries', icon: 'scroll-text', match: ['/audit-entries'], permissions: [crudRoutePolicies.auditEntries] },
 ];
 

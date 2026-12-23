@@ -32,7 +32,103 @@ public sealed class CrudRoutePolicyTests
         new("providerDetail", "providers/:providerId", "src/OpenIdentityStack.Api/Federation/ProvidersApi.cs", "api/admin/providers", "{id:guid}"),
         new("authenticationSettings", "providers/settings", "src/OpenIdentityStack.Api/Settings/AuthenticationSettingsApi.cs", "api/admin/authentication-settings", ""),
         new("auditEntries", "audit-entries", "src/OpenIdentityStack.Api/Audit/AuditEntriesApi.cs", "api/admin/audit-entries", ""),
+        new("emailSettings", "settings/email", "src/OpenIdentityStack.Api/Settings/EmailSettingsApi.cs", "api/admin/email-settings", ""),
+        new("emailTemplates", "settings/email/templates", "src/OpenIdentityStack.Api/Settings/EmailSettingsApi.cs", "api/admin/email-settings", "templates"),
+        new("emailHistory", "settings/email/history", "src/OpenIdentityStack.Api/Settings/EmailSettingsApi.cs", "api/admin/email-settings", "deliveries"),
+        // An empty group is a standalone endpoint mapped with its full route.
+        new("identityHealth", "identity-health", "src/OpenIdentityStack.Api/Admin/IdentityHealthApi.cs", "", "api/admin/identity-health"),
     ];
+
+    private const string RoutePermissionArray = @"<RequirePermissions\s+permissions=\{\s*\[([^\]]*)\]\s*\}([^>]*)>";
+
+    private const string NavPermissionArray = @"permissions:\s*\[([^\]]*)\]";
+
+    private const string GeneratedPolicyMember = @"^crudRoutePolicies\.\w+$";
+
+    /// <summary>
+    /// PR #728 added settings/email and identity-health with hand-coded
+    /// single permissions, so the Screens list never saw them. Every
+    /// single-permission route and nav item must use crudRoutePolicies.
+    /// </summary>
+    [Fact]
+    public void SinglePermissionRoutesAndNavItems_UseCrudRoutePolicies()
+    {
+        string repoRoot = RepositoryFiles.Root;
+        var handCoded = new List<string>();
+        foreach (string relative in new[]
+        {
+            "src/OpenIdentityStack.ManagementWeb/src/routes/AppRoutes.tsx",
+            "src/OpenIdentityStack.ManagementWeb/src/components/AppShell.tsx",
+        })
+        {
+            string source = ReadIfExists(Path.Combine(repoRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
+            handCoded.AddRange(FindHandCodedSinglePermissions(relative, source));
+        }
+
+        handCoded.ShouldBeEmpty(string.Join(Environment.NewLine, handCoded));
+
+        const string fixture = "tests/OpenIdentityStack.Architecture.Tests/Fixtures/hand-coded-single-permission-route.tsx";
+        List<string> fixtureHits = FindHandCodedSinglePermissions(
+            fixture,
+            File.ReadAllText(Path.Combine(repoRoot, fixture.Replace('/', Path.DirectorySeparatorChar))));
+        fixtureHits.Count.ShouldBe(4, string.Join(Environment.NewLine, fixtureHits));
+        fixtureHits.ShouldContain(hit => hit.Contains("route \"settings/email\" uses systemManageSettings", StringComparison.Ordinal));
+        fixtureHits.ShouldContain(hit => hit.Contains("route \"identity-health\" uses systemViewMetrics", StringComparison.Ordinal));
+        fixtureHits.ShouldContain(hit => hit.Contains("nav item \"Email notifications\" uses systemManageSettings", StringComparison.Ordinal));
+        fixtureHits.ShouldContain(hit => hit.Contains("nav item \"Identity Health Center\" uses systemViewMetrics", StringComparison.Ordinal));
+        fixtureHits.ShouldAllBe(hit => hit.Contains("scripts/ci/generate-crud-route-policies.py and CrudRoutePolicyTests.cs", StringComparison.Ordinal));
+    }
+
+    private static List<string> FindHandCodedSinglePermissions(string relativePath, string source)
+    {
+        var hits = new List<string>();
+        foreach (Match route in Regex.Matches(source, RoutePermissionArray, RegexOptions.Singleline))
+        {
+            if (route.Groups[2].Value.Contains("requireAll", StringComparison.Ordinal)
+                || !TryReadHandCodedSingle(route.Groups[1].Value, out string expression))
+            {
+                continue;
+            }
+
+            MatchCollection paths = Regex.Matches(source[..route.Index], "path=\"([^\"]+)\"");
+            string name = paths.Count == 0 ? "(unnamed)" : paths[^1].Groups[1].Value;
+            hits.Add(HandCodedMessage(relativePath, source, route.Index, $"route \"{name}\"", expression));
+        }
+
+        foreach (Match nav in Regex.Matches(source, NavPermissionArray, RegexOptions.Singleline))
+        {
+            int itemStart = source.LastIndexOf('{', nav.Index);
+            int itemEnd = source.IndexOf('}', nav.Index);
+            string item = source[(itemStart < 0 ? 0 : itemStart)..(itemEnd < 0 ? source.Length : itemEnd)];
+            if (item.Contains("requireAll", StringComparison.Ordinal)
+                || !TryReadHandCodedSingle(nav.Groups[1].Value, out string expression))
+            {
+                continue;
+            }
+
+            Match label = Regex.Match(item, @"label:\s*['""]([^'""]+)['""]");
+            string name = label.Success ? label.Groups[1].Value : "(unnamed)";
+            hits.Add(HandCodedMessage(relativePath, source, nav.Index, $"nav item \"{name}\"", expression));
+        }
+
+        hits.Sort(StringComparer.Ordinal);
+        return hits;
+    }
+
+    private static bool TryReadHandCodedSingle(string inside, out string expression)
+    {
+        string[] expressions = inside.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        expression = expressions.Length == 1 ? expressions[0] : "";
+        return expressions.Length == 1 && !Regex.IsMatch(expression, GeneratedPolicyMember);
+    }
+
+    private static string HandCodedMessage(string relativePath, string source, int index, string subject, string expression)
+    {
+        int line = source[..index].Count(character => character == '\n') + 1;
+        return $"{relativePath}:{line}: {subject} uses {expression} instead of crudRoutePolicies.<key>. "
+            + "Register the screen and its GET endpoint in scripts/ci/generate-crud-route-policies.py and CrudRoutePolicyTests.cs, "
+            + "regenerate the map, then use crudRoutePolicies.<key>.";
+    }
 
     [Fact]
     public void CrudRoutes_UseEndpointAuthorizationPolicy()
@@ -118,9 +214,7 @@ public sealed class CrudRoutePolicyTests
             }
 
             string policy = ReadEndpointPolicy(repoRoot, screen, exports);
-            string operation = string.IsNullOrEmpty(screen.Template)
-                ? $"GET {screen.GroupPath}"
-                : $"GET {screen.GroupPath}/{screen.Template}";
+            string operation = $"GET {Operation(screen)}";
             CompareSelection(
                 mismatches,
                 routesRelative,
@@ -299,13 +393,22 @@ public sealed class CrudRoutePolicyTests
     private static string ReadEndpointPolicy(string repoRoot, CrudScreen screen, IReadOnlyDictionary<string, string> exports)
     {
         string source = File.ReadAllText(Path.Combine(repoRoot, screen.ApiFile.Replace('/', Path.DirectorySeparatorChar)));
-        string groupNeedle = $"MapGroup(\"{screen.GroupPath}\")";
-        if (!source.Contains(groupNeedle, StringComparison.Ordinal))
+
+        // Group and endpoint RequireAuthorization policies both apply to the GET endpoint.
+        var groupPolicies = new List<string>();
+        if (screen.GroupPath.Length > 0)
         {
-            throw new InvalidOperationException($"{screen.ApiFile} does not map {screen.GroupPath}.");
+            Match? group = Regex.Matches(source, """\bMapGroup\(\s*"/?([^"]*)"\s*\)""")
+                .FirstOrDefault(candidate => string.Equals(candidate.Groups[1].Value, screen.GroupPath, StringComparison.Ordinal));
+            if (group is null)
+            {
+                throw new InvalidOperationException($"{screen.ApiFile} does not map {screen.GroupPath}.");
+            }
+
+            groupPolicies.AddRange(ChainPolicies(source, group));
         }
 
-        foreach (Match match in Regex.Matches(source, """\bMapGet\(\s*(string\.Empty|"([^"]*)")"""))
+        foreach (Match match in Regex.Matches(source, """\bMapGet\(\s*(string\.Empty|"/?([^"]*)")"""))
         {
             string template = match.Groups[1].Value == "string.Empty" ? "" : match.Groups[2].Value;
             if (!string.Equals(template, screen.Template, StringComparison.Ordinal))
@@ -313,16 +416,14 @@ public sealed class CrudRoutePolicyTests
                 continue;
             }
 
-            int nextCall = NextEndpointIndex(source, match.Index + match.Length);
-            string chain = source[match.Index..nextCall];
-            MatchCollection policies = Regex.Matches(chain, @"RequireAuthorization\(\s*(Permissions(?:\.\w+)+)");
+            List<string> policies = [.. groupPolicies, .. ChainPolicies(source, match)];
             if (policies.Count != 1)
             {
                 throw new InvalidOperationException(
-                    $"{screen.ApiFile} GET {screen.GroupPath}/{screen.Template} is not a single-permission endpoint.");
+                    $"{screen.ApiFile} GET {Operation(screen)} is not a single-permission endpoint.");
             }
 
-            string dotted = policies[0].Groups[1].Value;
+            string dotted = policies[0];
             if (!exports.TryGetValue(dotted, out string? value))
             {
                 throw new InvalidOperationException($"{dotted} is not a Permissions.cs constant.");
@@ -331,7 +432,19 @@ public sealed class CrudRoutePolicyTests
             return value;
         }
 
-        throw new InvalidOperationException($"No MapGet for {screen.GroupPath}/{screen.Template} in {screen.ApiFile}.");
+        throw new InvalidOperationException($"No MapGet for {Operation(screen)} in {screen.ApiFile}.");
+    }
+
+    private static string Operation(CrudScreen screen)
+    {
+        return string.Join('/', new[] { screen.GroupPath, screen.Template }.Where(part => part.Length > 0));
+    }
+
+    private static IEnumerable<string> ChainPolicies(string source, Match call)
+    {
+        int nextCall = NextEndpointIndex(source, call.Index + call.Length);
+        return Regex.Matches(source[call.Index..nextCall], @"RequireAuthorization\(\s*(Permissions(?:\.\w+)+)")
+            .Select(policy => policy.Groups[1].Value);
     }
 
     private static int NextEndpointIndex(string source, int start)
