@@ -1,4 +1,6 @@
-import { Alert, Badge, Button, Group, Modal, Pagination, Stack, Table, Text } from '@mantine/core';
+import { RowPlaceholders } from '@/components/Loading';
+import { Modal } from '@/components/Modal';
+import { Alert, Button, Group, Pagination, Stack, Table, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ImpactChange } from '@openidentitystack/admin-api-client';
@@ -7,7 +9,7 @@ import { useAuth } from '@/lib/auth-context';
 import { applicationPermissionsRead, groupsRead, rolesRead, usersRead } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
 
-type Props = { subjectId: string; change: ImpactChange; target: string; label: string };
+type Props = { inline?: boolean; subjectId: string; change: ImpactChange; target: string; label: string };
 const actions: Record<ImpactChange, string> = {
   'add-permission': 'Add permission',
   'remove-permission': 'Remove permission',
@@ -21,12 +23,12 @@ export function ChangeImpactButton(props: Props) {
   if (![usersRead, groupsRead, rolesRead, applicationPermissionsRead].every((key) => hasPermission(permissions, key))) return null;
   return <>
     <Button size="compact-xs" variant="light" type="button" disabled={!props.target}
-      aria-label={`Preview impact · ${actions[props.change]} ${props.label}`} onClick={() => setOpened(true)}>
-      Preview impact
+      aria-label={`${props.inline && opened ? 'Hide impact' : 'Preview impact'} · ${actions[props.change]} ${props.label}`} aria-expanded={props.inline ? opened : undefined} onClick={() => setOpened(!opened)}>
+      {props.inline && opened ? 'Hide impact' : 'Preview impact'}
     </Button>
-    {opened && <Modal opened title="Change impact" size="xl" onClose={() => setOpened(false)}>
+    {opened && (props.inline ? <ImpactResults {...props} /> : <Modal opened title="Change impact" size="xl" onClose={() => setOpened(false)}>
       <ImpactResults {...props} />
-    </Modal>}
+    </Modal>)}
   </>;
 }
 
@@ -44,10 +46,10 @@ function ImpactResults({ subjectId, change, target, label }: Props) {
       <Text fw={600}>{actions[change]} · {label}</Text>
       <Button type="button" variant="default" size="xs" loading={isFetching} onClick={() => void refetch()}>Refresh</Button>
     </Group>
-    <Text size="sm">Only active users whose effective permissions would change appear here. Application token limits are evaluated separately. Nothing has been saved.</Text>
-    {error ? <Alert color="red">{getApiErrorMessage(error)}</Alert> : !data ? <Text>Checking assignments…</Text>
+    <Text size="sm">Only active users are included. Application token limits are evaluated separately.</Text>
+    {error ? <Alert color="red">{getApiErrorMessage(error)}</Alert> : !data ? <RowPlaceholders rows={4} columns={2} height={36} />
       : data.notice ? <Alert>{data.notice}</Alert> : !data.totalCount ? <Alert>No active users would gain or lose permissions.</Alert> : <>
-        <Badge color={adding ? 'green' : 'red'}>{data.totalCount} {data.totalCount === 1 ? 'user' : 'users'} would {adding ? 'gain' : 'lose'} access</Badge>
+        <Text fw={600} size="sm">{data.totalCount} {data.totalCount === 1 ? 'user' : 'users'} would {adding ? 'gain' : 'lose'} access</Text>
         <Table.ScrollContainer minWidth={440}>
           <Table>
             <Table.Thead><Table.Tr><Table.Th>User</Table.Th><Table.Th>{adding ? 'Permissions gained' : 'Permissions lost'}</Table.Th></Table.Tr></Table.Thead>

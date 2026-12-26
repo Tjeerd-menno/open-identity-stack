@@ -1,4 +1,5 @@
-import { Badge, Box, Button, Group, Modal, Stack, Text, TextInput, Textarea, ThemeIcon } from '@mantine/core';
+import { Modal } from '@/components/Modal';
+import { Box, Button, Group, Stack, Text, TextInput, Textarea, ThemeIcon } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
@@ -7,7 +8,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { RoleListItem } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
-import type { Column } from '@/components/DataTable';
+import { IdentityPlaceholder, type Column } from '@/components/DataTable';
 import { FilterToolbar } from '@/components/FilterToolbar';
 import { PagedTable } from '@/components/ListControls';
 import { RowMenu } from '@/components/RowMenu';
@@ -51,6 +52,7 @@ export function RolesPage() {
     {
       key: 'role',
       header: 'Role',
+      placeholder: <IdentityPlaceholder size={36} />,
       render: (role) => (
         <Group gap="sm" wrap="nowrap">
           <ThemeIcon color="blue" radius="md" size={36} variant="light">
@@ -59,7 +61,7 @@ export function RolesPage() {
           <Box style={{ minWidth: 0 }}>
             <Group gap="xs">
               <Text fw={600} size="sm">{role.displayName}</Text>
-              {role.isSystemRole && <Badge color="gray" size="sm" variant="outline">System</Badge>}
+              {role.isSystemRole && <Text size="xs" c="dimmed">System</Text>}
             </Group>
             <Text c="dimmed" className="mw-mono" size="xs">{role.name}</Text>
           </Box>
@@ -75,7 +77,7 @@ export function RolesPage() {
       key: 'permissions',
       header: 'Permissions',
       align: 'right',
-      render: (role) => <Badge color="blue" variant="light">{role.permissions.length}</Badge>,
+      render: (role) => <Text size="sm">{role.permissions.length}</Text>,
     },
     {
       key: 'actions',
@@ -85,8 +87,6 @@ export function RolesPage() {
       render: (role) => (
         <RowMenu
           items={[
-            { label: 'Open', icon: 'arrow-up-right', onClick: () => navigate(`/roles/${role.id}`) },
-            { separator: true },
             {
               label: 'Delete role',
               icon: 'trash-2',
@@ -104,7 +104,6 @@ export function RolesPage() {
     <div>
       <PageHeader
         title="Roles"
-        description="Roles grant platform permissions. Users and groups inherit the permissions of the roles they hold."
         actions={
           canWrite ? (
             <Button leftSection={<Icon name="plus" size={16} />} onClick={createControls.open}>
@@ -130,10 +129,10 @@ export function RolesPage() {
         onPageChange={setPage}
         onPageSizeChange={changePageSize}
         columns={columns}
+        rowLabel={(role) => `Open ${role.displayName}`}
         onRowClick={(role) => navigate(`/roles/${role.id}`)}
         emptyIcon="shield"
         emptyTitle="No roles"
-        emptyText="Adjust your search or create a role."
       />
 
       {createOpened && <CreateRoleModal onClose={createControls.close} />}

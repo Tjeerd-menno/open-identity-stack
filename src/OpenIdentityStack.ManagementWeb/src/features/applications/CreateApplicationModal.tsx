@@ -1,4 +1,5 @@
-import { Alert, Box, Button, Checkbox, Code, CopyButton, Group, Modal, Select, Stack, Text, TextInput } from '@mantine/core';
+import { Modal } from '@/components/Modal';
+import { Alert, Box, Button, Checkbox, Code, CopyButton, Group, Select, Stack, Text, TextInput } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
@@ -90,11 +91,8 @@ export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
 
   if (created) {
     return (
-      <Modal opened onClose={onClose} title="Application created" centered>
+      <Modal opened onClose={onClose} title={`Application created: ${created.displayName}`} centered>
         <Stack gap="md">
-          <Alert color="green" icon={<Icon name="circle-check" size={18} />} variant="light">
-            {created.displayName} was registered.
-          </Alert>
           {created.initialSecret && (
             <Box>
               <Text fw={600} size="sm">
@@ -135,14 +133,12 @@ export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
           <TextInput label="Display name" placeholder="Northwind Web" required {...form.getInputProps('displayName')} />
           <TextInput
             label="Client ID"
-            description="Used in OAuth token requests. Keep it stable."
             placeholder="northwind-web"
             required
             {...form.getInputProps('clientId')}
           />
           <Select
             label="Application profile"
-            description="Fixes the client type, grant types and redirect requirements."
             required
             allowDeselect={false}
             data={policies
@@ -156,7 +152,6 @@ export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
             <>
               <UriList
                 label="Redirect URIs *"
-                description="Where the authorization server returns the user after sign-in."
                 values={form.values.redirectUris}
                 onChange={(values) => form.setFieldValue('redirectUris', values)}
                 placeholder="https://app.example.com/callback"
@@ -164,7 +159,6 @@ export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
               />
               <UriList
                 label="Post-logout redirect URIs"
-                description="Optional. Where users may be sent after signing out."
                 values={form.values.postLogoutRedirectUris}
                 onChange={(values) => form.setFieldValue('postLogoutRedirectUris', values)}
                 placeholder="https://app.example.com/signed-out"

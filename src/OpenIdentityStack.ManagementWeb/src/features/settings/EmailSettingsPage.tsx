@@ -1,6 +1,7 @@
+import { FieldPlaceholder } from '@/components/Loading';
 import { Link } from 'react-router';
 import { useState } from 'react';
-import { Alert, Badge, Button, Group, Loader, PasswordInput, Select, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core';
+import { Alert, Badge, Button, Group, Skeleton, PasswordInput, Select, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader, SectionCard } from '@/components/primitives';
@@ -12,12 +13,21 @@ const queryKey = ['email-settings'];
 export default function EmailSettingsPage() {
   const query = useQuery({ queryKey, queryFn: api.settings.getEmailSettings, refetchOnWindowFocus: false });
   return <Stack gap="lg">
-    <PageHeader title="Email notifications" description="Configure access request alerts and decision emails."
+    <PageHeader title="Email notifications"
       actions={<Group gap="sm">
         <Button component={Link} to="/settings/email/templates" variant="default">Email templates</Button>
         <Button component={Link} to="/settings/email/history" variant="default">Delivery history</Button>
       </Group>} />
-    {query.isLoading && <Loader />}
+    {query.isLoading && <Stack gap="lg" aria-busy>
+      <Skeleton height={42} width="50%" />
+      <SectionCard title="SMTP relay">
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          {Array.from({ length: 5 }, (_, i) => <FieldPlaceholder key={i} />)}
+        </SimpleGrid>
+      </SectionCard>
+      <SectionCard title="Review recipients"><FieldPlaceholder /></SectionCard>
+      <SectionCard title="Email links"><SimpleGrid cols={{ base: 1, sm: 2 }}><FieldPlaceholder /><FieldPlaceholder /></SimpleGrid></SectionCard>
+    </Stack>}
     {query.error && <Alert color="red">{getApiErrorMessage(query.error)}</Alert>}
     {query.data && <EmailForm key={query.data.revision} saved={query.data} />}
   </Stack>;
@@ -78,7 +88,7 @@ function EmailForm({ saved }: { saved: Settings }) {
           <Group justify="space-between">
             <Switch label="Enable email delivery" description="Pausing stops new notifications and holds queued messages."
               {...form.getInputProps('enabled', { type: 'checkbox' })} />
-            <Badge color={saved.enabled ? 'teal' : 'gray'}>{saved.enabled ? 'Delivery enabled' : 'Delivery paused'}</Badge>
+            {!saved.enabled && <Badge color="orange">Delivery paused</Badge>}
           </Group>
           <SectionCard title="SMTP relay" description="STARTTLS is required. Leave the username blank for a relay without authentication.">
             <SimpleGrid cols={{ base: 1, sm: 2 }}>

@@ -1,3 +1,4 @@
+import { DetailPlaceholder } from '@/components/Loading';
 import { Button, Group, Stack } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -5,7 +6,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router';
 import { Icon } from '@/components/Icon';
 import { ConfirmModal } from '@/components/ConfirmModal';
-import { BackLink, CenteredState, DetailHeader, ErrorState, FieldRow, MetaStrip, SectionCard, StatusBadge } from '@/components/primitives';
+import { BackLink, DetailHeader, ErrorState, FieldRow, MetaStrip, SectionCard, StatusBadge } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { sessionsRevoke } from '@/lib/generated-permissions';
@@ -52,7 +53,7 @@ export function SessionDetailPage() {
   });
 
   if (sessionQuery.isLoading) {
-    return <CenteredState loading title="Loading session…" />;
+    return <DetailPlaceholder title="Session" meta={4} tabs={0} rows={6} />;
   }
   if (sessionQuery.isError || !sessionQuery.data) {
     return <ErrorState message={getApiErrorMessage(sessionQuery.error)} />;
@@ -93,7 +94,6 @@ export function SessionDetailPage() {
 
       <MetaStrip
         items={[
-          { label: 'Status', value: session.status },
           { label: 'Clients', value: session.clientCount },
           { label: 'Last active', value: formatRelativeTime(session.lastActivityAt) },
           { label: 'Expires', value: formatRelativeTime(session.expiresAt) },

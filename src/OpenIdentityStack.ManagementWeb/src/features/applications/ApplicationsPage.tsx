@@ -1,4 +1,4 @@
-import { Badge, Box, Button, Group, Text, ThemeIcon } from '@mantine/core';
+import { Box, Button, Group, Text, ThemeIcon } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,7 +10,7 @@ import type {
   ApplicationStatus,
 } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
-import type { Column } from '@/components/DataTable';
+import { IdentityPlaceholder, type Column } from '@/components/DataTable';
 import { FilterToolbar } from '@/components/FilterToolbar';
 import { PagedTable } from '@/components/ListControls';
 import { RowMenu } from '@/components/RowMenu';
@@ -97,6 +97,7 @@ export function ApplicationsPage() {
     {
       key: 'app',
       header: 'Application',
+      placeholder: <IdentityPlaceholder size={36} />,
       render: (app) => (
         <Group gap="sm" wrap="nowrap">
           <ThemeIcon color={PROFILE_COLORS[app.profile] ?? 'blue'} radius="md" size={36} variant="light">
@@ -117,9 +118,7 @@ export function ApplicationsPage() {
       key: 'profile',
       header: 'Profile',
       render: (app) => (
-        <Badge color={PROFILE_COLORS[app.profile] ?? 'blue'} variant="dot">
-          {PROFILE_LABELS[app.profile] ?? app.profile}
-        </Badge>
+        <Text size="sm">{PROFILE_LABELS[app.profile] ?? app.profile}</Text>
       ),
     },
     { key: 'type', header: 'Client type', render: (app) => <Text c="dimmed" size="sm">{app.clientType}</Text> },
@@ -137,7 +136,6 @@ export function ApplicationsPage() {
       render: (app) => (
         <RowMenu
           items={[
-            { label: 'Open', icon: 'arrow-up-right', onClick: () => navigate(`/applications/${app.id}`) },
             {
               label: app.status === 'Disabled' ? 'Enable' : 'Disable',
               icon: 'ban',
@@ -156,7 +154,6 @@ export function ApplicationsPage() {
     <div>
       <PageHeader
         title="Applications"
-        description="OAuth/OIDC software registrations that can sign users in or request tokens."
         actions={
           <Group gap="sm">
             <Button component="a" variant="default" href={`${getOidcAuthority().replace(/\/$/, '')}/playground`}
@@ -200,10 +197,10 @@ export function ApplicationsPage() {
         onPageChange={setPage}
         onPageSizeChange={changePageSize}
         columns={columns}
+        rowLabel={(app) => `Open ${app.displayName}`}
         onRowClick={(app) => navigate(`/applications/${app.id}`)}
         emptyIcon="app-window"
         emptyTitle="No applications"
-        emptyText="Adjust your filters or register an application."
       />
 
       {createOpened && <CreateApplicationModal onClose={createControls.close} />}

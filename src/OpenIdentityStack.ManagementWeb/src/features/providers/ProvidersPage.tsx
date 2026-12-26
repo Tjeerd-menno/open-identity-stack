@@ -1,4 +1,5 @@
-import { Box, Button, Group, Modal, Stack, Switch, Text, TextInput, ThemeIcon } from '@mantine/core';
+import { Modal } from '@/components/Modal';
+import { Box, Button, Group, Stack, Switch, Text, TextInput, ThemeIcon } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
@@ -6,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import type { Provider } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
-import { DataTable, type Column } from '@/components/DataTable';
+import { IdentityPlaceholder, DataTable, type Column } from '@/components/DataTable';
 import { RowMenu } from '@/components/RowMenu';
 import { ErrorState, PageHeader, StatusBadge } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
@@ -37,6 +38,7 @@ export function ProvidersPage() {
     {
       key: 'provider',
       header: 'Provider',
+      placeholder: <IdentityPlaceholder size={36} />,
       render: (provider) => (
         <Group gap="sm" wrap="nowrap">
           <ThemeIcon color="blue" radius="md" size={36} variant="light">
@@ -71,7 +73,6 @@ export function ProvidersPage() {
       render: (provider) => (
         <RowMenu
           items={[
-            { label: 'Open', icon: 'arrow-up-right', onClick: () => navigate(`/providers/${provider.id}`) },
             {
               label: 'Copy provider ID',
               icon: 'copy',
@@ -97,7 +98,6 @@ export function ProvidersPage() {
     <div>
       <PageHeader
         title="Identity providers"
-        description="Upstream OIDC/OAuth providers that can sign your users in."
         actions={
           canWrite ? (
             <Button leftSection={<Icon name="plus" size={16} />} onClick={createControls.open}>
@@ -114,11 +114,11 @@ export function ProvidersPage() {
           columns={columns}
           rows={query.data ?? []}
           getRowKey={(provider) => provider.id}
+          rowLabel={(provider) => `Open ${provider.displayName || provider.name}`}
           onRowClick={(provider) => navigate(`/providers/${provider.id}`)}
           isLoading={query.isLoading}
           emptyIcon="globe"
           emptyTitle="No identity providers"
-          emptyText="Add an upstream provider to let users sign in with it."
         />
       )}
 

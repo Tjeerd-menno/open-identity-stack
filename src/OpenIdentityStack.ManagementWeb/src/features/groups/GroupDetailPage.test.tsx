@@ -36,6 +36,7 @@ it('previews a role mapping without submitting the open group form', async () =>
   await user.click(await screen.findByRole('option', { name: 'Reviewer' }));
   await user.click(screen.getByRole('button', { name: /Preview impact/ }));
   expect(await screen.findByText('orders:invoice:read')).toBeVisible();
+  expect(screen.getAllByRole('dialog')).toHaveLength(1);
   expect(screen.getByText('alice@example.com')).toBeVisible();
   expect(mockApi.roles.previewImpact).toHaveBeenCalledWith('g1', 'add-mapping', 'r1', 1);
   expect(mockApi.groups.addGroupMapping).not.toHaveBeenCalled();

@@ -1,4 +1,7 @@
-import { Alert, Badge, Button, Group, Modal, Select, SimpleGrid, Stack, Table, Text, TextInput } from '@mantine/core';
+import { RowPlaceholders } from '@/components/Loading';
+import { Modal } from '@/components/Modal';
+import { ActionRow } from '@/components/DataTable';
+import { Alert, Button, Group, Select, SimpleGrid, Stack, Table, Text, TextInput } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -60,7 +63,7 @@ function Explanation({ applicationId, resourceId, userId, userName }: { applicat
       : result.data ? <>
         {result.data.permissions.length > 0 && <WhatIfPanel key={result.dataUpdatedAt} applicationId={applicationId} resourceId={resourceId} userId={userId} />}
         <Decisions explanation={result.data} userName={userName} />
-      </> : <Text>Checking access…</Text>}
+      </> : <RowPlaceholders rows={4} columns={4} height={36} />}
   </Stack>;
 }
 
@@ -78,17 +81,17 @@ function Decisions({ explanation: { blocker, permissions, roleSources }, userNam
       {rows.length === 0 ? <Text>No matching registered permission for this resource.</Text> :
         <Table.ScrollContainer minWidth={620}>
           <Table>
-            <Table.Thead><Table.Tr><Table.Th>Permission</Table.Th><Table.Th>Matching active roles</Table.Th><Table.Th>Application ceiling</Table.Th><Table.Th>Result</Table.Th></Table.Tr></Table.Thead>
-            <Table.Tbody>{rows.map((row) => <Table.Tr key={row.permission}>
+            <Table.Thead><Table.Tr><Table.Th>Permission</Table.Th><Table.Th>Matching active roles</Table.Th><Table.Th>Application ceiling</Table.Th><Table.Th>Result</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+            <Table.Tbody>{rows.map((row) => <ActionRow key={row.permission} label={`View paths for ${row.permission}`}
+              onOpen={row.matchingRoles.length ? () => setSelected(row.permission) : undefined}>
               <Table.Td><Text ff="monospace" size="sm">{row.permission}</Text></Table.Td>
               <Table.Td>
                 <Text size="sm">{row.matchingRoles.join(', ') || 'None'}</Text>
-                {row.matchingRoles.length > 0 && <Button variant="subtle" size="compact-xs" px={0}
-                  aria-label={`View paths for ${row.permission}`} onClick={() => setSelected(row.permission)}>View paths</Button>}
               </Table.Td>
               <Table.Td>{row.allowedByClient ? 'Allowed' : 'Blocked'}</Table.Td>
-              <Table.Td><Badge color={row.included ? 'green' : 'gray'}>{row.included ? 'Included' : 'Excluded'}</Badge></Table.Td>
-            </Table.Tr>)}</Table.Tbody>
+              <Table.Td>{row.included ? 'Included' : 'Excluded'}</Table.Td>
+              {!row.matchingRoles.length && <Table.Td />}
+            </ActionRow>)}</Table.Tbody>
           </Table>
         </Table.ScrollContainer>}
       <Modal opened={!!decision} onClose={() => setSelected(null)} title="Permission inheritance" size="xl">

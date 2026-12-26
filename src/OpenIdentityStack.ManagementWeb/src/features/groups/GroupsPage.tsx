@@ -1,4 +1,5 @@
-import { Badge, Box, Button, Group, Modal, Stack, Text, TextInput, Textarea, ThemeIcon } from '@mantine/core';
+import { Modal } from '@/components/Modal';
+import { Box, Button, Group, Stack, Text, TextInput, Textarea, ThemeIcon } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
@@ -7,7 +8,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { GroupListItem } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
-import type { Column } from '@/components/DataTable';
+import { IdentityPlaceholder, type Column } from '@/components/DataTable';
 import { FilterToolbar } from '@/components/FilterToolbar';
 import { PagedTable } from '@/components/ListControls';
 import { RowMenu } from '@/components/RowMenu';
@@ -52,6 +53,7 @@ export function GroupsPage() {
     {
       key: 'group',
       header: 'Group',
+      placeholder: <IdentityPlaceholder size={36} />,
       render: (group) => (
         <Group gap="sm" wrap="nowrap">
           <ThemeIcon color="blue" radius="md" size={36} variant="light">
@@ -59,7 +61,7 @@ export function GroupsPage() {
           </ThemeIcon>
           <Box style={{ minWidth: 0 }}>
             <Text fw={600} size="sm">{group.name}</Text>
-            <Text c="dimmed" size="xs" lineClamp={1}>{group.description ?? '—'}</Text>
+            {group.description && <Text c="dimmed" size="xs" lineClamp={1}>{group.description}</Text>}
           </Box>
         </Group>
       ),
@@ -68,7 +70,7 @@ export function GroupsPage() {
       key: 'members',
       header: 'Members',
       align: 'right',
-      render: (group) => <Badge color="blue" variant="light">{group.memberCount ?? 0}</Badge>,
+      render: (group) => <Text size="sm">{group.memberCount ?? 0}</Text>,
     },
     {
       key: 'mappings',
@@ -84,8 +86,6 @@ export function GroupsPage() {
       render: (group) => (
         <RowMenu
           items={[
-            { label: 'Open', icon: 'arrow-up-right', onClick: () => navigate(`/groups/${group.id}`) },
-            { separator: true },
             { label: 'Delete group', icon: 'trash-2', danger: true, disabled: !canDelete, onClick: () => setPendingDelete(group) },
           ]}
         />
@@ -97,7 +97,6 @@ export function GroupsPage() {
     <div>
       <PageHeader
         title="Groups"
-        description="Collections of users with shared role delegations and external mappings."
         actions={
           canWrite ? (
             <Button leftSection={<Icon name="plus" size={16} />} onClick={createControls.open}>
@@ -123,10 +122,10 @@ export function GroupsPage() {
         onPageChange={setPage}
         onPageSizeChange={changePageSize}
         columns={columns}
+        rowLabel={(group) => `Open ${group.name}`}
         onRowClick={(group) => navigate(`/groups/${group.id}`)}
         emptyIcon="users-round"
         emptyTitle="No groups"
-        emptyText="Adjust your search or create a group."
       />
 
       {createOpened && <CreateGroupModal onClose={createControls.close} />}

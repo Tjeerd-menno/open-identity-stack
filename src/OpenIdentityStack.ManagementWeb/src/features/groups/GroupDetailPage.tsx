@@ -1,11 +1,12 @@
+import { DetailPlaceholder, RowPlaceholders } from '@/components/Loading';
+import { Modal } from '@/components/Modal';
 import {
   Avatar,
-  Badge,
   Box,
   Button,
   Group,
-  Modal,
   Select,
+  Skeleton,
   Stack,
   Tabs,
   Text,
@@ -20,11 +21,11 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import type { Group as GroupModel, GroupMapping, GroupMember } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
-import { DataTable, type Column } from '@/components/DataTable';
+import { IdentityPlaceholder, DataTable, type Column } from '@/components/DataTable';
 import { SearchInput } from '@/components/ListControls';
 import { RowMenu } from '@/components/RowMenu';
 import { ConfirmModal } from '@/components/ConfirmModal';
-import { BackLink, CenteredState, DetailHeader, ErrorState, MetaStrip, SectionCard } from '@/components/primitives';
+import { BackLink, DetailHeader, ErrorState, MetaStrip, SectionCard } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { getAllRoles } from '@/lib/roles';
 import { useAuth } from '@/lib/auth-context';
@@ -92,7 +93,7 @@ export function GroupDetailPage() {
   });
 
   if (groupQuery.isLoading) {
-    return <CenteredState loading title="Loading group…" />;
+    return <DetailPlaceholder title="Members" meta={1} tabs={3} rows={5} columns={3} />;
   }
   if (groupQuery.isError || !groupQuery.data) {
     return <ErrorState message={getApiErrorMessage(groupQuery.error)} />;
@@ -124,8 +125,6 @@ export function GroupDetailPage() {
 
       <MetaStrip
         items={[
-          { label: 'Members', value: memberCount ?? '—' },
-          { label: 'Mappings', value: group.mappingCount ?? mappings.length },
           { label: 'Created', value: formatDateTime(group.createdAt) },
         ]}
       />
@@ -133,7 +132,7 @@ export function GroupDetailPage() {
       <Tabs defaultValue="members" color="blue" keepMounted={false}>
         <Tabs.List mb="lg">
           <Tabs.Tab value="members">Members{memberCount !== undefined ? ` (${memberCount})` : ''}</Tabs.Tab>
-          <Tabs.Tab value="mappings">Mappings ({mappings.length})</Tabs.Tab>
+          <Tabs.Tab value="mappings">Mappings ({mappingsQuery.isLoading ? '…' : mappings.length})</Tabs.Tab>
           <Tabs.Tab value="settings">Settings</Tabs.Tab>
         </Tabs.List>
 
@@ -153,13 +152,13 @@ export function GroupDetailPage() {
         </Tabs.Panel>
 
         <Tabs.Panel value="mappings">
-          <GroupMappingsPanel
+          {mappingsQuery.isLoading ? <RowPlaceholders rows={3} columns={3} height={36} /> : <GroupMappingsPanel
             groupId={groupId}
             mappings={mappings}
             canWrite={canWrite}
             onAdd={addMappingControls.open}
             onRemove={(mapping) => removeMapping.mutate(mapping)}
-          />
+          />}
         </Tabs.Panel>
 
         <Tabs.Panel value="settings">
@@ -209,6 +208,7 @@ function GroupMembersPanel({
     {
       key: 'member',
       header: 'User',
+      placeholder: <IdentityPlaceholder size={34} avatar />,
       render: (member) => (
         <Group gap="sm" wrap="nowrap">
           <Avatar color="blue" name={member.displayName} size={34} radius="xl">
@@ -242,8 +242,6 @@ function GroupMembersPanel({
       render: (member) => (
         <RowMenu
           items={[
-            { label: 'Open user', icon: 'arrow-up-right', onClick: () => navigate(`/users/${member.userId}`) },
-            { separator: true },
             { label: 'Remove from group', icon: 'user-minus', danger: true, disabled: !canManageMembers, onClick: () => onRemoveMember(member) },
           ]}
         />
@@ -257,11 +255,12 @@ function GroupMembersPanel({
         columns={columns}
         rows={members}
         getRowKey={(member) => member.userId}
+        rowLabel={(member) => `Open ${member.displayName}`}
+        onRowClick={(member) => navigate(`/users/${member.userId}`)}
         isLoading={isLoading}
         isRefreshing={isRefreshing}
         emptyIcon="users"
         emptyTitle="No members"
-        emptyText="Add users to this group to grant them its delegated access."
       />
       {(page > 1 || hasNextPage) && (
         <Group justify="space-between" mt="md">
@@ -310,7 +309,6 @@ function GroupMappingsPanel({
   return (
     <SectionCard
       title="External mappings"
-      description="Role and claim mappings that grant access based on upstream group membership."
       right={canWrite ? <Button size="xs" leftSection={<Icon name="plus" size={14} />} onClick={onAdd}>Add mapping</Button> : undefined}
     >
       {mappings.length === 0 ? (
@@ -320,7 +318,7 @@ function GroupMappingsPanel({
           {mappings.map((mapping) => (
             <Group key={mapping.id} justify="space-between" wrap="nowrap" gap="md">
               <Group gap="sm" wrap="nowrap">
-                <Badge color={mapping.type === 'Role' ? 'blue' : 'grape'} variant="light">{mapping.type}</Badge>
+                <Text size="sm">{mapping.type}</Text>
                 <Text className="mw-mono" size="sm">{mapping.value}</Text>
               </Group>
               <Group gap="xs">
@@ -356,7 +354,11 @@ function AddMembersModal({ groupId, onAdded, onClose }: { groupId: string; onAdd
     <Modal opened onClose={onClose} title="Add members" centered>
       <Stack gap="md">
         <SearchInput placeholder="Search users…" value={search} onChange={setSearch} width="100%" />
-        <Stack gap={4}>
+        <Stack gap={4} h={300} style={{ overflowY: 'auto' }} aria-busy={usersQuery.isLoading}>
+          {usersQuery.isLoading && Array.from({ length: 5 }, (_, i) => (
+            <Group key={i} p="xs" grow><IdentityPlaceholder size={32} avatar /><Skeleton maw={64} height={30} /></Group>
+          ))}
+          {usersQuery.isError && <ErrorState message={getApiErrorMessage(usersQuery.error)} />}
           {(usersQuery.data?.items ?? []).map((user) => (
             <Group
               key={user.id}
@@ -390,7 +392,7 @@ function AddMembersModal({ groupId, onAdded, onClose }: { groupId: string; onAdd
               </Button>
             </Group>
           ))}
-          {(usersQuery.data?.items.length ?? 0) === 0 && (
+          {usersQuery.data?.items.length === 0 && (
             <Text c="dimmed" py="sm" size="sm" ta="center">
               No users match your search.
             </Text>
@@ -458,7 +460,6 @@ function AddMappingModal({
           {form.values.type === 'Role' ? (
             <Select
               label="Role"
-              description="The platform role granted to members of this group."
               placeholder={canReadRoles ? 'Select a role' : 'Requires roles:read'}
               searchable
               required
@@ -477,12 +478,12 @@ function AddMappingModal({
               {...form.getInputProps('value')}
             />
           )}
+          {form.values.type === 'Role' && form.values.value && <ChangeImpactButton inline key={form.values.value} subjectId={groupId} change="add-mapping"
+              target={form.values.value} label={rolesQuery.data?.find((role) => role.id === form.values.value)?.displayName ?? form.values.value} />}
           <Group justify="flex-end" gap="sm" mt="xs">
             <Button variant="default" onClick={onClose}>
               Cancel
             </Button>
-            {form.values.type === 'Role' && form.values.value && <ChangeImpactButton subjectId={groupId} change="add-mapping"
-              target={form.values.value} label={rolesQuery.data?.find((role) => role.id === form.values.value)?.displayName ?? form.values.value} />}
             <Button type="submit" loading={mutation.isPending}>
               Add mapping
             </Button>
@@ -543,7 +544,7 @@ function GroupSettings({ group, canWrite, canDelete, onDeleted }: { group: Group
       </SectionCard>
 
       {canDelete && (
-        <SectionCard title="Danger zone" description="Deleting a group removes its delegated access. Members keep their individual roles." danger>
+        <SectionCard title="Delete group" description="Deleting a group removes its delegated access. Members keep their individual roles." danger>
           <Button color="red" variant="light" leftSection={<Icon name="trash-2" size={16} />} onClick={confirmDeleteControls.open}>
             Delete group
           </Button>

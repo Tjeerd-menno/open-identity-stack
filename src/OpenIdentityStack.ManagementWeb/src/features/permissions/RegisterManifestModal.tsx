@@ -1,10 +1,10 @@
+import { Modal } from '@/components/Modal';
 import {
   ActionIcon,
   Alert,
   Box,
   Button,
   Group,
-  Modal,
   SegmentedControl,
   Select,
   Stack,
@@ -140,7 +140,6 @@ export function RegisterManifestModal({ onClose }: { onClose: () => void }) {
         {mode === 'import' ? (
           <TextInput
             label="Manifest endpoint"
-            description="A well-known permissions manifest URL the server will fetch and import."
             placeholder="https://api.example.com/.well-known/permissions"
             leftSection={<Icon name="download" size={15} />}
             value={endpoint}
@@ -150,7 +149,7 @@ export function RegisterManifestModal({ onClose }: { onClose: () => void }) {
           <>
             <TextInput
               label="Application ID"
-              description="A short slug identifying the application (lowercase letters, digits, hyphens)."
+              description="Lowercase letters, digits and hyphens only."
               placeholder="orders-api"
               required
               style={{ fontFamily: 'var(--mw-mono)' }}
@@ -174,7 +173,6 @@ export function RegisterManifestModal({ onClose }: { onClose: () => void }) {
               />
               <TextInput
                 label="Owner ID"
-                description="The user or group that owns the manifest."
                 placeholder="platform-engineering"
                 required
                 value={ownerId}
@@ -185,9 +183,6 @@ export function RegisterManifestModal({ onClose }: { onClose: () => void }) {
             <Box>
               <Text fw={600} size="sm">
                 Declared permissions
-              </Text>
-              <Text c="dimmed" size="xs" mb={6}>
-                The scopes this application exposes for roles to grant.
               </Text>
               <Stack gap="xs">
                 {permissions.map((permission, index) => (

@@ -1,4 +1,6 @@
-import { act, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { Modal } from './Modal';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderManagementWeb } from '@/test/render';
@@ -94,3 +96,51 @@ describe('AdministrativeApprovalDialog', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 });
+
+it('keeps approval inside the current dialog and preserves the form on cancellation', async () => {
+  const user = userEvent.setup();
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    errorCode: 'Forbidden.AdministrativeApproval.AcknowledgementRequired',
+  }), { status: 403 }));
+  globalThis.fetch = fetchMock;
+  renderManagementWeb(
+    <AdministrativeApprovalDialog onReauthenticate={vi.fn()}>
+      <Modal opened title="Assign role" onClose={vi.fn()}>
+        <input aria-label="Role" defaultValue="Reviewer" />
+      </Modal>
+    </AdministrativeApprovalDialog>
+  );
+  let pending!: Promise<unknown>;
+  await act(async () => { pending = api.users.assignUserRole('user', 'role').catch(error => error); });
+  await waitFor(() => expect(screen.getByRole('checkbox')).toHaveFocus());
+  expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  expect(screen.getByRole('button', { name: 'Approve operation' })).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(await pending).toMatchObject({ status: 403 });
+  expect(screen.getByLabelText('Role')).toHaveValue('Reviewer');
+  expect(fetchMock).toHaveBeenCalledOnce();
+});
+
+it('cancels the pending operation when its parent dialog closes', async () => {
+  const user = userEvent.setup();
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    errorCode: 'Forbidden.AdministrativeApproval.AcknowledgementRequired',
+  }), { status: 403 }));
+  globalThis.fetch = fetchMock;
+  renderManagementWeb(
+    <AdministrativeApprovalDialog onReauthenticate={vi.fn()}>
+      <DismissibleDialog />
+    </AdministrativeApprovalDialog>
+  );
+  let pending!: Promise<unknown>;
+  await act(async () => { pending = api.users.assignUserRole('user', 'role').catch(error => error); });
+  await user.click(await screen.findByRole('checkbox'));
+  await user.keyboard('{Escape}');
+  expect(await pending).toMatchObject({ status: 403 });
+  expect(fetchMock).toHaveBeenCalledOnce();
+});
+
+function DismissibleDialog() {
+  const [opened, setOpened] = useState(true);
+  return <Modal opened={opened} onClose={() => setOpened(false)} title="Assign role">Reviewer</Modal>;
+}

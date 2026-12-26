@@ -1,5 +1,6 @@
+import { FieldPlaceholder } from '@/components/Loading';
 import { useState } from 'react';
-import { Alert, Badge, Button, Divider, Group, Loader, Select, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Alert, Button, Divider, Group, Select, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { SectionCard } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
@@ -53,17 +54,19 @@ export function TemplateHistory({ template, dirty, onRestore, onClose }: Props) 
   const stale = current && current.revision !== revision;
   const ready = earlier && before.data && after.data;
   const changed = ready && (before.data.subject !== after.data.subject || before.data.body !== after.data.body);
-  return <SectionCard title="Version history" description="Compare published versions. Restoring publishes a new version and keeps all previous edits.">
+  return <SectionCard title="Version history" description="Restoring publishes a new version and keeps all previous edits.">
     <Stack gap="md">
       <Group justify="space-between">
         <Button variant="default" disabled={restore.isPending} onClick={onClose}>Back to editor</Button>
-        {current && <Badge variant="light" color="teal">Current version {current.number}</Badge>}
+        {current && <Text size="sm">Current version {current.number}</Text>}
       </Group>
       {error && <Alert color="red">{getApiErrorMessage(error)}</Alert>}
-      {dirty && <Alert color="yellow">Your draft is unchanged. Save or discard your edits before restoring a version.</Alert>}
+      {dirty && <Alert color="yellow">Save or discard your edits before restoring a version.</Alert>}
       {stale && <Alert color="yellow">A newer version is available. Reload the editor before restoring.</Alert>}
-      {(versions.isLoading || before.isLoading || after.isLoading) && <Loader size="sm" />}
-      {current && !earlier && <Text c="dimmed">No earlier versions yet. The first save will preserve the initial wording.</Text>}
+      {versions.isLoading && <SimpleGrid cols={{ base: 1, md: 2 }} aria-busy>
+        <FieldPlaceholder /><FieldPlaceholder />
+      </SimpleGrid>}
+      {current && !earlier && <Text c="dimmed">No earlier versions.</Text>}
       {current && earlier && <>
         <SimpleGrid cols={{ base: 1, md: 2 }}>
           <Stack gap="xs">
@@ -83,6 +86,9 @@ export function TemplateHistory({ template, dirty, onRestore, onClose }: Props) 
             <Attribution version={later} />
           </Stack>
         </SimpleGrid>
+        {(before.isLoading || after.isLoading) && <SimpleGrid cols={{ base: 1, md: 2 }} aria-busy>
+          <FieldPlaceholder height={140} /><FieldPlaceholder height={140} />
+        </SimpleGrid>}
         {ready && <>
           <Divider />
           {!changed && <Text size="sm" c="dimmed">Both versions have identical wording.</Text>}

@@ -1,4 +1,6 @@
-import { Badge, Box, Button, Code, Group, Modal, Select, Stack, Tabs, Text, TextInput, Textarea } from '@mantine/core';
+import { DetailPlaceholder, RowPlaceholders } from '@/components/Loading';
+import { Modal } from '@/components/Modal';
+import { Badge, Box, Button, Code, Group, Select, Stack, Tabs, Text, TextInput, Textarea } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
@@ -14,7 +16,7 @@ import type {
 } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
 import { DataTable, type Column } from '@/components/DataTable';
-import { BackLink, CenteredState, DetailHeader, ErrorState, MetaStrip, SectionCard, StatusBadge } from '@/components/primitives';
+import { BackLink, DetailHeader, ErrorState, MetaStrip, SectionCard, StatusBadge } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { applicationPermissionsAdmin, applicationPermissionsWrite } from '@/lib/generated-permissions';
@@ -83,7 +85,7 @@ export function PermissionsDetailPage() {
   });
 
   if (query.isLoading) {
-    return <CenteredState loading title="Loading application…" />;
+    return <DetailPlaceholder title="Declared permissions" meta={2} tabs={canAdmin ? 5 : 3} rows={5} columns={3} />;
   }
   if (query.isError || !query.data) {
     return <ErrorState message={getApiErrorMessage(query.error)} />;
@@ -104,7 +106,6 @@ export function PermissionsDetailPage() {
 
       <MetaStrip
         items={[
-          { label: 'Permissions', value: app.permissions.length },
           { label: 'Owner', value: `${app.ownerType}` },
           { label: 'Manifest', value: app.manifestVersion ?? '—' },
         ]}
@@ -246,7 +247,6 @@ function RegistrationSettings({ app, canWrite, onSaved }: { app: RegisteredAppli
           <Textarea label="Description" autosize minRows={2} disabled={!canWrite} {...form.getInputProps('description')} />
           <TextInput
             label="Manifest base URL"
-            description="Base URL used when importing this application's permission manifest."
             placeholder="https://api.example.com"
             disabled={!canWrite}
             {...form.getInputProps('manifestBaseUrl')}
@@ -280,7 +280,7 @@ function DeclaredPermissionsPanel({ app, canWrite, onAdd }: { app: RegisteredApp
       key: 'category',
       header: 'Category',
       render: (permission) => permission.category
-        ? <Badge color="gray" variant="outline">{permission.category}</Badge>
+        ? <Text size="sm">{permission.category}</Text>
         : <Text c="dimmed" size="sm">—</Text>,
     },
   ];
@@ -288,7 +288,6 @@ function DeclaredPermissionsPanel({ app, canWrite, onAdd }: { app: RegisteredApp
   return (
     <SectionCard
       title="Declared permissions"
-      description="Scopes this application declares for roles to grant."
       right={canWrite ? <Button size="xs" leftSection={<Icon name="plus" size={14} />} onClick={onAdd}>Add permission</Button> : undefined}
     >
       {app.description && <Text c="dimmed" mb="md" size="sm">{app.description}</Text>}
@@ -298,7 +297,6 @@ function DeclaredPermissionsPanel({ app, canWrite, onAdd }: { app: RegisteredApp
         getRowKey={(permission) => permission.id}
         emptyIcon="list-checks"
         emptyTitle="No permissions declared"
-        emptyText="This application has not declared any permissions yet."
         minWidth={560}
       />
     </SectionCard>
@@ -327,7 +325,7 @@ function MaintainersPanel({
     {
       key: 'type',
       header: 'Type',
-      render: (maintainer) => <Badge color={maintainer.principalType === 'Group' ? 'grape' : 'blue'} variant="light">{maintainer.principalType}</Badge>,
+      render: (maintainer) => <Text size="sm">{maintainer.principalType}</Text>,
     },
     {
       key: 'actions',
@@ -408,7 +406,7 @@ function AddMaintainerCard({ app, onChanged }: { app: RegisteredApplication; onC
   });
 
   return (
-    <SectionCard title="Add maintainer" description="Grant a user or group permission to manage this application's manifest.">
+    <SectionCard title="Add maintainer">
       <form onSubmit={form.onSubmit((values) => add.mutate(values))}>
         <Group align="flex-end" gap="sm" wrap="nowrap">
           <Select
@@ -525,13 +523,11 @@ function AddPermissionModal({ app, onAdded, onClose }: { app: RegisteredApplicat
 }
 
 function PermissionHistoryPanel({ data, isLoading }: { data: ApplicationPermissionHistory | undefined; isLoading: boolean }) {
-  if (isLoading) return <Text c="dimmed" size="sm">Loading…</Text>;
-
   const removed = data?.removedPermissions ?? [];
 
   return (
-    <SectionCard title="Removed permissions" description="Permissions that were once declared but have since been removed.">
-      {removed.length === 0 ? (
+    <SectionCard title="Removed permissions">
+      {isLoading ? <RowPlaceholders rows={3} columns={2} /> : removed.length === 0 ? (
         <Text c="dimmed" size="sm">No removed permissions on record.</Text>
       ) : (
         <Stack gap="xs">
@@ -552,8 +548,6 @@ function PermissionHistoryPanel({ data, isLoading }: { data: ApplicationPermissi
 }
 
 function PermissionDiagnosticsPanel({ data, isLoading }: { data: PermissionDiagnostics | undefined; isLoading: boolean }) {
-  if (isLoading) return <Text c="dimmed" size="sm">Loading…</Text>;
-
   const issues = data?.issues ?? [];
 
   return (
@@ -561,7 +555,7 @@ function PermissionDiagnosticsPanel({ data, isLoading }: { data: PermissionDiagn
       title="Diagnostics"
       description="Role assignments that reference permissions no longer declared by any registered application."
     >
-      {issues.length === 0 ? (
+      {isLoading ? <RowPlaceholders rows={3} columns={3} /> : issues.length === 0 ? (
         <Text c="dimmed" size="sm">No diagnostic issues found.</Text>
       ) : (
         <Stack gap="xs">

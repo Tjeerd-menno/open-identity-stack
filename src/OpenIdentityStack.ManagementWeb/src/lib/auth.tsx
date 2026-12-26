@@ -255,7 +255,7 @@ function OidcAuthProvider({ children }: { children: ReactNode }) {
     );
   }
 
-  return <AuthContextProvider value={value}>{children}<AdministrativeApprovalDialog onReauthenticate={reauthenticate} /></AuthContextProvider>;
+  return <AuthContextProvider value={value}><AdministrativeApprovalDialog onReauthenticate={reauthenticate}>{children}</AdministrativeApprovalDialog></AuthContextProvider>;
 }
 
 function getFallbackDisplayName(user: User | null): string {
