@@ -75,10 +75,10 @@ public sealed class UserManagementTests : ManagementWebPageTest
     {
         await GotoAsync("/users");
         await Page.GetByRole(AriaRole.Heading, new() { Name = "Users", Exact = true }).WaitForAsync();
-        await Page.GetByText(new Regex("Accounts, status, roles", RegexOptions.IgnoreCase)).WaitForAsync();
 
         // Search to isolate the seeded user, then open the detail page.
         await Page.GetByLabel("Search users").FillAsync(_adaName);
+        await Page.GetByRole(AriaRole.Button, new() { Name = $"Open {_adaName}", Exact = true }).WaitForAsync();
         await Page.GetByText(_adaName).ClickAsync();
         await Page.WaitForURLAsync(new Regex($"/users/{_adaId}$"));
         await Page.GetByRole(AriaRole.Heading, new() { Name = _adaName, Exact = true }).WaitForAsync();
