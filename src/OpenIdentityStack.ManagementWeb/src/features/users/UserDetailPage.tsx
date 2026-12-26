@@ -1,4 +1,6 @@
-import { ActionIcon, Badge, Box, Button, Group, Modal, PasswordInput, Select, Stack, Tabs, Text, TextInput } from '@mantine/core';
+import { DetailPlaceholder, FieldPlaceholder, RowPlaceholders } from '@/components/Loading';
+import { Modal } from '@/components/Modal';
+import { ActionIcon, Box, Button, Group, PasswordInput, Select, Skeleton, Stack, Tabs, Text, TextInput } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
@@ -7,7 +9,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router';
 import type { RoleListItem, UpstreamIdentity, User, UserGroup, UserRoleListItem } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
-import { BackLink, CenteredState, DetailHeader, ErrorState, FieldRow, MetaStrip, SectionCard, StatusBadge } from '@/components/primitives';
+import { BackLink, DetailHeader, ErrorState, FieldRow, SectionCard, StatusBadge } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import {
@@ -112,7 +114,10 @@ export function UserDetailPage() {
   });
 
   if (userQuery.isLoading) {
-    return <CenteredState loading title="Loading user…" />;
+    return <DetailPlaceholder title="Profile" meta={0} tabs={2 + Number(canReadRoles) + Number(canReadGroups)} rows={6} avatar>
+      <FieldPlaceholder />
+      {canWrite && <Group justify="flex-end" my="md"><Skeleton width={120} height={36} /></Group>}
+    </DetailPlaceholder>;
   }
   if (userQuery.isError || !userQuery.data) {
     return <ErrorState message={getApiErrorMessage(userQuery.error)} />;
@@ -136,6 +141,7 @@ export function UserDetailPage() {
       roles={roles}
       groups={groups}
       identities={identities}
+      loading={{ roles: rolesQuery.isLoading, groups: groupsQuery.isLoading, identities: identitiesQuery.isLoading }}
       availableRoles={allRolesQuery.data ?? []}
       isAssigningRole={assignRole.isPending}
       onAssignRole={(roleId, minutes, reason, onSuccess) => assignRole.mutate({ roleId, minutes, reason }, { onSuccess })}
@@ -165,6 +171,7 @@ type UserDetailViewProps = {
   roles: UserRoleListItem[];
   groups: UserGroup[];
   identities: UpstreamIdentity[];
+  loading: { roles: boolean; groups: boolean; identities: boolean };
   availableRoles: RoleListItem[];
   isAssigningRole: boolean;
   onAssignRole: (roleId: string, minutes: number, reason: string, onSuccess: () => void) => void;
@@ -181,7 +188,7 @@ type UserDetailViewProps = {
 };
 
 function UserDetailView(props: UserDetailViewProps) {
-  const { user, canWrite, canDisableUser, canReadRoles, canReadGroups, roles, groups } = props;
+  const { user, canWrite, canDisableUser } = props;
   // Enabling a disabled account is authorized with users:write; disabling needs users:disable.
   const canToggleStatus = user.status === 'Disabled' ? canWrite : canDisableUser;
 
@@ -195,7 +202,6 @@ function UserDetailView(props: UserDetailViewProps) {
         badge={<StatusBadge status={user.status} />}
         actions={<UserHeaderActions {...props} canToggleStatus={canToggleStatus} />}
       />
-      <MetaStrip items={getUserMetaItems(user, canReadRoles, canReadGroups, roles.length, groups.length)} />
       <UserDetailTabs {...props} />
       {props.resetOpened && <ResetPasswordModal userId={props.userId} userName={user.displayName} onClose={props.onCloseReset} />}
     </div>
@@ -229,15 +235,6 @@ function UserHeaderActions({
   );
 }
 
-function getUserMetaItems(user: User, canReadRoles: boolean, canReadGroups: boolean, roleCount: number, groupCount: number) {
-  return [
-    ...(canReadRoles ? [{ label: 'Roles', value: roleCount }] : []),
-    ...(canReadGroups ? [{ label: 'Groups', value: groupCount }] : []),
-    { label: 'MFA', value: user.mfaEnabled ? 'On' : 'Off' },
-    { label: 'Created', value: formatDateTime(user.createdAt) },
-  ];
-}
-
 function UserDetailTabs(props: UserDetailViewProps) {
   const { user, canWrite, canReadRoles, canReadGroups, roles, groups, identities } = props;
 
@@ -245,14 +242,14 @@ function UserDetailTabs(props: UserDetailViewProps) {
     <Tabs defaultValue="profile" color="blue" keepMounted={false}>
       <Tabs.List mb="lg">
         <Tabs.Tab value="profile">Profile</Tabs.Tab>
-        {canReadRoles && <Tabs.Tab value="roles">Roles ({roles.length})</Tabs.Tab>}
-        {canReadGroups && <Tabs.Tab value="groups">Groups ({groups.length})</Tabs.Tab>}
-        <Tabs.Tab value="identities">Upstream identities ({identities.length})</Tabs.Tab>
+        {canReadRoles && <Tabs.Tab value="roles">Roles ({props.loading.roles ? '…' : roles.length})</Tabs.Tab>}
+        {canReadGroups && <Tabs.Tab value="groups">Groups ({props.loading.groups ? '…' : groups.length})</Tabs.Tab>}
+        <Tabs.Tab value="identities">Upstream identities ({props.loading.identities ? '…' : identities.length})</Tabs.Tab>
       </Tabs.List>
       <Tabs.Panel value="profile"><ProfileCard user={user} canWrite={canWrite} /></Tabs.Panel>
-      {canReadRoles && <Tabs.Panel value="roles"><UserRolesPanel {...props} /></Tabs.Panel>}
-      {canReadGroups && <Tabs.Panel value="groups"><UserGroupsPanel groups={groups} /></Tabs.Panel>}
-      <Tabs.Panel value="identities"><UserIdentitiesPanel {...props} /></Tabs.Panel>
+      {canReadRoles && <Tabs.Panel value="roles">{props.loading.roles ? <RowPlaceholders rows={3} columns={2} height={36} /> : <UserRolesPanel {...props} />}</Tabs.Panel>}
+      {canReadGroups && <Tabs.Panel value="groups">{props.loading.groups ? <RowPlaceholders rows={3} columns={2} height={36} /> : <UserGroupsPanel groups={groups} />}</Tabs.Panel>}
+      <Tabs.Panel value="identities">{props.loading.identities ? <RowPlaceholders rows={3} columns={2} height={36} /> : <UserIdentitiesPanel {...props} />}</Tabs.Panel>
     </Tabs>
   );
 }
@@ -275,7 +272,6 @@ function UserRolesPanel({
   return (
     <SectionCard
       title="Assigned roles"
-      description="Platform roles assigned directly to this user. Members inherit the permissions of every assigned role."
     >
       {canAssignRoles && <Stack gap="xs" mb="md">
         <Group gap="xs" align="end">
@@ -312,7 +308,7 @@ function UserRolesPanel({
           {roles.map((role, index) => (
             <Group key={role.id} justify="space-between" wrap="nowrap" py="sm" style={{ borderBottom: index === roles.length - 1 ? undefined : '1px solid var(--mw-border)' }}>
               <Group gap="sm" wrap="nowrap">
-                <Badge color="blue" variant="light">{role.displayName}</Badge>
+                <Text size="sm">{role.displayName}</Text>
                 {role.assignedUntil && <Text size="sm" c="orange">Temporary · expires {formatDateTime(role.assignedUntil)}</Text>}
                 {role.isSystemRole && <Text c="dimmed" size="xs">System role</Text>}
               </Group>
@@ -353,7 +349,7 @@ function UserGroupsPanel({ groups }: { groups: UserGroup[] }) {
 
 function UserIdentitiesPanel({ identities, canWrite, isUnlinkingIdentity, unlinkingProviderId, onUnlinkIdentity }: UserDetailViewProps) {
   return (
-    <SectionCard title="Upstream identities" description="Federated accounts linked to this user.">
+    <SectionCard title="Upstream identities">
       <Text c="dimmed" size="sm" mb="md">Linking an existing account requires proof of account ownership. This workflow is not yet available.</Text>
       {identities.length === 0 ? (
         <Text c="dimmed" size="sm">No linked upstream identities.</Text>
@@ -463,13 +459,10 @@ function ResetPasswordModal({ userId, userName, onClose }: { userId: string; use
   });
 
   return (
-    <Modal opened onClose={onClose} title="Reset password" centered>
+    <Modal opened onClose={onClose} title={`Reset password for ${userName}`} centered>
       <form onSubmit={form.onSubmit((values) => mutation.mutate(values))}>
         <Stack gap="md">
-          <Text c="dimmed" size="sm">
-            Set a new temporary password for {userName}. They should change it at next sign-in.
-          </Text>
-          <PasswordInput label="New temporary password" required {...form.getInputProps('newPassword')} />
+          <PasswordInput label="New temporary password" description="Change at next sign-in." required {...form.getInputProps('newPassword')} />
           <Group justify="flex-end" gap="sm" mt="xs">
             <Button variant="default" onClick={onClose}>
               Cancel

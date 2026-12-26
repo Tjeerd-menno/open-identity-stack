@@ -1,14 +1,15 @@
+import { Drawer } from '@/components/Modal';
+import { ActionRow } from '@/components/DataTable';
 import { useState } from 'react';
-import { Alert, Badge, Button, Drawer, Group, Loader, Pagination, Select, Stack, Table, Text } from '@mantine/core';
+import { Alert, Button, Group, Skeleton, Pagination, Select, Stack, Table, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { PageHeader, SectionCard } from '@/components/primitives';
+import { PageHeader, SectionCard, StatusBadge } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 
 type Delivery = Awaited<ReturnType<typeof api.settings.getMailHistory>>['items'][number];
-const colors = { pending: 'blue', sent: 'teal', failed: 'red', skipped: 'gray' };
 const filters = [
   { value: 'all', label: 'All statuses' },
   { value: 'failed', label: 'Failed' },
@@ -51,25 +52,27 @@ export default function MailHistoryPage() {
       </Group>
     </Group>
     {history.error && <Alert color="red" title="Unable to refresh history">{getApiErrorMessage(history.error)}</Alert>}
-    {history.isLoading && <Loader />}
     {data && !data.enabled && <Alert color="yellow">Delivery is paused. Only test emails can be sent or retried.</Alert>}
-    {data && <SectionCard title={`Deliveries (${data.total})`} description="Newest requests first. Inspect a delivery to see timing, errors and retry options.">
+    {(data || history.isLoading) && <SectionCard title={data ? `Deliveries (${data.total})` : 'Deliveries'}>
       <Stack>
-        {data.items.length === 0 ? <Text c="dimmed">No deliveries on this page.</Text> :
+        {data?.items.length === 0 ? <Text c="dimmed">No deliveries on this page.</Text> :
           <Table.ScrollContainer minWidth={720}>
             <Table highlightOnHover verticalSpacing="sm">
               <Table.Thead><Table.Tr>
                 {['Notification', 'Recipient', 'Status', 'Queued', ''].map(name => <Table.Th key={name}>{name}</Table.Th>)}
               </Table.Tr></Table.Thead>
-              <Table.Tbody>
-                {data.items.map(row => <Table.Tr key={row.id}>
+              <Table.Tbody aria-busy={history.isLoading}>
+                {history.isLoading && Array.from({ length: 5 }, (_, i) => <Table.Tr key={i}>
+                  {Array.from({ length: 4 }, (_, j) => <Table.Td key={j}><Skeleton height={16} width="80%" /></Table.Td>)}
+                  <Table.Td px="xs"><Skeleton width={28} height={28} /></Table.Td>
+                </Table.Tr>)}
+                {data?.items.map(row => <ActionRow key={row.id} label={`Inspect ${row.kind} for ${row.recipient}`}
+                  onOpen={() => { retry.reset(); setSelected(row.id); }}>
                   <Table.Td>{row.kind}</Table.Td>
                   <Table.Td style={{ overflowWrap: 'anywhere', maxWidth: 310 }}>{row.recipient}</Table.Td>
-                  <Table.Td><Badge variant="light" color={colors[row.status]}>{row.status}</Badge></Table.Td>
+                  <Table.Td><StatusBadge status={row.status} /></Table.Td>
                   <Table.Td>{formatDateTime(row.queuedAt)}</Table.Td>
-                  <Table.Td><Button variant="subtle" size="compact-sm" aria-label={`Inspect ${row.kind} for ${row.recipient}`}
-                    onClick={() => { retry.reset(); setSelected(row.id); }}>Inspect</Button></Table.Td>
-                </Table.Tr>)}
+                </ActionRow>)}
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>}
@@ -80,7 +83,7 @@ export default function MailHistoryPage() {
       {item && <Stack>
         <Group justify="space-between">
           <Text fw={600}>{item.kind}</Text>
-          <Badge color={colors[item.status]}>{item.status}</Badge>
+          <StatusBadge status={item.status} />
         </Group>
         <Text style={{ overflowWrap: 'anywhere' }}>{item.recipient}</Text>
         {item.lastError && <Alert color={item.status === 'failed' ? 'red' : 'gray'}

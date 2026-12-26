@@ -6,7 +6,6 @@ import {
   Button,
   Card,
   Group,
-  Loader,
   Stack,
   Text,
   ThemeIcon,
@@ -45,44 +44,6 @@ export function PageHeader({
         </Group>
       )}
     </Group>
-  );
-}
-
-/* ---------------- Stat tile ---------------- */
-export function StatCard({
-  label,
-  value,
-  delta,
-  icon,
-  color = 'blue',
-}: {
-  label: string;
-  value: ReactNode;
-  delta?: string;
-  icon: IconName;
-  color?: MantineColor;
-}) {
-  return (
-    <Card padding="lg" style={{ flex: 1, minWidth: 0 }}>
-      <Group align="flex-start" justify="space-between" wrap="nowrap">
-        <Box style={{ minWidth: 0 }}>
-          <Text c="dimmed" fw={500} size="sm">
-            {label}
-          </Text>
-          <Title order={2} mt={6} style={{ letterSpacing: '-0.5px' }}>
-            {value}
-          </Title>
-          {delta && (
-            <Text c="dimmed" mt={4} size="xs">
-              {delta}
-            </Text>
-          )}
-        </Box>
-        <ThemeIcon color={color} radius="md" size={40} variant="light">
-          <Icon name={icon} size={20} />
-        </ThemeIcon>
-      </Group>
-    </Card>
   );
 }
 
@@ -149,11 +110,8 @@ export function FieldRow({ label, value, mono, last }: { label: string; value: R
 
 /* ---------------- Status badge ---------------- */
 const STATUS_COLORS: Record<string, MantineColor> = {
-  active: 'green',
-  enabled: 'green',
-  available: 'green',
-  verified: 'green',
   disabled: 'gray',
+  inactive: 'gray',
   pendingverification: 'yellow',
   pending: 'yellow',
   invited: 'blue',
@@ -163,26 +121,25 @@ const STATUS_COLORS: Record<string, MantineColor> = {
   revoked: 'red',
   error: 'red',
   failed: 'red',
+  skipped: 'gray',
 };
 
 export function StatusBadge({ status, color, ...rest }: { status: string; color?: MantineColor } & BadgeProps) {
+  const key = status.toLowerCase().replace(/\s+/g, '');
+  const tone = color ?? STATUS_COLORS[key];
+  const label = key === 'pendingverification' ? 'Pending verification' : key === 'loggedout' ? 'Logged out' : status;
+  if (!tone) return <Text component="span" size="sm">{status}</Text>;
   return (
-    <Badge color={color ?? STATUS_COLORS[status.toLowerCase().replace(/\s+/g, '')] ?? 'gray'} variant="light" {...rest}>
-      {status}
+    <Badge color={tone} variant="light" {...rest}>
+      {label}
     </Badge>
   );
-}
-
-/* ---------------- Spinner ---------------- */
-export function Spinner({ size = 'sm' }: { size?: number | string }) {
-  return <Loader size={size} color="blue" />;
 }
 
 /* ---------------- Centered system states ---------------- */
 export function CenteredState({
   icon,
   iconColor = 'gray',
-  loading,
   title,
   text,
   actions,
@@ -190,7 +147,6 @@ export function CenteredState({
 }: {
   icon?: IconName;
   iconColor?: MantineColor;
-  loading?: boolean;
   title: string;
   text?: string;
   actions?: ReactNode;
@@ -199,13 +155,9 @@ export function CenteredState({
   return (
     <Card padding="xl" mih={minHeight} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <Stack align="center" gap="xs" ta="center">
-        {loading ? (
-          <Loader color="blue" size="lg" />
-        ) : (
-          <ThemeIcon color={iconColor} radius="md" size={52} variant="light">
-            <Icon name={icon ?? 'circle-alert'} size={26} />
-          </ThemeIcon>
-        )}
+        <ThemeIcon color={iconColor} radius="md" size={52} variant="light">
+          <Icon name={icon ?? 'circle-alert'} size={26} />
+        </ThemeIcon>
         <Text fw={700} mt="xs" size="lg">
           {title}
         </Text>
@@ -310,7 +262,7 @@ export function MetaStrip({ items }: { items: Array<{ label: string; value: Reac
   );
 }
 
-export function ErrorState({ title = 'Something went wrong', message }: { title?: string; message: string }) {
+export function ErrorState({ title = 'Request failed', message }: { title?: string; message: string }) {
   return (
     <Alert color="red" icon={<Icon name="circle-alert" size={18} />} title={title} variant="light">
       {message}

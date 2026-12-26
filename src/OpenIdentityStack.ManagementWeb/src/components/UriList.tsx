@@ -18,7 +18,7 @@ export function UriList({
   error,
 }: {
   label: string;
-  description: string;
+  description?: string;
   values: string[];
   onChange: (values: string[]) => void;
   placeholder: string;
@@ -65,9 +65,7 @@ export function UriList({
       <Text fw={600} size="sm">
         {label}
       </Text>
-      <Text c="dimmed" size="xs" mb={6}>
-        {description}
-      </Text>
+      {description && <Text c="dimmed" size="xs" mb={6}>{description}</Text>}
       <Stack gap="xs">
         {rowKeys.map((rowKey, index) => {
           const value = values[index] ?? '';

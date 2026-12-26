@@ -1,4 +1,5 @@
-import { Button, Group, Modal, Stack, Text, ThemeIcon } from '@mantine/core';
+import { Modal } from '@/components/Modal';
+import { Button, Group, Stack, Text, ThemeIcon } from '@mantine/core';
 import { Icon } from './Icon';
 
 export function ConfirmModal({

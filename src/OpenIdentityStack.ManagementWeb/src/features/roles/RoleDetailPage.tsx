@@ -1,4 +1,5 @@
-import { ActionIcon, Badge, Button, Group, Select, Stack, Tabs, Text, TextInput, Textarea } from '@mantine/core';
+import { DetailPlaceholder } from '@/components/Loading';
+import { ActionIcon, Button, Group, Select, Stack, Tabs, Text, TextInput, Textarea } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
@@ -9,7 +10,7 @@ import type { Role } from '@openidentitystack/admin-api-client';
 import { ChangeImpactButton } from '@/components/ChangeImpactButton';
 import { Icon } from '@/components/Icon';
 import { ConfirmModal } from '@/components/ConfirmModal';
-import { BackLink, CenteredState, DetailHeader, ErrorState, MetaStrip, SectionCard } from '@/components/primitives';
+import { BackLink, DetailHeader, ErrorState, MetaStrip, SectionCard } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { rolesDelete, rolesWrite } from '@/lib/generated-permissions';
@@ -36,7 +37,7 @@ export function RoleDetailPage() {
   const roleQuery = useQuery({ queryKey: ['role', roleId], queryFn: () => api.roles.getRole(roleId) });
 
   if (roleQuery.isLoading) {
-    return <CenteredState loading title="Loading role…" />;
+    return <DetailPlaceholder title="Platform permissions" meta={2} tabs={2} rows={4} />;
   }
   if (roleQuery.isError || !roleQuery.data) {
     return <ErrorState message={getApiErrorMessage(roleQuery.error)} />;
@@ -53,18 +54,10 @@ export function RoleDetailPage() {
         icon="shield"
         title={role.displayName}
         description={role.description ?? role.name}
-        badge={
-          role.isSystemRole ? (
-            <Badge color="gray" variant="outline">
-              System
-            </Badge>
-          ) : undefined
-        }
       />
 
       <MetaStrip
         items={[
-          { label: 'Permissions', value: role.permissions.length },
           { label: 'Type', value: role.isSystemRole ? 'System' : 'Custom' },
           { label: 'Status', value: role.isActive ? 'Active' : 'Inactive' },
         ]}
@@ -138,7 +131,6 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
   return (
     <SectionCard
       title="Platform permissions"
-      description="Console RBAC actions this role grants across the admin domains."
       right={
         canEdit ? (
           <Group gap="xs">
@@ -177,28 +169,14 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
               <Group gap={6}>
                 {family.items.map((item) => (
                   <Group key={item.key} gap={4}>
-                  <Badge
-                    color="green"
-                    size="sm"
-                    variant="light"
-                    leftSection={<Icon name="check" size={12} />}
-                    rightSection={
-                      canEdit ? (
-                        <ActionIcon
-                          aria-label={`Remove ${item.key}`}
-                          color="green"
-                          size="xs"
-                          variant="transparent"
-                          onClick={() => save.mutate(role.permissions.filter((permission) => permission !== item.key))}
-                        >
-                          <Icon name="x" size={11} />
-                        </ActionIcon>
-                      ) : undefined
-                    }
-                  >
-                    {item.action}
-                  </Badge>
-                  {canEdit && <ChangeImpactButton subjectId={role.id} change="remove-permission" target={item.key} label={item.key} />}
+                    <Text size="sm">{item.action}</Text>
+                    {canEdit && (
+                      <ActionIcon aria-label={`Remove ${item.key}`} color="gray" size="xs" variant="subtle"
+                        onClick={() => save.mutate(role.permissions.filter((permission) => permission !== item.key))}>
+                        <Icon name="x" size={11} />
+                      </ActionIcon>
+                    )}
+                    {canEdit && <ChangeImpactButton subjectId={role.id} change="remove-permission" target={item.key} label={item.key} />}
                   </Group>
                 ))}
               </Group>
@@ -281,7 +259,7 @@ function RoleSettings({ role, canWrite, canDelete, onDeleted }: {
       </SectionCard>
 
       {canDelete && (
-        <SectionCard title="Danger zone" description="Deleting a role removes the permissions it grants from its members." danger>
+        <SectionCard title="Delete role" description="Deleting a role removes the permissions it grants from its members." danger>
           <Button
             color="red"
             variant="light"

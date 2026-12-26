@@ -72,7 +72,7 @@ export function FilterToolbar({ noun, search, onSearch, filters = [], rows, onRo
       </Group>
 
       <Group align="center" gap="xs" mt="sm" wrap="wrap" mih={26}>
-        {applied.length > 0 ? (
+        {applied.length > 0 && (
           <>
             <Text c="dimmed" fw={500} size="sm">
               Filters
@@ -119,10 +119,6 @@ export function FilterToolbar({ noun, search, onSearch, filters = [], rows, onRo
               Clear all
             </Text>
           </>
-        ) : (
-          <Text c="dimmed" size="sm">
-            No filters applied
-          </Text>
         )}
         <Box style={{ flex: 1 }} />
         {typeof count === 'number' && (

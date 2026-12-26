@@ -1,5 +1,6 @@
+import { DetailPlaceholder } from '@/components/Loading';
 import { ProviderIdentityInventory } from './ProviderIdentityInventory';
-import { Badge, Button, Group, PasswordInput, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
+import { Button, Group, PasswordInput, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
@@ -8,7 +9,7 @@ import { useNavigate, useParams } from 'react-router';
 import type { Provider } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
 import { ConfirmModal } from '@/components/ConfirmModal';
-import { BackLink, CenteredState, DetailHeader, ErrorState, FieldRow, MetaStrip, SectionCard, StatusBadge } from '@/components/primitives';
+import { BackLink, DetailHeader, ErrorState, FieldRow, MetaStrip, SectionCard, StatusBadge } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { providersDelete, providersWrite, usersRead } from '@/lib/generated-permissions';
@@ -74,7 +75,7 @@ export function ProviderDetailPage() {
   });
 
   if (providerQuery.isLoading) {
-    return <CenteredState loading title="Loading provider…" />;
+    return <DetailPlaceholder title="Connection" meta={2} tabs={2} rows={4} />;
   }
   if (providerQuery.isError || !providerQuery.data) {
     return <ErrorState message={getApiErrorMessage(providerQuery.error)} />;
@@ -159,10 +160,8 @@ function ProviderDetailContent({
       />
       <MetaStrip
         items={[
-          { label: 'Status', value: provider.status },
           { label: 'JIT provisioning', value: provider.jitProvisioningEnabled ? 'On' : 'Off' },
           { label: 'Scopes', value: provider.scopes.length },
-          { label: 'Created', value: formatDateTime(provider.createdAt) },
         ]}
       />
       <Tabs defaultValue="connection" color="blue" keepMounted={false}>
@@ -202,12 +201,12 @@ function ProviderConnectionPanel({ provider, providerId, canReadUsers }: { provi
         <FieldRow label="Created" value={formatDateTime(provider.createdAt)} last />
       </SectionCard>
       {canReadUsers && <ProviderIdentityInventory key={providerId} providerId={providerId} />}
-      <SectionCard title="Scopes" description="Scopes requested from this provider during sign-in.">
+      <SectionCard title="Scopes">
         <Group gap="xs">
           {provider.scopes.length === 0 ? (
             <Text c="dimmed" size="sm">No scopes configured.</Text>
           ) : (
-            provider.scopes.map((scope) => <Badge key={scope} color="blue" variant="light" style={{ fontFamily: 'var(--mw-mono)' }}>{scope}</Badge>)
+            provider.scopes.map((scope) => <Text key={scope} className="mw-mono" size="sm">{scope}</Text>)
           )}
         </Group>
       </SectionCard>
@@ -302,7 +301,7 @@ function ProviderProvisioningCard({ provider, canWrite, isPending, onChange }: {
 
 function ProviderDangerZone({ onDelete }: { onDelete: () => void }) {
   return (
-    <SectionCard title="Danger zone" description="Deleting a provider prevents its users from signing in with it." danger>
+    <SectionCard title="Delete provider" description="Deleting a provider prevents its users from signing in with it." danger>
       <Button color="red" variant="light" leftSection={<Icon name="trash-2" size={16} />} onClick={onDelete}>Delete provider</Button>
     </SectionCard>
   );
@@ -393,7 +392,7 @@ function ProviderConfigForm({ provider, canWrite, onSaved }: { provider: Provide
   });
 
   return (
-    <SectionCard title="Configuration" description="Connection details used when signing users in with this provider.">
+    <SectionCard title="Configuration">
       <form onSubmit={form.onSubmit((values) => save.mutate(values))}>
         <Stack gap="md">
           <TextInput label="Display name" disabled={!canWrite} {...form.getInputProps('displayName')} />

@@ -43,3 +43,12 @@ pre,
   animation: mw-spin 0.7s linear infinite;
   display: inline-flex;
 }
+
+.mw-action-row {
+  cursor: pointer;
+}
+
+.mw-action-row:is(:hover, :focus-within),
+.mw-domain-link:hover {
+  background: var(--mw-surface-sunken);
+}

@@ -1,4 +1,5 @@
-import { Alert, Badge, Button, Checkbox, Group, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput } from '@mantine/core';
+import { RowPlaceholders } from '@/components/Loading';
+import { Alert, Button, Checkbox, Group, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -71,7 +72,7 @@ function Preview({ applicationId, resourceId, userId, change, target }: Selectio
     retry: false,
   });
   if (query.error) return <Alert color="red">{getApiErrorMessage(query.error)}</Alert>;
-  if (!query.data) return <Text>Comparing permissions…</Text>;
+  if (!query.data) return <RowPlaceholders rows={4} columns={4} height={36} />;
   if (query.data.notice) return <Alert>{query.data.notice}</Alert>;
   return <Comparison permissions={query.data.permissions} />;
 }
@@ -84,8 +85,8 @@ function Comparison({ permissions }: Pick<AccessPreview, 'permissions'>) {
   return <>
     <Group>
       {changed.length ? <>
-        <Badge color="green">{gained} gained</Badge>
-        <Badge color="red">{changed.length - gained} lost</Badge>
+        <Text fw={600} size="sm">{gained} gained</Text>
+        <Text fw={600} size="sm">{changed.length - gained} lost</Text>
         <Text size="sm">Delegated token changes: {changed.filter((item) => item.allowedByClient).length}</Text>
       </> : <Text>No permission changes for this resource.</Text>}
       <Checkbox label="Show unchanged" checked={showAll} onChange={(event) => setShowAll(event.currentTarget.checked)} />
@@ -101,7 +102,6 @@ function Comparison({ permissions }: Pick<AccessPreview, 'permissions'>) {
         </Table.Tr>)}</Table.Tbody>
       </Table>
     </Table.ScrollContainer>}
-    <Text size="sm" c="dimmed">The permission list below shows current access.</Text>
   </>;
 }
 

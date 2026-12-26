@@ -1,7 +1,8 @@
+import { FieldPlaceholder, RowPlaceholders } from '@/components/Loading';
 import { Group, Select, Stack, Switch, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CenteredState, ErrorState, FieldRow, PageHeader, SectionCard } from '@/components/primitives';
+import { ErrorState, FieldRow, PageHeader, SectionCard } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 
@@ -35,7 +36,13 @@ export function AuthenticationSettingsPage() {
   });
 
   if (settingsQuery.isLoading) {
-    return <CenteredState loading title="Loading settings…" />;
+    return <div aria-busy>
+      <PageHeader title="Authentication settings" />
+      <Stack gap="lg">
+        <SectionCard title="Default sign-in"><Stack><FieldPlaceholder /><RowPlaceholders rows={1} columns={2} height={40} /></Stack></SectionCard>
+        <SectionCard title="Current configuration"><RowPlaceholders rows={3} columns={2} height={36} /></SectionCard>
+      </Stack>
+    </div>;
   }
   if (settingsQuery.isError || !settingsQuery.data) {
     return <ErrorState message={getApiErrorMessage(settingsQuery.error)} />;
@@ -47,7 +54,6 @@ export function AuthenticationSettingsPage() {
     <div>
       <PageHeader
         title="Authentication settings"
-        description="Control the default sign-in method and whether local password sign-in is available as a fallback."
       />
 
       <Stack gap="lg">
@@ -55,7 +61,6 @@ export function AuthenticationSettingsPage() {
           <Stack gap="md">
             <Select
               label="Default provider"
-              description="The provider users see first on the sign-in screen."
               data={(providersQuery.data ?? []).map((provider) => ({ value: provider.id, label: provider.displayName }))}
               value={settings.defaultProviderId}
               onChange={(value) => value && setDefault.mutate(value)}

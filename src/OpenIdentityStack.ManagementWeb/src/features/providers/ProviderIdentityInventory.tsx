@@ -1,4 +1,4 @@
-import { Button, Group, Stack, Text } from '@mantine/core';
+import { Button, Group, Skeleton, Stack, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -13,7 +13,10 @@ export function ProviderIdentityInventory({ providerId }: { providerId: string }
   });
   return (
     <SectionCard title="Identity migration inventory" description="Quarantined links are retained and cannot sign in. A configured password or another provider is only a candidate for independently tested access; it does not prove account control.">
-      {inventory.isPending ? <Text>Loading identity inventory…</Text> : inventory.isError ? <Text c="red">{getApiErrorMessage(inventory.error)}</Text> : (
+      {inventory.isPending ? <Stack aria-busy>
+        <Skeleton height={20} width={125} />
+        <Stack gap={4}><Skeleton height={22} width={160} /><Skeleton height={18} width="60%" /><Skeleton height={18} width="85%" /></Stack>
+      </Stack> : inventory.isError ? <Text c="red">{getApiErrorMessage(inventory.error)}</Text> : (
         <Stack>
           <Text size="sm">{inventory.data.totalCount} linked users</Text>
           {inventory.data.items.map((user) => (

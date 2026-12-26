@@ -1,5 +1,6 @@
+import { FieldPlaceholder } from '@/components/Loading';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Badge, Button, Divider, Group, Loader, Select, SimpleGrid, Stack, Tabs, Text, Textarea, TextInput } from '@mantine/core';
+import { Alert, Badge, Button, Divider, Group, Skeleton, Select, SimpleGrid, Stack, Tabs, Text, Textarea, TextInput } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { PageHeader, SectionCard } from '@/components/primitives';
@@ -19,12 +20,22 @@ export default function MailTemplatesPage() {
   const [active, setActive] = useState('submitted');
 
   return <Stack gap="lg">
-    <PageHeader title="Email templates" description="Customize the plain-text email for each access request event."
+    <PageHeader title="Email templates"
       actions={<Group gap="sm">
         <Button component={Link} to="/settings/email" variant="default">Email settings</Button>
         <Button component={Link} to="/settings/email/history" variant="default">Delivery history</Button>
       </Group>} />
-    {templates.isLoading && <Loader />}
+    {templates.isLoading && <Stack aria-busy>
+      <Group>{Object.keys(labels).map(kind => <Skeleton key={kind} height={36} width={110} />)}</Group>
+      <Skeleton height={36} width={130} ml="auto" />
+      <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg">
+        <SectionCard title={labels.submitted}><Stack><FieldPlaceholder /><FieldPlaceholder height={210} /></Stack></SectionCard>
+        <Stack>
+          <SectionCard title="Sample preview"><PreviewPlaceholder /></SectionCard>
+          <SectionCard title="Test this draft"><FieldPlaceholder /></SectionCard>
+        </Stack>
+      </SimpleGrid>
+    </Stack>}
     {templates.error && <Alert color="red">{getApiErrorMessage(templates.error)}</Alert>}
     {settings.error && <Alert color="red">{getApiErrorMessage(settings.error)}</Alert>}
     {templates.data && <Tabs value={active} onChange={value => value && setActive(value)}>
@@ -146,9 +157,9 @@ function Editor({ active, template, settings }: { active: boolean; template: Tem
       </SectionCard>
       <Stack>
         <SectionCard title="Sample preview" description="Example request for 60 minutes. Times are in UTC.">
-          <Stack gap="sm">
-            <Badge variant="light" color={dirty ? 'orange' : 'teal'}>{dirty ? 'Unsaved draft' : 'Current template'}</Badge>
-            {!current && <Loader size="sm" />}
+          <Stack gap="sm" mih={190}>
+            {dirty && <Badge color="orange">Unsaved draft</Badge>}
+            {!current && <PreviewPlaceholder />}
             {current?.error && <Alert color="red" title="Check template">{current.error}</Alert>}
             {current?.content && <>
               <Text fw={600} style={{ overflowWrap: 'anywhere' }}>{current.content.subject}</Text>
@@ -167,5 +178,13 @@ function Editor({ active, template, settings }: { active: boolean; template: Tem
         {feedback && <Alert color={feedback.color} role="status">{feedback.message}</Alert>}
       </Stack>
     </SimpleGrid>
+  </Stack>;
+}
+
+function PreviewPlaceholder() {
+  return <Stack gap="sm" mih={190} aria-busy>
+    <Skeleton height={24} width="65%" />
+    <Divider />
+    {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} height={16} width={i === 3 ? '45%' : '95%'} />)}
   </Stack>;
 }

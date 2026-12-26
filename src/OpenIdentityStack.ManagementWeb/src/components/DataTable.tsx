@@ -1,5 +1,5 @@
-import { Card, Center, Skeleton, Stack, Table, Text, ThemeIcon } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { ActionIcon, Card, Center, Group, Skeleton, Stack, Table, Text, ThemeIcon } from '@mantine/core';
+import { useRef, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 
 export type Column<T> = {
@@ -7,6 +7,7 @@ export type Column<T> = {
   header: string;
   align?: 'left' | 'center' | 'right';
   width?: number | string;
+  placeholder?: ReactNode;
   render: (row: T) => ReactNode;
 };
 
@@ -14,13 +15,13 @@ export type DataTableProps<T> = {
   columns: Column<T>[];
   rows: T[];
   getRowKey: (row: T) => string;
+  rowLabel?: (row: T) => string;
   onRowClick?: (row: T) => void;
   isLoading?: boolean;
   /** Previous page is still shown while the next one loads; rows are dimmed rather than replaced by skeletons. */
   isRefreshing?: boolean;
   emptyIcon?: IconName;
   emptyTitle?: string;
-  emptyText?: string;
   minWidth?: number;
 };
 
@@ -33,11 +34,11 @@ export function DataTable<T>({
   rows,
   getRowKey,
   onRowClick,
+  rowLabel,
   isLoading = false,
   isRefreshing = false,
   emptyIcon = 'search',
   emptyTitle = 'Nothing to show',
-  emptyText = 'Adjust your filters or create a new record.',
   minWidth = 720,
 }: DataTableProps<T>) {
   const headerStyle = {
@@ -59,10 +60,11 @@ export function DataTable<T>({
                   {column.header}
                 </Table.Th>
               ))}
+              {onRowClick && <Table.Th w={48} px="xs" />}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody
-            aria-busy={isRefreshing || undefined}
+            aria-busy={isLoading || isRefreshing || undefined}
             style={isRefreshing ? { opacity: 0.55, transition: 'opacity 150ms ease' } : { transition: 'opacity 150ms ease' }}
           >
             {isLoading ? (
@@ -70,14 +72,15 @@ export function DataTable<T>({
                 <Table.Tr key={index}>
                   {columns.map((column) => (
                     <Table.Td key={column.key}>
-                      <Skeleton height={16} />
+                      {column.placeholder ?? <Skeleton height={14} width={column.key === 'actions' ? 28 : '70%'} ml={column.align === 'right' ? 'auto' : undefined} />}
                     </Table.Td>
                   ))}
+                  {onRowClick && <Table.Td px="xs"><Skeleton width={28} height={28} /></Table.Td>}
                 </Table.Tr>
               ))
             ) : rows.length === 0 ? (
               <Table.Tr>
-                <Table.Td colSpan={columns.length}>
+                <Table.Td colSpan={columns.length + (onRowClick ? 1 : 0)}>
                   <Center py={48}>
                     <Stack align="center" gap={6}>
                       <ThemeIcon color="gray" radius="md" size={44} variant="light">
@@ -86,31 +89,63 @@ export function DataTable<T>({
                       <Text fw={600} mt={4}>
                         {emptyTitle}
                       </Text>
-                      <Text c="dimmed" size="sm">
-                        {emptyText}
-                      </Text>
                     </Stack>
                   </Center>
                 </Table.Td>
               </Table.Tr>
             ) : (
               rows.map((row) => (
-                <Table.Tr
-                  key={getRowKey(row)}
-                  onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  style={onRowClick ? { cursor: 'pointer' } : undefined}
-                >
+                <ActionRow key={getRowKey(row)} label={rowLabel?.(row) ?? getRowKey(row)}
+                  onOpen={onRowClick ? () => onRowClick(row) : undefined}>
                   {columns.map((column) => (
                     <Table.Td key={column.key} style={{ textAlign: column.align }}>
                       {column.render(row)}
                     </Table.Td>
                   ))}
-                </Table.Tr>
+                </ActionRow>
               ))
             )}
           </Table.Tbody>
         </Table>
       </Table.ScrollContainer>
     </Card>
+  );
+}
+
+export function IdentityPlaceholder({ size, avatar }: { size?: number; avatar?: boolean }) {
+  return (
+    <Group gap="sm" wrap="nowrap">
+      {size && <Skeleton height={size} width={size} radius={avatar ? 'xl' : 'md'} />}
+      <Stack gap={6} style={{ flex: 1 }} justify="center" h={37}>
+        <Skeleton height={14} width="65%" />
+        <Skeleton height={12} width="85%" />
+      </Stack>
+    </Group>
+  );
+}
+
+export function ActionRow({ children, label, onOpen }: { children: ReactNode; label: string; onOpen?: () => void }) {
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  if (!onOpen) return <Table.Tr>{children}</Table.Tr>;
+  return (
+    <Table.Tr className="mw-action-row"
+      onPointerDown={event => { pointer.current = { x: event.clientX, y: event.clientY }; }}
+      onClick={(event) => {
+        const start = pointer.current;
+        pointer.current = null;
+        if (event.detail && start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
+        if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
+        if (event.target.closest('a, button, input, select, textarea, label, summary, [role="button"], [role="link"], [contenteditable]')) return;
+        const selection = window.getSelection();
+        if (selection && !selection.isCollapsed && selection.rangeCount && selection.getRangeAt(0).intersectsNode(event.currentTarget)) return;
+        onOpen();
+      }}>
+      {children}
+      <Table.Td px="xs">
+        <ActionIcon variant="subtle" color="gray" aria-label={label} onClick={onOpen}>
+          <Icon name="chevron-right" size={16} />
+        </ActionIcon>
+      </Table.Td>
+    </Table.Tr>
   );
 }

@@ -56,17 +56,11 @@ function LoginScreen() {
           </Text>
         </Stack>
         <Card padding="xl" shadow="sm">
-          <Title order={2}>Sign in</Title>
-          <Text c="dimmed" mt={4} mb="lg" size="sm">
-            Management Web · operator console
-          </Text>
+          <Title order={1} mb="lg">Management console</Title>
           <Button fullWidth size="md" onClick={() => void auth.login()}>
             Sign in
           </Button>
         </Card>
-        <Text c="dimmed" mt="lg" size="xs" ta="center">
-          Protected by OpenIdentityStack · OpenID Connect
-        </Text>
       </Box>
     </Center>
   );
@@ -87,7 +81,7 @@ function FullScreenLoader({ label }: { label: string }) {
 
 function PageLoader() {
   return (
-    <Center py="xl">
+    <Center mih="65vh" role="status" aria-label="Loading page">
       <Loader color="blue" />
     </Center>
   );

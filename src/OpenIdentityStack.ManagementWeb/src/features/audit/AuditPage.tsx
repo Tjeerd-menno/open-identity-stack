@@ -1,8 +1,9 @@
-import { Badge, Box, Button, Code, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
+import { Modal } from '@/components/Modal';
+import { Box, Button, Code, Group, Stack, Text, TextInput } from '@mantine/core';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { AuditEntry } from '@openidentitystack/admin-api-client';
-import type { Column } from '@/components/DataTable';
+import { IdentityPlaceholder, type Column } from '@/components/DataTable';
 import { FilterToolbar } from '@/components/FilterToolbar';
 import { PagedTable } from '@/components/ListControls';
 import { Icon } from '@/components/Icon';
@@ -67,11 +68,10 @@ export function AuditPage() {
     {
       key: 'entity',
       header: 'Entity',
+      placeholder: <IdentityPlaceholder />,
       render: (entry) => (
         <Box style={{ minWidth: 0 }}>
-          <Badge color="gray" variant="outline">
-            {entry.entityType}
-          </Badge>
+          <Text size="sm">{entry.entityType}</Text>
           <Text c="dimmed" className="mw-mono" mt={4} size="xs" truncate>
             {entry.entityId}
           </Text>
@@ -101,7 +101,7 @@ export function AuditPage() {
 
   return (
     <div>
-      <PageHeader title="Audit" description="A read-only trail of administrative actions across the tenant." />
+      <PageHeader title="Audit" />
 
       <FilterToolbar
         noun="entries"
@@ -174,10 +174,10 @@ export function AuditPage() {
         onPageChange={setPage}
         onPageSizeChange={changePageSize}
         columns={columns}
+        rowLabel={(entry) => `Open ${entry.action}`}
         onRowClick={(entry) => setSelected(entry)}
         emptyIcon="scroll-text"
         emptyTitle="No audit entries"
-        emptyText="There are no audit entries matching your search."
         minWidth={760}
       />
 

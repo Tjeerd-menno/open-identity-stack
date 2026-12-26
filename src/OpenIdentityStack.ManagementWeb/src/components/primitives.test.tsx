@@ -9,9 +9,9 @@ describe('StatusBadge', () => {
     expect(screen.getByText('Active')).toBeInTheDocument();
   });
 
-  it('renders an arbitrary status without throwing', () => {
+  it('separates words in a pending status', () => {
     renderManagementWeb(<StatusBadge status="PendingVerification" />);
-    expect(screen.getByText('PendingVerification')).toBeInTheDocument();
+    expect(screen.getByText('Pending verification')).toBeInTheDocument();
   });
 });
 

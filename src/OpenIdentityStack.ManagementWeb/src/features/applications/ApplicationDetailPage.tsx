@@ -1,13 +1,12 @@
+import { DetailPlaceholder } from '@/components/Loading';
+import { Modal } from '@/components/Modal';
 import {
-  Alert,
-  Badge,
   Box,
   Button,
   Checkbox,
   Code,
   CopyButton,
   Group,
-  Modal,
   Stack,
   Tabs,
   Text,
@@ -24,7 +23,7 @@ import type { Application, ApplicationCredential, AddApplicationCertificateReque
 import { Icon } from '@/components/Icon';
 import { DataTable, type Column } from '@/components/DataTable';
 import { ConfirmModal } from '@/components/ConfirmModal';
-import { BackLink, CenteredState, DetailHeader, ErrorState, FieldRow, MetaStrip, SectionCard, StatusBadge } from '@/components/primitives';
+import { BackLink, DetailHeader, ErrorState, FieldRow, SectionCard, StatusBadge } from '@/components/primitives';
 import { EditOAuthModal } from './EditOAuthModal';
 import { AccessExplorer } from './AccessExplorer';
 import { ResourceAccessPanel } from './ResourceAccessPanel';
@@ -106,7 +105,7 @@ export function ApplicationDetailPage() {
   });
 
   if (appQuery.isLoading) {
-    return <CenteredState loading title="Loading application…" />;
+    return <DetailPlaceholder title="Configuration" meta={0} tabs={8} rows={6} />;
   }
   if (appQuery.isError || !appQuery.data) {
     return <ErrorState message={getApiErrorMessage(appQuery.error)} />;
@@ -140,15 +139,6 @@ export function ApplicationDetailPage() {
             </>
           ) : undefined
         }
-      />
-
-      <MetaStrip
-        items={[
-          { label: 'Profile', value: app.profile },
-          { label: 'Client type', value: app.clientType },
-          { label: 'Scopes', value: app.allowedScopes.length },
-          { label: 'Created', value: formatDateTime(app.createdAt) },
-        ]}
       />
 
       <ApplicationDetailTabs
@@ -246,7 +236,7 @@ function ApplicationDetailTabs({
         <Tabs.Tab value="resources">Resource access</Tabs.Tab>
         {canExplore && <Tabs.Tab value="explorer">Access Explorer</Tabs.Tab>}
         <Tabs.Tab value="uris">Redirect URIs</Tabs.Tab>
-        <Tabs.Tab value="credentials">Credentials ({credentials.length})</Tabs.Tab>
+        <Tabs.Tab value="credentials">Credentials ({credentialsLoading ? '…' : credentials.length})</Tabs.Tab>
         <Tabs.Tab value="settings">Settings</Tabs.Tab>
         <Tabs.Tab value="administrative-access">Administrative access</Tabs.Tab>
       </Tabs.List>
@@ -291,28 +281,24 @@ function ApplicationConfiguration({ app }: { app: Application }) {
 
 function ApplicationOAuthSettings({ app }: { app: Application }) {
   return <Stack gap="lg">
-    <SectionCard title="Grant types" description="OAuth flows this client is permitted to use.">
+    <SectionCard title="Grant types">
       <Group gap="xs">
         {app.allowedGrantTypes.length === 0 ? (
           <Text c="dimmed" size="sm">None configured.</Text>
         ) : (
           app.allowedGrantTypes.map((grant) => (
-            <Badge key={grant} color="gray" variant="outline" style={{ fontFamily: 'var(--mw-mono)' }}>
-              {grant}
-            </Badge>
+            <Text key={grant} className="mw-mono" size="sm">{grant}</Text>
           ))
         )}
       </Group>
     </SectionCard>
-    <SectionCard title="Allowed scopes" description="Scopes this client may request at the token endpoint.">
+    <SectionCard title="Allowed scopes">
       <Group gap="xs">
         {app.allowedScopes.length === 0 ? (
           <Text c="dimmed" size="sm">No scopes.</Text>
         ) : (
           app.allowedScopes.map((scope) => (
-            <Badge key={scope} color="blue" variant="light" style={{ fontFamily: 'var(--mw-mono)' }}>
-              {scope}
-            </Badge>
+            <Text key={scope} className="mw-mono" size="sm">{scope}</Text>
           ))
         )}
       </Group>
@@ -408,7 +394,6 @@ function ApplicationCredentials({
 
   return <SectionCard
     title="Credentials"
-    description="Client secrets and certificates registered to this application."
     right={app.clientType === 'Confidential' && (canManageCredentials || canManageCertificates) ? (
       <Group gap="xs">
         {canManageCredentials && <Button size="xs" leftSection={<Icon name="plus" size={14} />} onClick={onAddSecret}>Add secret</Button>}
@@ -426,7 +411,6 @@ function ApplicationCredentials({
         isLoading={isLoading}
         emptyIcon="key-round"
         emptyTitle="No credentials"
-        emptyText="Add a client secret to let this confidential client authenticate."
         minWidth={560}
       />
     )}
@@ -487,7 +471,7 @@ function AppSettings({
       </SectionCard>
 
       {canDelete && (
-        <SectionCard title="Danger zone" description="Deleting an application invalidates its credentials and any tokens it has issued." danger>
+        <SectionCard title="Delete application" description="Deleting an application invalidates its credentials and any tokens it has issued." danger>
           <Button color="red" variant="light" leftSection={<Icon name="trash-2" size={16} />} onClick={onDelete}>
             Delete application
           </Button>
@@ -518,13 +502,7 @@ function AddSecretModal({ applicationId, onAdded, onClose }: { applicationId: st
     return (
       <Modal opened onClose={onClose} title="Client secret created" centered>
         <Stack gap="md">
-          <Alert color="green" icon={<Icon name="circle-check" size={18} />} variant="light">
-            A new client secret was generated.
-          </Alert>
           <Box>
-            <Text fw={600} size="sm">
-              Client secret
-            </Text>
             <Text c="dimmed" size="xs" mb={6}>
               Copy it now — this secret won't be shown again.
             </Text>

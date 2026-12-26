@@ -1,4 +1,5 @@
-import { Alert, Button, Group, Modal, Stack, TagsInput, Text } from '@mantine/core';
+import { Modal } from '@/components/Modal';
+import { Alert, Button, Group, Stack, TagsInput, Text } from '@mantine/core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Application } from '@openidentitystack/admin-api-client';
@@ -57,7 +58,6 @@ export function EditOAuthModal({ app, onSaved, onClose }: { app: Application; on
           <>
             <UriList
               label="Redirect URIs *"
-              description="Where the authorization server returns the user after sign-in."
               values={redirectUris}
               onChange={setRedirectUris}
               placeholder="https://app.example.com/callback"
@@ -65,7 +65,6 @@ export function EditOAuthModal({ app, onSaved, onClose }: { app: Application; on
             />
             <UriList
               label="Post-logout redirect URIs"
-              description="Optional. Where users may be sent after signing out."
               values={postLogoutUris}
               onChange={setPostLogoutUris}
               placeholder="https://app.example.com/signed-out"
@@ -79,7 +78,7 @@ export function EditOAuthModal({ app, onSaved, onClose }: { app: Application; on
 
         <TagsInput
           label="Allowed scopes"
-          description="Scopes this client may request at the token endpoint. Press Enter to add."
+          description="Press Enter to add a scope."
           placeholder="Add a scope"
           value={scopes}
           onChange={setScopes}

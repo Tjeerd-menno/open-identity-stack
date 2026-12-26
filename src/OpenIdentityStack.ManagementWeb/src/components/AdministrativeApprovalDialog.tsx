@@ -1,10 +1,13 @@
 import { Button, Checkbox, Group, Modal, Stack, Text } from '@mantine/core';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ApprovalContext } from './approval-context';
 import { setAdministrativeApprovalHandler, type ApiError } from '@/lib/api';
 
-export function AdministrativeApprovalDialog({ onReauthenticate }: { onReauthenticate: () => Promise<void> }) {
+export function AdministrativeApprovalDialog({ children, onReauthenticate }: { children?: ReactNode; onReauthenticate: () => Promise<void> }) {
+  const [inline, setInline] = useState(false);
   const [request, setRequest] = useState<ApiError | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
+  const dialogOpen = useRef(false);
   const resolveRequest = useRef<((approved: boolean) => void) | null>(null);
 
   useEffect(() => {
@@ -12,6 +15,7 @@ export function AdministrativeApprovalDialog({ onReauthenticate }: { onReauthent
       if (resolveRequest.current) { resolve(false); return; }
       resolveRequest.current = resolve;
       setAcknowledged(false);
+      setInline(dialogOpen.current);
       setRequest(error);
     }));
     return () => {
@@ -21,33 +25,48 @@ export function AdministrativeApprovalDialog({ onReauthenticate }: { onReauthent
     };
   }, []);
 
-  function close(approved: boolean) {
+  const close = useCallback((approved: boolean) => {
     resolveRequest.current?.(approved);
     resolveRequest.current = null;
     setRequest(null);
     setAcknowledged(false);
-  }
+  }, []);
+
+  const register = useCallback(() => {
+    dialogOpen.current = true;
+    return () => {
+      dialogOpen.current = false;
+      if (resolveRequest.current) close(false);
+    };
+  }, [close]);
 
   const requiresAuthentication = request?.errorCode === 'Forbidden.AdministrativeApproval.ReauthenticationRequired';
-  return (
-    <Modal opened={request !== null} onClose={() => close(false)} title="Approve administrative operation" centered>
-      <Stack>
-        <Text>This operation requires fresh authentication and explicit approval. Review the requested change and its effects before continuing.</Text>
+  const controls = request && (
+    <Stack mt={inline ? 'md' : 0} role="group" aria-label="Administrative approval">
+      {inline && <Text fw={600}>Approve administrative operation</Text>}
+      {requiresAuthentication ? (
+        <Text>Sign in again, then repeat this operation within five minutes.</Text>
+      ) : (
+        <Checkbox data-autofocus autoFocus={inline} checked={acknowledged} onChange={(event) => setAcknowledged(event.currentTarget.checked)}
+          label="I acknowledge the effects of this operation." />
+      )}
+      <Group justify="flex-end">
+        <Button data-autofocus={requiresAuthentication || undefined} autoFocus={inline && requiresAuthentication} variant="default" onClick={() => close(false)}>Cancel</Button>
         {requiresAuthentication ? (
-          <Text>Sign in again, then repeat this operation to review and approve it.</Text>
+          <Button onClick={() => { close(false); void onReauthenticate(); }}>Sign in again</Button>
         ) : (
-          <Checkbox checked={acknowledged} onChange={(event) => setAcknowledged(event.currentTarget.checked)}
-            label="I acknowledge the effects of this operation." />
+          <Button disabled={!acknowledged} onClick={() => close(true)}>Approve operation</Button>
         )}
-        <Group justify="flex-end">
-          <Button variant="default" onClick={() => close(false)}>Cancel</Button>
-          {requiresAuthentication ? (
-            <Button onClick={() => { close(false); void onReauthenticate(); }}>Sign in again</Button>
-          ) : (
-            <Button disabled={!acknowledged} onClick={() => close(true)}>Approve operation</Button>
-          )}
-        </Group>
-      </Stack>
-    </Modal>
+      </Group>
+    </Stack>
+  );
+
+  return (
+    <ApprovalContext.Provider value={{ register, controls: inline ? controls : null }}>
+      {children}
+      <Modal opened={!!request && !inline} onClose={() => close(false)} title="Approve administrative operation" centered>
+        {!inline && controls}
+      </Modal>
+    </ApprovalContext.Provider>
   );
 }

@@ -1,11 +1,11 @@
-import { Badge, Box, Button, Text } from '@mantine/core';
+import { Box, Button, Text } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { RegisteredApplicationListItem } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
-import type { Column } from '@/components/DataTable';
+import { IdentityPlaceholder, type Column } from '@/components/DataTable';
 import { FilterToolbar } from '@/components/FilterToolbar';
 import { PagedTable } from '@/components/ListControls';
 import { PageHeader, StatusBadge } from '@/components/primitives';
@@ -35,6 +35,7 @@ export function PermissionsPage() {
     {
       key: 'app',
       header: 'Application',
+      placeholder: <IdentityPlaceholder />,
       render: (item) => (
         <Box style={{ minWidth: 0 }}>
           <Text fw={600} size="sm" truncate>
@@ -50,9 +51,7 @@ export function PermissionsPage() {
       key: 'owner',
       header: 'Owner',
       render: (item) => (
-        <Badge color="gray" variant="outline">
-          {item.ownerType}
-        </Badge>
+        <Text size="sm">{item.ownerType}</Text>
       ),
     },
     {
@@ -60,9 +59,7 @@ export function PermissionsPage() {
       header: 'Permissions',
       align: 'right',
       render: (item) => (
-        <Badge color="blue" variant="light">
-          {item.permissionCount}
-        </Badge>
+        <Text size="sm">{item.permissionCount}</Text>
       ),
     },
     { key: 'status', header: 'Status', render: (item) => <StatusBadge status={item.status} /> },
@@ -72,7 +69,6 @@ export function PermissionsPage() {
     <div>
       <PageHeader
         title="Permissions"
-        description="Resource servers that declare the permissions (scopes) applications can be granted."
         actions={
           canWrite ? (
             <Button leftSection={<Icon name="plus" size={16} />} onClick={registerControls.open}>
@@ -98,10 +94,10 @@ export function PermissionsPage() {
         onPageChange={setPage}
         onPageSizeChange={changePageSize}
         columns={columns}
+        rowLabel={(item) => `Open ${item.displayName}`}
         onRowClick={(item) => navigate(`/application-permissions/${item.id}`)}
         emptyIcon="list-checks"
         emptyTitle="No registered applications"
-        emptyText="No applications have declared permissions yet."
       />
 
       {registerOpened && <RegisterManifestModal onClose={registerControls.close} />}

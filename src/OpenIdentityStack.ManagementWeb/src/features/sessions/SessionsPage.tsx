@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { Session, SessionStatus } from '@openidentitystack/admin-api-client';
 import { Icon, type IconName } from '@/components/Icon';
-import type { Column } from '@/components/DataTable';
+import { IdentityPlaceholder, type Column } from '@/components/DataTable';
 import { FilterToolbar } from '@/components/FilterToolbar';
 import { PagedTable } from '@/components/ListControls';
 import { RowMenu } from '@/components/RowMenu';
@@ -67,6 +67,7 @@ export function SessionsPage() {
     {
       key: 'device',
       header: 'Device',
+      placeholder: <IdentityPlaceholder size={18} />,
       render: (session) => {
         const device = deriveDevice(session.userAgent);
         return (
@@ -91,7 +92,6 @@ export function SessionsPage() {
       render: (session) => (
         <RowMenu
           items={[
-            { label: 'Open', icon: 'arrow-up-right', onClick: () => navigate(`/sessions/${session.id}`) },
             { label: 'Copy session ID', icon: 'copy', onClick: () => copyId(session.id) },
             { separator: true },
             {
@@ -111,7 +111,6 @@ export function SessionsPage() {
     <div>
       <PageHeader
         title="Sessions"
-        description="Active, expired and revoked user sessions. Revoke to force re-authentication."
       />
 
       <FilterToolbar
@@ -139,10 +138,10 @@ export function SessionsPage() {
         onPageChange={setPage}
         onPageSizeChange={changePageSize}
         columns={columns}
+        rowLabel={(session) => `Open ${session.id}`}
         onRowClick={(session) => navigate(`/sessions/${session.id}`)}
         emptyIcon="activity"
         emptyTitle="No sessions"
-        emptyText="There are no sessions matching your filters."
       />
 
       <ConfirmModal

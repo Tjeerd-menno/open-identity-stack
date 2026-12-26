@@ -1,4 +1,5 @@
-import { Avatar, Box, Button, Group, Modal, PasswordInput, Stack, Text, TextInput } from '@mantine/core';
+import { Modal } from '@/components/Modal';
+import { Avatar, Box, Button, Group, PasswordInput, Stack, Text, TextInput } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
@@ -7,7 +8,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { UserListItem } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
-import type { Column } from '@/components/DataTable';
+import { IdentityPlaceholder, type Column } from '@/components/DataTable';
 import { FilterToolbar } from '@/components/FilterToolbar';
 import { PagedTable } from '@/components/ListControls';
 import { RowMenu } from '@/components/RowMenu';
@@ -73,7 +74,6 @@ export function UsersPage() {
   });
 
   const columns = createUserColumns({
-    navigate,
     canWrite,
     canDisable,
     canDelete,
@@ -85,7 +85,6 @@ export function UsersPage() {
     <div>
       <PageHeader
         title="Users"
-        description="Accounts, status, roles, groups and the upstream identities you administer."
         actions={
           canWrite ? (
             <Button leftSection={<Icon name="user-plus" size={16} />} onClick={createControls.open}>
@@ -114,10 +113,10 @@ export function UsersPage() {
         onPageChange={setPage}
         onPageSizeChange={changePageSize}
         columns={columns}
+        rowLabel={(user) => `Open ${user.displayName}`}
         onRowClick={(user) => navigate(`/users/${user.id}`)}
         emptyIcon="users"
         emptyTitle="No users found"
-        emptyText="Adjust your search or add a user."
       />
 
       {createOpened && <CreateUserModal onClose={createControls.close} />}
@@ -166,14 +165,12 @@ function getDeletionStatus({
 }
 
 function createUserColumns({
-  navigate,
   canWrite,
   canDisable,
   canDelete,
   onSetStatus,
   onDelete,
 }: {
-  navigate: ReturnType<typeof useNavigate>;
   canWrite: boolean;
   canDisable: boolean;
   canDelete: boolean;
@@ -184,6 +181,8 @@ function createUserColumns({
     {
       key: 'user',
       header: 'User',
+      width: '38%',
+      placeholder: <IdentityPlaceholder size={36} avatar />,
       render: (user) => (
         <Group gap="sm" wrap="nowrap">
           <Avatar color="blue" name={user.displayName} size={36} radius="xl">
@@ -200,7 +199,7 @@ function createUserColumns({
         </Group>
       ),
     },
-    { key: 'status', header: 'Status', render: (user) => <StatusBadge status={user.status} /> },
+    { key: 'status', header: 'Status', width: '32%', render: (user) => <StatusBadge status={user.status} /> },
     {
       key: 'created',
       header: 'Created',
@@ -214,7 +213,6 @@ function createUserColumns({
       render: (user) => (
         <RowMenu
           items={[
-            { label: 'Open', icon: 'arrow-up-right', onClick: () => navigate(`/users/${user.id}`) },
             {
               label: user.status === 'Disabled' ? 'Enable user' : 'Disable user',
               icon: 'ban',
