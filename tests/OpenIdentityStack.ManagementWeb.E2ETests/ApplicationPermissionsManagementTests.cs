@@ -87,18 +87,6 @@ public sealed class ApplicationPermissionsManagementTests : ManagementWebPageTes
     }
 
     [Fact]
-    public async Task OperatorCanDisableARegisteredApplication()
-    {
-        await GotoAsync($"/application-permissions/{_registrationId}");
-        await Page.GetByRole(AriaRole.Heading, new() { Name = _appDisplay, Exact = true }).WaitForAsync();
-
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Disable", Exact = true }).ClickAsync();
-        ILocator toast = Page.GetByText(new Regex("Application updated", RegexOptions.IgnoreCase));
-        await toast.WaitForAsync();
-        (await toast.IsVisibleAsync()).ShouldBeTrue();
-    }
-
-    [Fact]
     public async Task OperatorCanDisableAndReEnableARegisteredApplication()
     {
         await GotoAsync($"/application-permissions/{_registrationId}");

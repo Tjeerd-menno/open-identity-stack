@@ -16,6 +16,8 @@ public sealed class AuditEntryManagementTests : ManagementWebPageTest
     private static readonly string[] WebRedirectUris = ["https://app.northwind.io/callback"];
     private static readonly string[] UsersReadPermission = ["users:read"];
 
+    private Guid _userId;
+
     public AuditEntryManagementTests(ManagementWebAppHostFixture fixture) : base(fixture)
     {
     }
@@ -48,7 +50,7 @@ public sealed class AuditEntryManagementTests : ManagementWebPageTest
             displayName = "Audited User",
             password = "Password123!@456",
         });
-        var userId = Guid.Parse(user["id"]!.GetValue<string>());
+        _userId = Guid.Parse(user["id"]!.GetValue<string>());
 
         // Assign a role through the REAL API. Role assignment is audited as "User.RoleAssigned"
         // (entity "User", attributed to the acting admin), so the trail carries that row too.
@@ -63,7 +65,7 @@ public sealed class AuditEntryManagementTests : ManagementWebPageTest
         var roleId = Guid.Parse(role["id"]!.GetValue<string>());
 
         HttpResponseMessage assign = await Api.PostAsync(
-            $"/api/admin/users/{userId}/roles/{roleId}", content: null);
+            $"/api/admin/users/{_userId}/roles/{roleId}", content: null);
         assign.EnsureSuccessStatusCode();
     }
 
@@ -100,46 +102,19 @@ public sealed class AuditEntryManagementTests : ManagementWebPageTest
         (await applicationBadge.IsVisibleAsync()).ShouldBeTrue();
     }
 
-    [Fact]
-    public async Task UserMutationsAreAuditedWithTheActingAdmin()
+    [Theory]
+    [InlineData("User.Created")]
+    [InlineData("User.RoleAssigned")]
+    public async Task UserActionIdentifiesTheAffectedUserAndActingAdmin(string action)
     {
         await GotoAsync("/audit-entries");
-        await Page.Locator("tbody tr").First.WaitForAsync();
-
-        // The user SeedAsync created is recorded as a "User.Created" action. Searching narrows the
-        // trail to that row, which proves user mutations now reach the audit log end-to-end.
-        await Page.GetByLabel("Search entries").FillAsync("User.Created");
-        ILocator row = Page.Locator("tbody tr").Filter(new() { HasTextRegex = new Regex("User\\.Created") });
-        await row.First.WaitForAsync();
-
-        // The row is a User-entity action attributed to a real admin actor, not the "system" fallback.
-        ILocator userBadge = row.First.GetByText(new Regex("^User$", RegexOptions.IgnoreCase));
-        await userBadge.WaitForAsync();
-        ILocator systemFallback = row.First.GetByText(new Regex("^system$", RegexOptions.IgnoreCase));
-        await systemFallback.WaitForAsync(new() { State = WaitForSelectorState.Detached });
-        (await userBadge.IsVisibleAsync()).ShouldBeTrue();
-        (await systemFallback.IsVisibleAsync()).ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task RoleAssignmentIsAuditedWithTheActingAdmin()
-    {
-        await GotoAsync("/audit-entries");
-        await Page.Locator("tbody tr").First.WaitForAsync();
-
-        // SeedAsync assigned a role through the real API; that writes a "User.RoleAssigned" row.
-        // Searching narrows the trail to it, proving role-assignment auditing reaches the log.
-        await Page.GetByLabel("Search entries").FillAsync("User.RoleAssigned");
-        ILocator row = Page.Locator("tbody tr").Filter(new() { HasTextRegex = new Regex("User\\.RoleAssigned") });
-        await row.First.WaitForAsync();
-
-        // The row is a User-entity action attributed to a real admin actor, not the "system" fallback.
-        ILocator userBadge = row.First.GetByText(new Regex("^User$", RegexOptions.IgnoreCase));
-        await userBadge.WaitForAsync();
-        ILocator systemFallback = row.First.GetByText(new Regex("^system$", RegexOptions.IgnoreCase));
-        await systemFallback.WaitForAsync(new() { State = WaitForSelectorState.Detached });
-        (await userBadge.IsVisibleAsync()).ShouldBeTrue();
-        (await systemFallback.IsVisibleAsync()).ShouldBeFalse();
+        await Page.GetByLabel("Search entries").FillAsync(action);
+        ILocator row = Page.Locator("tbody tr")
+            .Filter(new() { Has = Page.GetByText(action, new() { Exact = true }) })
+            .Filter(new() { Has = Page.GetByText(_userId.ToString(), new() { Exact = true }) });
+        await row.WaitForAsync();
+        (await row.GetByText("User", new() { Exact = true }).IsVisibleAsync()).ShouldBeTrue();
+        (await row.GetByText(Fixture.AdminUserId.ToString(), new() { Exact = true }).IsVisibleAsync()).ShouldBeTrue();
     }
 
     [Fact]
