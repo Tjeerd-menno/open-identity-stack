@@ -5,8 +5,6 @@ using OpenIdentityStack.Domain.Federation;
 using OpenIdentityStack.Domain.Settings;
 using OpenIdentityStack.Infrastructure.Persistence.Settings;
 
-using SharedKernel;
-
 namespace OpenIdentityStack.Infrastructure.Tests.Persistence.Settings;
 
 public sealed class GetAuthenticationSettingsQueryHandlerTests

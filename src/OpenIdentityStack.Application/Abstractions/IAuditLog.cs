@@ -21,7 +21,6 @@ public interface IImmediateAuditLog
     /// <param name="entityId">The ID of the entity being acted upon.</param>
     /// <param name="details">Optional additional details about the action.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A task representing the asynchronous operation.</returns>
     Task LogAsync(
         string userId,
         string action,
@@ -40,7 +39,6 @@ public interface IImmediateAuditLog
     /// <param name="beforeState">The state before the action (serialized as JSON).</param>
     /// <param name="afterState">The state after the action (serialized as JSON).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A task representing the asynchronous operation.</returns>
     Task LogChangeAsync(
         string userId,
         string action,

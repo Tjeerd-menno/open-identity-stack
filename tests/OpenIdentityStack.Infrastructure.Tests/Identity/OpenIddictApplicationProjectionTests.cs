@@ -4,7 +4,6 @@ using OpenIdentityStack.Domain.Applications;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Infrastructure.Identity;
 using OpenIddict.Abstractions;
-using SharedKernel;
 using DomainApplication = OpenIdentityStack.Domain.Applications.Application;
 
 #pragma warning disable IDE0007 // Use var instead of explicit type

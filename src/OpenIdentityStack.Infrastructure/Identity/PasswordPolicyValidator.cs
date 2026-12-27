@@ -1,7 +1,6 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Common;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Identity;
 
 /// <summary>

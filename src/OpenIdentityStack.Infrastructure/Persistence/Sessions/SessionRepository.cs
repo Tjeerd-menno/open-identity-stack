@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Sessions;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Persistence.Sessions;
 
 /// <summary>

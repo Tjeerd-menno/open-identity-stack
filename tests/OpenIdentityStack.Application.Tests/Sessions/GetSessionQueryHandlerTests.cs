@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.Sessions.Queries;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Sessions;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Sessions;
 
 public sealed class GetSessionQueryHandlerTests

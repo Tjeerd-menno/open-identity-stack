@@ -44,10 +44,6 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : IAsy
 
     private Task<Guid> CreateUserAsync() =>
         this._fixture.CreateTestUserAsync($"session-{Guid.NewGuid():N}@example.com", "Session User", "TestPassword123!");
-    private async Task<Guid> CreateSessionAsync(Guid userId)
-    {
-        return await this._fixture.CreateSessionAsync(userId);
-    }
 
     #region List Sessions
 
@@ -56,7 +52,7 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : IAsy
     {
         // Arrange
         Guid userId = await this.CreateUserAsync();
-        await this.CreateSessionAsync(userId);
+        await this._fixture.CreateSessionAsync(userId);
 
         // Act
         HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Get, "/api/admin/sessions");
@@ -87,7 +83,7 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : IAsy
     {
         // Arrange
         Guid userId = await this.CreateUserAsync();
-        Guid sessionId = await this.CreateSessionAsync(userId);
+        Guid sessionId = await this._fixture.CreateSessionAsync(userId);
         HttpResponseMessage revoke = await this.SendRequestAsync(HttpMethod.Delete, $"/api/admin/sessions/{sessionId}");
         revoke.StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
@@ -110,7 +106,7 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : IAsy
     {
         // Arrange
         Guid userId = await this.CreateUserAsync();
-        Guid sessionId = await this.CreateSessionAsync(userId);
+        Guid sessionId = await this._fixture.CreateSessionAsync(userId);
 
         // Act
         HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Get, $"/api/admin/sessions/{sessionId}");
@@ -144,8 +140,8 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : IAsy
     {
         // Arrange
         Guid userId = await this.CreateUserAsync();
-        Guid keepSession = await this.CreateSessionAsync(userId);
-        await this.CreateSessionAsync(userId);
+        Guid keepSession = await this._fixture.CreateSessionAsync(userId);
+        await this._fixture.CreateSessionAsync(userId);
 
         // Act
         HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Delete, $"/api/admin/users/{userId}/sessions?excludeSessionId={keepSession}");
@@ -180,7 +176,7 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : IAsy
     {
         // Arrange
         Guid userId = await this.CreateUserAsync();
-        await this.CreateSessionAsync(userId);
+        await this._fixture.CreateSessionAsync(userId);
 
         // Act
         HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Get, "/api/admin/sessions?pageSize=1");
@@ -216,13 +212,9 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : IAsy
         string clientId = $"sessions-limited-{Guid.NewGuid():N}";
         const string clientSecret = "test-secret-123";
         using HttpClient limited = await this._fixture.CreateAuthenticatedClientAsync(clientId, clientSecret, administrativePermissions: ["users:read"]);
-        string token = limited.DefaultRequestHeaders.Authorization!.Parameter!;
-
-        var request = new HttpRequestMessage(HttpMethod.Get, "/api/admin/sessions");
-        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
 
         // Act
-        HttpResponseMessage response = await this.Client.SendAsync(request);
+        HttpResponseMessage response = await limited.GetAsync("/api/admin/sessions");
 
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);

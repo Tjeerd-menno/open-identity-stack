@@ -73,7 +73,7 @@ public sealed class AdministrativeGrantRevisionRequirementTests
         principal.SetAudiences(ProtectedResource.AdministrativeAudience);
         ((ClaimsIdentity)principal.Identity!).AddClaim(
             new Claim(OpenIddictConstants.Claims.Audience, ProtectedResource.AdministrativeAudience));
-        IResourcePermissionService permissions = new StubResourcePermissionService(new ResourceTokenProjection(
+        var permissions = new CountingResourcePermissionService(new ResourceTokenProjection(
             [ProtectedResource.AdministrativeAudience],
             [],
             new Dictionary<Guid, long>
@@ -90,14 +90,6 @@ public sealed class AdministrativeGrantRevisionRequirementTests
         await new PermissionAuthorizationHandler(administrativeAccess).HandleAsync(context);
 
         context.HasSucceeded.ShouldBeFalse();
-    }
-
-    private sealed class StubResourcePermissionService(ResourceTokenProjection projection) : IResourcePermissionService
-    {
-        public Task<Result<ResourceTokenProjection>> ProjectAsync(
-            ResourceTokenRequest request,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult<Result<ResourceTokenProjection>>(projection);
     }
 
     private sealed class CountingResourcePermissionService(ResourceTokenProjection projection) : IResourcePermissionService

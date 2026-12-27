@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.ApplicationPermissions;
 using OpenIdentityStack.Application.Authorization;
 using OpenIdentityStack.Domain.ApplicationPermissions;
 using OpenIdentityStack.Domain.Groups;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Tests.ApplicationPermissions;
 

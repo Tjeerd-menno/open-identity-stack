@@ -5,7 +5,6 @@ using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Settings;
 using OpenIdentityStack.Domain.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Users;
 
 /// <summary>

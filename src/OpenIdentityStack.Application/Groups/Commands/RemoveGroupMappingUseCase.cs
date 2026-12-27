@@ -1,7 +1,6 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Groups;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Groups.Commands;
 
 public sealed record RemoveGroupMappingCommand(GroupId GroupId, Guid MappingId);
@@ -29,11 +28,6 @@ public sealed class RemoveGroupMappingUseCase : IRemoveGroupMappingUseCase
         {
             return new DomainError("Group.NotFound", "Group not found");
         }
-
-        // Strategy: We need to match the "MappingId" from the API to the Domain ValueObject.
-        // Option 1: The API client knows how we construct IDs (MD5/SHA of props).
-        // Option 2: The API client was given an ID in "Get" response, which we generated deterministically.
-        // We need to replicate that generation here.
 
         GroupMapping? mappingToRemove = group.Mappings.FirstOrDefault(m => m.GetDeterministicId() == command.MappingId);
         

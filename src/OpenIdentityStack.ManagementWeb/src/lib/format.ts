@@ -42,10 +42,6 @@ export function formatDateTime(value: string | number | Date | null | undefined)
   return dateTimeFormatter.format(date);
 }
 
-export function formatCount(value: number): string {
-  return value.toLocaleString('en-US');
-}
-
 export function getInitials(name: string): string {
   return name
     .split(/\s+/)

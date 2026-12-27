@@ -63,7 +63,7 @@ public sealed class AdminApiRouteMappingTests
 
     [Theory]
     [MemberData(nameof(GetApprovalProtectedEndpoints))]
-    public void MapApi_ApprovalProtectedEndpointDeclaresForbiddenProblem(ApprovalEndpointExpectation expectation)
+    public void MapApi_ApprovalProtectedEndpointDeclaresForbiddenAndConflictResponses(ApprovalEndpointExpectation expectation)
     {
         using WebApplication app = CreateApplication();
 
@@ -84,23 +84,6 @@ public sealed class AdminApiRouteMappingTests
         forbidden.ContentTypes.ShouldContain("application/problem+json");
         typeof(AdministrativeApprovalProblemDetails).GetProperty(nameof(AdministrativeApprovalProblemDetails.ErrorCode))
             .ShouldNotBeNull();
-    }
-
-    [Theory]
-    [MemberData(nameof(GetApprovalProtectedEndpoints))]
-    public void MapApi_ApprovalProtectedEndpointDeclaresConflict(ApprovalEndpointExpectation expectation)
-    {
-        using WebApplication app = CreateApplication();
-
-        InvokeMapMethod(expectation.TypeName, expectation.MapMethodName, app);
-
-        RouteEndpoint endpoint = ((IEndpointRouteBuilder)app).DataSources
-            .SelectMany(static dataSource => dataSource.Endpoints)
-            .OfType<RouteEndpoint>()
-            .Single(candidate => string.Equals(
-                candidate.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName,
-                expectation.EndpointName,
-                StringComparison.Ordinal));
 
         IProducesResponseTypeMetadata conflict = endpoint.Metadata
             .OfType<IProducesResponseTypeMetadata>()

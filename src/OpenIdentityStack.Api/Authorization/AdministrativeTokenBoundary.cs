@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using SharedKernel;
 using OpenIdentityStack.Domain.Resources;
 
 namespace OpenIdentityStack.Api.Authorization;

@@ -13,7 +13,6 @@ using OpenIdentityStack.Infrastructure.Persistence.Roles;
 using OpenIdentityStack.Infrastructure.Persistence.Sessions;
 using OpenIdentityStack.Infrastructure.Persistence.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Tests;
 
 public sealed class ServiceCollectionExtensionsTests

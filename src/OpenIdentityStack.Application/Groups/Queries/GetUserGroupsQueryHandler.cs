@@ -1,7 +1,6 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Groups;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Groups.Queries;
 
 public sealed class GetUserGroupsQueryHandler : IGetUserGroupsQueryHandler

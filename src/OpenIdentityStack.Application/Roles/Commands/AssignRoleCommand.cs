@@ -1,4 +1,3 @@
-using SharedKernel;
 namespace OpenIdentityStack.Application.Roles.Commands;
 /// <summary>
 /// Command to assign a role to a user.

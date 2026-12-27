@@ -1,5 +1,4 @@
 using OpenIdentityStack.Domain.Applications;
-using SharedKernel;
 using DomainApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
 
 namespace OpenIdentityStack.Domain.Tests.Applications;

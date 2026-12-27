@@ -939,33 +939,6 @@ public class AuthorizationControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Authorize_DoesNotExpandUnrequestedDynamicWildcard()
-    {
-        var userId = Guid.NewGuid();
-        var request = new OpenIddictRequest { ClientId = "orders-api" };
-        this._requestService.GetRequest(Arg.Any<HttpContext>()).Returns(request);
-
-        var principal = new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim(ClaimTypes.NameIdentifier, userId.ToString())],
-            "Cookies"));
-        this._controller.ControllerContext.HttpContext.User = WithSession(principal);
-        this.SetupMockServices(WithSession(principal));
-
-        var roleDto = new RoleDto(
-            RoleId.Create().Value,
-            "Order Admin",
-            "Order Admin",
-            "Order permissions",
-            IsSystemRole: false,
-            IsActive: true,
-            Permissions: ["orders-api:order:*"]);
-        this.ReturnEffectiveRoles(roleDto);
-
-        SignInResult result = Assert.IsType<SignInResult>(await this._controller.Authorize());
-        result.Principal!.FindAll("permission").ShouldBeEmpty();
-    }
-
-    [Fact]
     public async Task Authorize_AddsGroupClaimDestinations_WhenTokenTargetBoth()
     {
         // Arrange

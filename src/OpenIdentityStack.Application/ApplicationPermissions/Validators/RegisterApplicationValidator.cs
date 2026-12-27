@@ -1,5 +1,4 @@
 using OpenIdentityStack.Application.ApplicationPermissions.Commands;
-using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.ApplicationPermissions;
 
 namespace OpenIdentityStack.Application.ApplicationPermissions.Validators;

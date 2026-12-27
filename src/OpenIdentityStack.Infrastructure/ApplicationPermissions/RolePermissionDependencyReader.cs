@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using OpenIdentityStack.Application.Abstractions;
+using OpenIdentityStack.Application.Authorization;
 using OpenIdentityStack.Domain.Roles;
 using OpenIdentityStack.Domain.ApplicationPermissions;
 using OpenIdentityStack.Infrastructure.Persistence;
@@ -20,9 +21,9 @@ public sealed class RolePermissionDependencyReader : IRolePermissionDependencyRe
         CancellationToken cancellationToken = default)
     {
         string normalized = fullPermissionKey.Trim().ToLowerInvariant();
-        string serviceWildcard = normalized.Contains(':', StringComparison.Ordinal)
-            ? normalized[..normalized.IndexOf(':', StringComparison.Ordinal)] + ":*"
-            : normalized;
+        int separator = normalized.LastIndexOf(':');
+        string resourceWildcard = separator < 0 ? normalized : normalized[..separator] + ":*";
+        bool matchesPlatformWildcard = PermissionSemantics.Matches(PermissionSemantics.PlatformWildcard, normalized);
 
         // Use PostgreSQL JSONB containment operator to filter in the database
         // The @> operator checks if the left JSONB value contains the right JSONB value
@@ -30,8 +31,8 @@ public sealed class RolePermissionDependencyReader : IRolePermissionDependencyRe
             .AsNoTracking()
             .Where(role =>
                 EF.Functions.JsonContains(role.Permissions, $"[\"{normalized}\"]") ||
-                EF.Functions.JsonContains(role.Permissions, $"[\"{serviceWildcard}\"]") ||
-                EF.Functions.JsonContains(role.Permissions, "[\"*\"]"))
+                EF.Functions.JsonContains(role.Permissions, $"[\"{resourceWildcard}\"]") ||
+                (matchesPlatformWildcard && EF.Functions.JsonContains(role.Permissions, "[\"*\"]")))
             .Select(role => new RoleAssignmentDependency(
                 normalized,
                 DependencyType.Role,

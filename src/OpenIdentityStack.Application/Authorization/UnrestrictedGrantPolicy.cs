@@ -1,6 +1,5 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Groups;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Authorization;
 

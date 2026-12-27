@@ -1,5 +1,4 @@
 using OpenIdentityStack.Application.Roles.Queries;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Authentication;
 

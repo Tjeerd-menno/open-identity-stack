@@ -114,6 +114,8 @@ export const mockApi = {
   applicationPermissions: {
     getRegisteredApplications: vi.fn(),
     getRegisteredApplication: vi.fn(),
+    getApplicationPermissionHistory: vi.fn(),
+    getApplicationPermissionDiagnostics: vi.fn(),
     registerPermissionManifest: vi.fn(),
     importPermissionManifestFromEndpoint: vi.fn(),
     changeApplicationLifecycle: vi.fn(),

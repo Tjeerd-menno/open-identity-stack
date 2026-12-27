@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Logging;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Common.Logging;
 
 /// <summary>

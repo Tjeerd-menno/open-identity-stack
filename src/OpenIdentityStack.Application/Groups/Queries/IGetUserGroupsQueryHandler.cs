@@ -1,4 +1,3 @@
-using SharedKernel;
 namespace OpenIdentityStack.Application.Groups.Queries;
 
 /// <summary>

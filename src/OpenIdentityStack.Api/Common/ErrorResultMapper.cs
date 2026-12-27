@@ -1,4 +1,3 @@
-using SharedKernel;
 using OpenIdentityStack.Domain.Users;
 
 namespace OpenIdentityStack.Api.Common;

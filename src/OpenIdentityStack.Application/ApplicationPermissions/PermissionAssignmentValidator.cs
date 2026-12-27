@@ -1,6 +1,5 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Authorization;
-using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.ApplicationPermissions;
 
 namespace OpenIdentityStack.Application.ApplicationPermissions;
@@ -61,8 +60,8 @@ public sealed class PermissionAssignmentValidator : IPermissionAssignmentValidat
                 string applicationIdentifier = parts[0];
                 string resourceOrAggregate = parts[1];
                 RegisteredApplication? application = await this.repository.GetByIdentifierAsync(applicationIdentifier, cancellationToken).ConfigureAwait(false);
-                if (application is { Status: ApplicationLifecycleStatus.Active } &&
-                    application.Permissions.Any(p => GetResourceOrAggregate(p.PermissionKey) == resourceOrAggregate))
+                if (application is { Status: ApplicationLifecycleStatus.Active, IsDeleted: false } &&
+                    application.Permissions.Any(p => !p.IsRemoved && GetResourceOrAggregate(p.PermissionKey) == resourceOrAggregate))
                 {
                     continue;
                 }

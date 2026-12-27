@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Groups;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Persistence.Groups;
 
 internal sealed class GroupMembershipConfiguration : IEntityTypeConfiguration<GroupMembership>

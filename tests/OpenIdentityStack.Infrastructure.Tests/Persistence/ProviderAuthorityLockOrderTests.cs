@@ -10,7 +10,6 @@ using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Persistence.Federation;
 using OpenIdentityStack.Infrastructure.Identity;
 using OpenIdentityStack.Infrastructure.Tests.Common;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Persistence;
 
@@ -126,7 +125,7 @@ public sealed class ProviderAuthorityLockOrderTests(FederationPolicyTestFixture 
         else
         {
             UpstreamProvider loginProvider = await writer.UpstreamProviders.SingleAsync(p => p.Id == provider.Id);
-            User user = User.CreateFederated($"{Guid.NewGuid():N}@example.com", "User", new Clock()).Value;
+            User user = User.CreateFederated($"{Guid.NewGuid():N}@example.com", "User", new DateTimeProvider()).Value;
             user.RecordProviderEmailVerification(loginProvider, provider.Authority, user.Email, true, DateTimeOffset.UtcNow);
             writer.Add(user);
             operation = new JitProvisioningPersistence(writer, Audit(writer)).CommitAsync(user.Id, provider.Id, true);
@@ -153,14 +152,14 @@ public sealed class ProviderAuthorityLockOrderTests(FederationPolicyTestFixture 
         (await operation).IsSuccess.ShouldBeTrue();
     }
 
-    private static AuditLogService Audit(OpenIdentityStackDbContext db) => new(NullLogger<AuditLogService>.Instance, db, new Clock());
+    private static AuditLogService Audit(OpenIdentityStackDbContext db) => new(NullLogger<AuditLogService>.Instance, db, new DateTimeProvider());
 
     private async Task<(UpstreamProvider Provider, User User)> SeedTrustedUserAsync()
     {
         UpstreamProvider provider = UpstreamProvider.Create($"provider-{Guid.NewGuid():N}", "Provider", "https://issuer.example", "client").Value;
         provider.BindIssuer(provider.Authority, provider.Authority);
         provider.SetEmailVerificationTrust(true);
-        User user = User.CreateFederated($"{Guid.NewGuid():N}@example.com", "User", new Clock()).Value;
+        User user = User.CreateFederated($"{Guid.NewGuid():N}@example.com", "User", new DateTimeProvider()).Value;
         user.RecordProviderEmailVerification(provider, provider.Authority, user.Email, true, DateTimeOffset.UtcNow);
         await using OpenIdentityStackDbContext seed = fixture.CreateDbContext();
         seed.AddRange(provider, user);
@@ -186,11 +185,5 @@ public sealed class ProviderAuthorityLockOrderTests(FederationPolicyTestFixture 
 
             return ValueTask.FromResult(result);
         }
-    }
-
-    private sealed class Clock : IDateTimeProvider
-    {
-        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
-        public DateTimeOffset Now => DateTimeOffset.Now;
     }
 }

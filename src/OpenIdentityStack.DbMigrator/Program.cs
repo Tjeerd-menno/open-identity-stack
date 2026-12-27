@@ -43,6 +43,13 @@ IServiceProvider services = scope.ServiceProvider;
 ILogger<Program> logger = services.GetRequiredService<ILogger<Program>>();
 OpenIdentityStackDbContext dbContext = services.GetRequiredService<OpenIdentityStackDbContext>();
 
+if (await HasDuplicateLegacyClientIdsAsync(dbContext))
+{
+    logger.LogError("Duplicate legacy client IDs. Resolve case-insensitive duplicates in Clients and ServiceAccounts before retrying the migration.");
+    Environment.ExitCode = 1;
+    return;
+}
+
 logger.LogInformation("Applying OpenIdentityStack database migrations...");
 await dbContext.Database.MigrateAsync();
 await scope.ServiceProvider.GetRequiredService<OpenIdentityStack.Infrastructure.Resources.ResourceAccessBootstrapper>().InitializeAsync();
@@ -81,6 +88,25 @@ if (seedCertificationProfile)
 
 return;
 
+static async Task<bool> HasDuplicateLegacyClientIdsAsync(OpenIdentityStackDbContext db)
+{
+    IEnumerable<string> applied = await db.Database.GetAppliedMigrationsAsync();
+    if (!applied.Contains("20260118174216_AddServiceAccountEntity", StringComparer.Ordinal) ||
+        applied.Contains("20260524124000_DropLegacyApplicationTables", StringComparer.Ordinal))
+    {
+        return false;
+    }
+
+    // Match the backfill's PostgreSQL lower() comparison before it can skip a credential source.
+    IQueryable<string> ids = db.Database.SqlQueryRaw<string>("""SELECT lower("ClientId") AS "Value" FROM "ServiceAccounts" """);
+    if (applied.Contains("20260130093916_AddClientEntity", StringComparer.Ordinal))
+    {
+        ids = ids.Concat(db.Database.SqlQueryRaw<string>("""SELECT lower("ClientIdValue") AS "Value" FROM "Clients" """));
+    }
+
+    return await ids.GroupBy(id => id).AnyAsync(group => group.Count() > 1);
+}
+
 static bool IsCertificationSeedProfile(IConfiguration configuration)
 {
     return string.Equals(configuration["OPENIDENTITYSTACK_SEED_PROFILE"], "certification", StringComparison.OrdinalIgnoreCase)
@@ -113,9 +139,7 @@ static bool ShouldSeedDemoClients(
         return configured.Value;
     }
 
-    return hostEnvironment.IsDevelopment()
-        || hostEnvironment.IsEnvironment("Testing")
-        || seedDevData;
+    return seedDevData;
 }
 
 static async Task SeedManagementWebClientAsync(IServiceProvider serviceProvider)
@@ -651,15 +675,6 @@ static async Task SeedConfiguredAdminUserAsync(IServiceProvider serviceProvider)
         throw new InvalidOperationException("Seed:AdminUser:Password must be configured when Seed:AdminUser:Enabled is true.");
     }
 
-    await CreateConfiguredAdminUserAsync(serviceProvider, email, displayName, password);
-}
-
-static async Task CreateConfiguredAdminUserAsync(
-    IServiceProvider serviceProvider,
-    string email,
-    string displayName,
-    string password)
-{
     bool created = await serviceProvider.GetRequiredService<LocalUserBootstrapper>()
         .CreateIfAbsentAsync(email, displayName, password, assignAdministrator: true);
     serviceProvider.GetRequiredService<ILogger<Program>>().LogInformation(

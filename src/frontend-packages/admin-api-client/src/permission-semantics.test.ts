@@ -22,6 +22,7 @@ describe('permission semantics', () => {
     expect(hasPermission(['users:read'], 'users:read')).toBe(true);
     expect(hasPermission(['Users:Read'], 'users:read')).toBe(true);
     expect(hasPermission(['*'], 'users:read')).toBe(true);
+    expect(hasPermission(['*'], 'application-permissions:read')).toBe(true);
     expect(hasPermission(['users:*'], 'users:update')).toBe(true);
     expect(hasPermission(['application:resource:*'], 'application:resource:read')).toBe(true);
     expect(hasPermission(['users:*'], 'users:settings:update')).toBe(false);
@@ -32,6 +33,7 @@ describe('permission semantics', () => {
     expect(hasAnyPermission(['users:read'], ['roles:read', 'users:read'])).toBe(true);
     expect(hasAnyPermission(['users:read'], ['roles:read', 'groups:read'])).toBe(false);
     expect(hasEveryPermission(['users:*'], ['users:read', 'users:update'])).toBe(true);
+    expect(hasEveryPermission(['application-permissions:*'], ['application-permissions:read', 'application-permissions:write'])).toBe(true);
     expect(hasEveryPermission(['users:read'], ['users:read', 'users:update'])).toBe(false);
   });
 

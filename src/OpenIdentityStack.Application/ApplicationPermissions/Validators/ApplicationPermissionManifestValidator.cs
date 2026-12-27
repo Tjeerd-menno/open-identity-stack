@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 using OpenIdentityStack.Domain.ApplicationPermissions;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.ApplicationPermissions.Validators;
 

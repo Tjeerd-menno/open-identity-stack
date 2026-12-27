@@ -6,7 +6,6 @@ using OpenIddict.Abstractions;
 using OpenIdentityStack.Domain.Resources;
 using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Resources;
-using SharedKernel;
 using ClientApplication = OpenIdentityStack.Domain.Applications.Application;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Resources;

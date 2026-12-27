@@ -1,5 +1,4 @@
 using OpenIdentityStack.Domain.Users;
-using SharedKernel;
 namespace OpenIdentityStack.Application.Users.Commands;
 
 /// <summary>

@@ -10,16 +10,26 @@ vi.mock('@/lib/api', async () => (await import('@/test/mock-api')).apiWithString
 
 beforeEach(() => {
   resetApiMocks();
-  mockApi.roles.getRole.mockResolvedValue({
-    id: 'r1', name: 'operator', displayName: 'Operator', isSystemRole: false, isActive: true, permissions: ['users:read'],
-  });
   mockApi.roles.getPlatformPermissionCatalog.mockResolvedValue({ items: [] });
 });
 
-function renderRole(permissions: string[]) {
+function renderRole(permissions: string[], grants = ['users:read']) {
+  mockApi.roles.getRole.mockResolvedValue({
+    id: 'r1', name: 'operator', displayName: 'Operator', isSystemRole: false, isActive: true, permissions: grants,
+  });
   renderManagementWeb(<Routes><Route path="/roles/:roleId" element={<RoleDetailPage />} /></Routes>,
     { auth: makeAuth({ permissions }), initialEntries: ['/roles/r1'] });
 }
+
+it('distinguishes read and write grants for the same resource when removing a permission', async () => {
+  const user = userEvent.setup();
+  renderRole(['roles:read', 'roles:write'], ['orders:invoice:read', 'orders:invoice:write']);
+  expect(await screen.findByText('orders')).toBeVisible();
+  expect(screen.getByText('invoice:read')).toBeVisible();
+  expect(screen.getByText('invoice:write')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Remove orders:invoice:write' }));
+  expect(mockApi.roles.updateRole).toHaveBeenCalledWith('r1', expect.objectContaining({ permissions: ['orders:invoice:read'] }));
+});
 
 it('shows who would lose a role permission without updating the role', async () => {
   const user = userEvent.setup();

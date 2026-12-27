@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Audit;
 
 /// <summary>

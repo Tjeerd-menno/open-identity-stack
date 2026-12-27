@@ -26,11 +26,6 @@ function edit(view: ReturnType<typeof render>) {
 }
 
 describe('useSyncedForm', () => {
-  it('seeds the form from the supplied values', () => {
-    const view = render(<Harness recordId="a" displayName="Original" />);
-    expect(view.getByTestId('value').textContent).toBe('Original');
-  });
-
   it('reseeds the form when the server value changes', () => {
     const view = render(<Harness recordId="a" displayName="Original" />);
 

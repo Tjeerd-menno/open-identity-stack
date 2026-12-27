@@ -1,5 +1,4 @@
 using OpenIdentityStack.Domain.Applications;
-using SharedKernel;
 
 namespace OpenIdentityStack.Domain.Tests.Applications;
 

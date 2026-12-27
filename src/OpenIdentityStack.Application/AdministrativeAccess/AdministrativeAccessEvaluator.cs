@@ -1,7 +1,6 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Resources;
 using OpenIdentityStack.Domain.Resources;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.AdministrativeAccess;
 

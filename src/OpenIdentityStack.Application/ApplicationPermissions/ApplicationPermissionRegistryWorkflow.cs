@@ -1,7 +1,6 @@
 using OpenIdentityStack.Application.ApplicationPermissions.Commands;
 using OpenIdentityStack.Application.ApplicationPermissions.Dtos;
 using OpenIdentityStack.Application.ApplicationPermissions.Queries;
-using OpenIdentityStack.Domain.Common;
 
 namespace OpenIdentityStack.Application.ApplicationPermissions;
 

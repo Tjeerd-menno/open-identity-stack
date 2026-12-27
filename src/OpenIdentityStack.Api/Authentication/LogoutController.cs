@@ -14,7 +14,6 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 using OpenIdentityStack.Infrastructure.Identity;
 using AppPermissions = OpenIdentityStack.Application.Authorization.Permissions;
 
-using SharedKernel;
 namespace OpenIdentityStack.Api.Authentication;
 
 /// <summary>

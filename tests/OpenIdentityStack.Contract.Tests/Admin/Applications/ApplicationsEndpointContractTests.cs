@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using OpenIdentityStack.TestSupport;
 using static OpenIdentityStack.Contract.Tests.Admin.AdminContract;
 
@@ -18,12 +17,7 @@ public sealed class ApplicationsEndpointContractTests
     public void FencedMutation_DocumentsConflictResponse(string method, string path)
     {
         string contract = File.ReadAllText(GetOpenApiContractPath());
-        Match pathMatch = Regex.Match(contract, $"(?ms)^  {Regex.Escape(path)}:\\r?\\n(?<body>.*?)(?=^  /|\\z)");
-        pathMatch.Success.ShouldBeTrue($"Path '{path}' must be documented.");
-        Match operationMatch = Regex.Match(pathMatch.Groups["body"].Value,
-            $"(?ms)^    {method}:\\r?\\n(?<body>.*?)(?=^    [a-z]+:|\\z)");
-        operationMatch.Success.ShouldBeTrue($"Operation '{method}' must be documented for '{path}'.");
-        string operationSection = operationMatch.Groups["body"].Value;
+        string operationSection = AdminContract.Operation(AdminContract.ContractPathBlock(contract, $"{path}:"), method);
 
         operationSection.ShouldContain("\"409\":");
         operationSection.ShouldContain("#/components/responses/ConflictError");
@@ -36,21 +30,13 @@ public sealed class ApplicationsEndpointContractTests
     [InlineData("post", "/applications/{id}/credentials/certificates")]
     public void ApprovalProtectedMutation_DocumentsForbiddenResponse(string method, string path)
     {
-        foreach (string contractPath in GetOpenApiContractPaths())
-        {
-            string contract = File.ReadAllText(contractPath);
-            Match pathMatch = Regex.Match(contract, $"(?ms)^  {Regex.Escape(path)}:\\r?\\n(?<body>.*?)(?=^  /|\\z)");
-            pathMatch.Success.ShouldBeTrue($"Path '{path}' must be documented in '{contractPath}'.");
-            Match operationMatch = Regex.Match(pathMatch.Groups["body"].Value,
-                $"(?ms)^    {method}:\\r?\\n(?<body>.*?)(?=^    [a-z]+:|\\z)");
-            operationMatch.Success.ShouldBeTrue($"Operation '{method}' must be documented for '{path}'.");
+        string contract = File.ReadAllText(GetOpenApiContractPath());
+        string operationSection = AdminContract.Operation(AdminContract.ContractPathBlock(contract, $"{path}:"), method);
 
-            string operationSection = operationMatch.Groups["body"].Value;
-            operationSection.ShouldContain("\"403\":");
-            operationSection.ShouldContain("#/components/responses/AdministrativeApprovalRequired");
-            operationSection.ShouldContain("#/components/parameters/AdministrativeApprovalAcknowledgement");
-            contract.ShouldNotContain("required: [status, errorCode]");
-        }
+        operationSection.ShouldContain("\"403\":");
+        operationSection.ShouldContain("#/components/responses/AdministrativeApprovalRequired");
+        operationSection.ShouldContain("#/components/parameters/AdministrativeApprovalAcknowledgement");
+        contract.ShouldNotContain("required: [status, errorCode]");
     }
 
     [Fact]
@@ -133,9 +119,4 @@ public sealed class ApplicationsEndpointContractTests
 
     private static string GetOpenApiContractPath() =>
         RepositoryFiles.PathTo("contracts", "openapi", "006-unify-applications-model", "applications.openapi.yaml");
-
-    private static IEnumerable<string> GetOpenApiContractPaths()
-    {
-        yield return GetOpenApiContractPath();
-    }
 }

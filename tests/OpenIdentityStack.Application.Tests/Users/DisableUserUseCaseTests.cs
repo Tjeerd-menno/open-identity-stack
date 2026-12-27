@@ -4,7 +4,6 @@ using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Domain.Sessions;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Users;
 /// <summary>
 /// Unit tests for the DisableUserUseCase.

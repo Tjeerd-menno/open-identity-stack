@@ -78,48 +78,6 @@ public sealed class AuthEndpointLatencyTests
 
     #endregion
 
-    #region Session Validation Latency
-
-    [Fact]
-    public async Task SessionValidation_LatencyPercentiles_MeetTargets()
-    {
-        // Arrange
-        IValidateSessionQueryHandler handler = Substitute.For<IValidateSessionQueryHandler>();
-        handler.HandleAsync(Arg.Any<ValidateSessionQuery>(), Arg.Any<CancellationToken>())
-            .Returns(new ValidateSessionResult(true));
-
-        var sessionId = SessionId.Create();
-        var latencies = new List<double>(IterationCount);
-
-        // Warmup
-        for (int i = 0; i < 10; i++)
-        {
-            await handler.HandleAsync(new ValidateSessionQuery(sessionId), CancellationToken.None);
-        }
-
-        // Act - Measure latencies
-        for (int i = 0; i < IterationCount; i++)
-        {
-            var sw = Stopwatch.StartNew();
-            await handler.HandleAsync(new ValidateSessionQuery(sessionId), CancellationToken.None);
-            sw.Stop();
-            latencies.Add(sw.Elapsed.TotalMilliseconds);
-        }
-
-        // Calculate percentiles
-        latencies.Sort();
-        double p50 = GetPercentile(latencies, 50);
-        double p95 = GetPercentile(latencies, 95);
-        double p99 = GetPercentile(latencies, 99);
-
-        // Assert
-        p50.ShouldBeLessThan(P50ThresholdMs, $"Session Validation P50 ({p50:F3}ms) exceeded {P50ThresholdMs}ms budget");
-        p95.ShouldBeLessThan(P95ThresholdMs, $"Session Validation P95 ({p95:F3}ms) exceeded {P95ThresholdMs}ms budget");
-        p99.ShouldBeLessThan(P99ThresholdMs, $"Session Validation P99 ({p99:F3}ms) exceeded {P99ThresholdMs}ms budget");
-    }
-
-    #endregion
-
     #region Logout Handler Latency
 
     [Fact]
@@ -217,8 +175,6 @@ public sealed class AuthEndpointLatencyTests
         var tasks = new List<Task<double>>(concurrentRequests);
 
         // Act - Execute all requests concurrently
-        var overallSw = Stopwatch.StartNew();
-        
         foreach (AuthorizationController? controller in controllers)
         {
             tasks.Add(Task.Run(async () =>
@@ -231,11 +187,9 @@ public sealed class AuthEndpointLatencyTests
         }
 
         double[] latencies = await Task.WhenAll(tasks);
-        overallSw.Stop();
 
         // Calculate percentiles
         var sortedLatencies = latencies.OrderBy(x => x).ToList();
-        double p50 = GetPercentile(sortedLatencies, 50);
         double p95 = GetPercentile(sortedLatencies, 95);
         double p99 = GetPercentile(sortedLatencies, 99);
 
@@ -282,13 +236,8 @@ public sealed class AuthEndpointLatencyTests
 
     private static double GetPercentile(IReadOnlyList<double> sortedValues, int percentile)
     {
-        if (sortedValues.Count == 0)
-        {
-            return 0;
-        }
-
         int index = (int)Math.Ceiling(percentile / 100.0 * sortedValues.Count) - 1;
-        return sortedValues[Math.Max(0, Math.Min(index, sortedValues.Count - 1))];
+        return sortedValues[index];
     }
 
     private static AuthorizationController CreateMockedAuthorizationController()

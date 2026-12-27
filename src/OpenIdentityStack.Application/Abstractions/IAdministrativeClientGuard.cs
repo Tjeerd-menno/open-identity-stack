@@ -1,4 +1,3 @@
-using SharedKernel;
 using ApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
 
 namespace OpenIdentityStack.Application.Abstractions;
