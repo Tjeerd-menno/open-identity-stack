@@ -42,7 +42,7 @@ public sealed class ProviderPolicyWriteConcurrencyTests(FederationPolicyTestFixt
             stale.Entry(tracked).Property(value => value.UpdatedAt).CurrentValue = stale.Entry(tracked).Property(value => value.UpdatedAt).OriginalValue;
         });
         interleaved.SaveChangesAsync(Arg.Any<CancellationToken>()).Returns(call => realRepository.SaveChangesAsync(call.Arg<CancellationToken>()));
-        var staleUseCase = new UpdateProviderUseCase(interleaved, audit: Audit(stale));
+        var staleUseCase = new UpdateProviderUseCase(interleaved, Substitute.For<ISecretProtector>(), audit: Audit(stale));
 
         await Should.ThrowAsync<DbUpdateConcurrencyException>(() => staleUseCase.ExecuteAsync(new(provider.Id.Value, JitProvisioningEnabled: initiallyEnabled, ActorId: "stale")));
 
@@ -61,6 +61,7 @@ public sealed class ProviderPolicyWriteConcurrencyTests(FederationPolicyTestFixt
     }
 
     private static string State(bool enabled) => enabled ? "{\"jitProvisioningEnabled\":true}" : "{\"jitProvisioningEnabled\":false}";
-    private static UpdateProviderUseCase UseCase(OpenIdentityStackDbContext db) => new(new UpstreamProviderRepository(db), audit: Audit(db));
+    private static UpdateProviderUseCase UseCase(OpenIdentityStackDbContext db) =>
+        new(new UpstreamProviderRepository(db), Substitute.For<ISecretProtector>(), audit: Audit(db));
     private static AuditLogService Audit(OpenIdentityStackDbContext db) => new(NullLogger<AuditLogService>.Instance, db, new DateTimeProvider());
 }

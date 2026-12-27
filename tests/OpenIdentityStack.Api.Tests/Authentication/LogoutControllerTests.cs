@@ -83,14 +83,15 @@ public sealed class LogoutControllerTests : IDisposable
             Arg.Any<SessionId>(), Arg.Any<string?>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Logout_ShouldRedirectWithState_WhenNoSessionAndRedirectProvided()
+    [Theory]
+    [InlineData("abc", "https://example.com/logout?state=abc")]
+    [InlineData(null, "https://example.com/logout")]
+    public async Task Logout_ShouldRedirect_WhenNoSessionAndRedirectProvided(string? state, string expected)
     {
-        // Arrange
         var request = new OpenIddictRequest
         {
             PostLogoutRedirectUri = "https://example.com/logout",
-            State = "abc"
+            State = state
         };
         this._requestService.GetRequest(Arg.Any<HttpContext>()).Returns(request);
 
@@ -99,7 +100,8 @@ public sealed class LogoutControllerTests : IDisposable
 
         // Assert - Controller now uses explicit SignOutAsync before redirecting, so returns RedirectResult
         RedirectResult redirect = result.ShouldBeOfType<RedirectResult>();
-        redirect.Url.ShouldBe("https://example.com/logout?state=abc");
+        redirect.Url.ShouldBe(expected);
+        await this._processLogoutUseCase.DidNotReceiveWithAnyArgs().ExecuteAsync(default, null, string.Empty, default);
     }
 
     [Fact]
@@ -143,23 +145,36 @@ public sealed class LogoutControllerTests : IDisposable
             Arg.Any<CancellationToken>());
     }
 
+    private SessionId SignInForLogout()
+    {
+        var sessionId = SessionId.Create();
+        this._controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity([
+            new Claim("session_id", sessionId.Value.ToString()),
+            new Claim("sub", "operator")
+        ], "TestAuth"));
+        return sessionId;
+    }
+
+    [Fact]
+    public async Task Logout_WhenProcessFails_ReturnsBadRequest()
+    {
+        SessionId sessionId = this.SignInForLogout();
+        this._processLogoutUseCase.ExecuteAsync(sessionId, null, "operator", Arg.Any<CancellationToken>())
+            .Returns((Result<ProcessLogoutResult>)DomainError.Validation("Logout.Failed", "Logout failed"));
+
+        BadRequestObjectResult result = (await this._controller.Logout()).ShouldBeOfType<BadRequestObjectResult>();
+        LogoutResponse response = result.Value.ShouldBeOfType<LogoutResponse>();
+        response.Success.ShouldBeFalse();
+        response.Message.ShouldBe("Logout failed");
+    }
+
     [Fact]
     public async Task Logout_WithFrontChannelIframes_RendersLogoutViewWithScopedFramePolicy()
     {
-        // Arrange
-        var sessionId = SessionId.Create();
-        Claim[] claims = new[] { new Claim("session_id", sessionId.Value.ToString()) };
-        this._controller.ControllerContext.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth"));
-
-        var request = new OpenIddictRequest();
-        this._requestService.GetRequest(Arg.Any<HttpContext>()).Returns(request);
-
-        var result = new ProcessLogoutResult(
-            sessionId,
-            new LogoutNotificationResult(1, 0, []),
-            new List<string> { "https://client/logout" });
-
-        this._processLogoutUseCase.ExecuteAsync(Arg.Any<SessionId>(), Arg.Any<string?>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        SessionId sessionId = this.SignInForLogout();
+        string[] urls = ["https://client1.com/logout", "https://client2.com/logout"];
+        var result = new ProcessLogoutResult(sessionId, new LogoutNotificationResult(1, 0, []), urls);
+        this._processLogoutUseCase.ExecuteAsync(sessionId, null, "operator", Arg.Any<CancellationToken>())
             .Returns((Result<ProcessLogoutResult>)result);
 
         this._controller.HttpContext.Response.Headers["Content-Security-Policy"] =
@@ -171,8 +186,9 @@ public sealed class LogoutControllerTests : IDisposable
         // Assert
         ViewResult view = response.ShouldBeOfType<ViewResult>();
         view.ViewName.ShouldBe("~/Authentication/Views/Logout.cshtml");
+        Assert.Equal(urls, Assert.IsAssignableFrom<IReadOnlyList<string>>(view.ViewData["FrontChannelLogoutFrames"]));
         this._controller.HttpContext.Response.Headers["Content-Security-Policy"].ToString()
-            .ShouldContain("frame-src 'self' https://client");
+            .ShouldContain("frame-src 'self' https://client1.com https://client2.com");
         this._controller.HttpContext.Response.Headers["Content-Security-Policy"].ToString()
             .ShouldContain("object-src 'none'");
         this._controller.HttpContext.Response.Headers["Content-Security-Policy"].ToString()
@@ -182,66 +198,41 @@ public sealed class LogoutControllerTests : IDisposable
         this._controller.HttpContext.Response.Headers.ShouldContain(h => h.Key == "Set-Cookie");
     }
 
-    [Fact]
-    public async Task Logout_ShouldRedirectWithState_WhenSuccessAndNoFrontChannelFrames()
+    [Theory]
+    [InlineData("s1", false, "https://example.com/logout?state=s1")]
+    [InlineData(null, false, "https://example.com/logout")]
+    [InlineData(null, true, "https://example.com/logout")]
+    public async Task Logout_WithoutFrames_RedirectsEvenWhenSomeNotificationsFail(string? state, bool partialFailure, string expected)
     {
-        // Arrange
-        var sessionId = SessionId.Create();
-        Claim[] claims = new[] { new Claim("session_id", sessionId.Value.ToString()) };
-        this._controller.ControllerContext.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth"));
-
-        var request = new OpenIddictRequest
+        SessionId sessionId = this.SignInForLogout();
+        this._requestService.GetRequest(Arg.Any<HttpContext>()).Returns(new OpenIddictRequest
         {
             PostLogoutRedirectUri = "https://example.com/logout",
-            State = "s1"
-        };
-        this._requestService.GetRequest(Arg.Any<HttpContext>()).Returns(request);
+            State = state
+        });
+        LogoutNotificationResult notifications = partialFailure
+            ? new LogoutNotificationResult(1, 1, ["failed-client"])
+            : new LogoutNotificationResult(2, 0, []);
+        this._processLogoutUseCase.ExecuteAsync(sessionId, null, "operator", Arg.Any<CancellationToken>())
+            .Returns((Result<ProcessLogoutResult>)new ProcessLogoutResult(sessionId, notifications, []));
 
-        var result = new ProcessLogoutResult(
-            sessionId,
-            new LogoutNotificationResult(0, 0, []),
-            []);
-
-        this._processLogoutUseCase.ExecuteAsync(Arg.Any<SessionId>(), Arg.Any<string?>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns((Result<ProcessLogoutResult>)result);
-
-        // Act
-        IActionResult response = await this._controller.Logout();
-
-        // Assert - Controller now uses explicit SignOutAsync before redirecting, so returns RedirectResult
-        RedirectResult redirect = response.ShouldBeOfType<RedirectResult>();
-        redirect.Url.ShouldBe("https://example.com/logout?state=s1");
+        RedirectResult redirect = (await this._controller.Logout()).ShouldBeOfType<RedirectResult>();
+        redirect.Url.ShouldBe(expected);
+        await this._processLogoutUseCase.Received(1).ExecuteAsync(sessionId, null, "operator", Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task Logout_ShouldRedirectWithoutState_WhenStateNotProvided()
+    public async Task Logout_WithoutRedirectOrFrames_ReturnsSuccessfulLogout()
     {
-        // Arrange
-        var sessionId = SessionId.Create();
-        Claim[] claims = new[] { new Claim("session_id", sessionId.Value.ToString()) };
-        this._controller.ControllerContext.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth"));
+        SessionId sessionId = this.SignInForLogout();
+        this._processLogoutUseCase.ExecuteAsync(sessionId, null, "operator", Arg.Any<CancellationToken>())
+            .Returns((Result<ProcessLogoutResult>)new ProcessLogoutResult(sessionId, new LogoutNotificationResult(0, 0, []), []));
 
-        var request = new OpenIddictRequest
-        {
-            PostLogoutRedirectUri = "https://example.com/logout"
-            // State is null/not provided
-        };
-        this._requestService.GetRequest(Arg.Any<HttpContext>()).Returns(request);
-
-        var result = new ProcessLogoutResult(
-            sessionId,
-            new LogoutNotificationResult(0, 0, []),
-            []);
-
-        this._processLogoutUseCase.ExecuteAsync(Arg.Any<SessionId>(), Arg.Any<string?>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns((Result<ProcessLogoutResult>)result);
-
-        // Act
-        IActionResult response = await this._controller.Logout();
-
-        // Assert - Controller now uses explicit SignOutAsync before redirecting, so returns RedirectResult
-        RedirectResult redirect = response.ShouldBeOfType<RedirectResult>();
-        redirect.Url.ShouldBe("https://example.com/logout");
+        OkObjectResult result = (await this._controller.Logout()).ShouldBeOfType<OkObjectResult>();
+        LogoutResponse response = result.Value.ShouldBeOfType<LogoutResponse>();
+        response.Success.ShouldBeTrue();
+        response.Message.ShouldBe("Logout successful");
+        response.FrontChannelLogoutFrames.ShouldBeEmpty();
     }
 
     [Fact]

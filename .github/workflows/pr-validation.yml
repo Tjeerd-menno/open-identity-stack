@@ -112,72 +112,8 @@ jobs:
         with:
           dotnet-version: "11.0.x"
 
-      - name: Restore
-        run: env -u DEBUG_SESSION_PORT -u DEBUG_SESSION_TOKEN dotnet restore OpenIdentityStack.slnx
-
-      - name: Build
-        run: env -u DEBUG_SESSION_PORT -u DEBUG_SESSION_TOKEN dotnet build OpenIdentityStack.slnx --no-restore
-
-      - name: Install ManagementWeb dependencies
-        working-directory: src/OpenIdentityStack.ManagementWeb
-        run: npm ci --ignore-scripts
-
-      - name: Install admin-api-client dependencies
-        working-directory: src/frontend-packages/admin-api-client
-        run: npm ci --ignore-scripts
-
-      - name: Test admin-api-client
-        working-directory: src/frontend-packages/admin-api-client
-        run: npm test
-
-      - name: Check Management Web container startup
-        run: |
-          docker build -t openidentitystack-management-web:ci -f src/OpenIdentityStack.ManagementWeb/Dockerfile .
-          docker run --rm --entrypoint /bin/sh \
-            -e VITE_API_BASE_URL=https://api.example.test \
-            openidentitystack-management-web:ci -ec '
-              /docker-entrypoint.sh nginx -t
-              grep -F "https://api.example.test" /usr/share/nginx/html/runtime-config.js
-            '
-
-      - name: Type-check ManagementWeb
-        working-directory: src/OpenIdentityStack.ManagementWeb
-        run: npm run type-check
-
-      - name: Lint ManagementWeb
-        working-directory: src/OpenIdentityStack.ManagementWeb
-        run: npm run lint
-
-      - name: Test ManagementWeb with coverage
-        working-directory: src/OpenIdentityStack.ManagementWeb
-        run: npm run test:coverage
-
-      - name: Install Playwright browsers for ManagementWeb E2E tests
-        shell: pwsh
-        run: |
-          $playwrightScript = "tests/OpenIdentityStack.ManagementWeb.E2ETests/bin/Debug/net11.0/playwright.ps1"
-          if (-not (Test-Path $playwrightScript)) {
-            throw "Playwright install script not found at '$playwrightScript'. Ensure the E2E test project was built successfully."
-          }
-          pwsh $playwrightScript install --with-deps chromium
-
-      - name: Test unit modules with coverage
-        run: |
-          env -u DEBUG_SESSION_PORT -u DEBUG_SESSION_TOKEN dotnet test --test-modules "tests/**/bin/Debug/net11.0/*Domain.Tests.dll" --root-directory "$GITHUB_WORKSPACE" --no-build --no-restore -- --coverage --coverage-output-format cobertura --coverage-output coverage.domain.cobertura.xml --coverage-settings coverage.settings.xml
-          env -u DEBUG_SESSION_PORT -u DEBUG_SESSION_TOKEN dotnet test --test-modules "tests/**/bin/Debug/net11.0/*Application.Tests.dll" --root-directory "$GITHUB_WORKSPACE" --no-build --no-restore -- --coverage --coverage-output-format cobertura --coverage-output coverage.application.cobertura.xml --coverage-settings coverage.settings.xml
-          env -u DEBUG_SESSION_PORT -u DEBUG_SESSION_TOKEN dotnet test --test-modules "tests/OpenIdentityStack.Infrastructure.Tests/bin/Debug/net11.0/OpenIdentityStack.Infrastructure.Tests.dll" --root-directory "$GITHUB_WORKSPACE" --no-build --no-restore -- --coverage --coverage-output-format cobertura --coverage-output coverage.infrastructure.cobertura.xml --coverage-settings coverage.settings.xml
-          env -u DEBUG_SESSION_PORT -u DEBUG_SESSION_TOKEN dotnet test --test-modules "tests/OpenIdentityStack.Api.UnitTests/bin/Debug/net11.0/OpenIdentityStack.Api.UnitTests.dll" --root-directory "$GITHUB_WORKSPACE" --no-build --no-restore -- --coverage --coverage-output-format cobertura --coverage-output coverage.apiunit.cobertura.xml --coverage-settings coverage.settings.xml
-          env -u DEBUG_SESSION_PORT -u DEBUG_SESSION_TOKEN dotnet test --test-modules "tests/OpenIdentityStack.Architecture.Tests/bin/Debug/net11.0/OpenIdentityStack.Architecture.Tests.dll" --root-directory "$GITHUB_WORKSPACE" --no-build --no-restore
-
-      - name: Test API modules sequentially with coverage
-        run: |
-          env -u DEBUG_SESSION_PORT -u DEBUG_SESSION_TOKEN dotnet test --test-modules "tests/**/bin/Debug/net11.0/*Api.Tests.dll" --root-directory "$GITHUB_WORKSPACE" --max-parallel-test-modules 1 --no-build --no-restore -- --coverage --coverage-output-format cobertura --coverage-output coverage.apitests.cobertura.xml --coverage-settings coverage.settings.xml
-          # Contract tests compare checked-in OpenAPI documents and do not execute product code.
-          # A coverage file from that run is line-rate 1 with no measured lines, which the gate rejects.
-          env -u DEBUG_SESSION_PORT -u DEBUG_SESSION_TOKEN dotnet test --test-modules "tests/**/bin/Debug/net11.0/*Contract.Tests.dll" --root-directory "$GITHUB_WORKSPACE" --max-parallel-test-modules 1 --no-build --no-restore
-
-      - name: Test E2E modules sequentially with coverage
-        run: env -u DEBUG_SESSION_PORT -u DEBUG_SESSION_TOKEN dotnet test --test-modules "tests/**/bin/Debug/net11.0/*E2ETests.dll" --root-directory "$GITHUB_WORKSPACE" --max-parallel-test-modules 1 --no-build --no-restore -- --coverage --coverage-output-format cobertura --coverage-output coverage.e2e.cobertura.xml --coverage-settings coverage.settings.xml
+      - name: Build and test
+        uses: ./.github/actions/build-and-test
 
       - name: Verify coverage threshold
         shell: bash

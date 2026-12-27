@@ -90,28 +90,6 @@ public sealed partial class BackChannelLogoutNotifier : ILogoutNotifier
         return new LogoutNotificationResult(successCount, failedClients.Count, failedClients);
     }
 
-    public IReadOnlyList<string> GenerateFrontChannelLogoutUrls(
-        SessionId sessionId,
-        IReadOnlyList<ClientSessionInfo> clients)
-    {
-        var urls = new List<string>();
-
-        foreach (ClientSessionInfo client in clients)
-        {
-            if (string.IsNullOrEmpty(client.FrontChannelLogoutUri))
-            {
-                continue;
-            }
-
-            // Add session identifier to front-channel logout URL
-            string separator = client.FrontChannelLogoutUri.Contains('?') ? "&" : "?";
-            string logoutUrl = $"{client.FrontChannelLogoutUri}{separator}sid={sessionId.Value}";
-            urls.Add(logoutUrl);
-        }
-
-        return urls;
-    }
-
     private async Task<bool> SendLogoutNotificationAsync(
         string logoutUri,
         string logoutToken,

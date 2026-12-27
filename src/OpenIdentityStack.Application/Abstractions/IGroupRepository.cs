@@ -13,11 +13,6 @@ internal interface IGroupRepository
     Task<Group?> GetByIdAsync(GroupId id, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Gets a group by its name (case-sensitive or insensitive depends on impl, usually exact match unique).
-    /// </summary>
-    Task<Group?> GetByNameAsync(string name, CancellationToken cancellationToken = default);
-
-    /// <summary>
     /// Gets all groups that a user is a member of.
     /// </summary>
     Task<IReadOnlyList<Group>> GetGroupsForUserAsync(UserId userId, CancellationToken cancellationToken = default);

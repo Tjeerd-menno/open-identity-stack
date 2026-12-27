@@ -18,92 +18,19 @@ public class AccessDeniedViewTests
     }
 
     [Fact]
-    public async Task AccessDenied_Get_ReturnsSuccessStatusCode()
+    public async Task AccessDenied_Get_ExplainsDenialAndLinksHomeWithoutExposingErrors()
     {
-        // Act
-        HttpResponseMessage response = await this._fixture.HttpClient!.GetAsync("/Account/AccessDenied");
+        using HttpResponseMessage response = await this._fixture.HttpClient!.GetAsync("/Account/AccessDenied");
+        string content = await response.Content.ReadAsStringAsync();
 
-        // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-    }
-
-    [Fact]
-    public async Task AccessDenied_Get_ReturnsHtmlContentType()
-    {
-        // Act
-        HttpResponseMessage response = await this._fixture.HttpClient!.GetAsync("/Account/AccessDenied");
-
-        // Assert
         response.Content.Headers.ContentType?.MediaType.ShouldBe("text/html");
-    }
-
-    [Fact]
-    public async Task AccessDenied_Get_ContainsAccessDeniedMessage()
-    {
-        // Act
-        HttpResponseMessage response = await this._fixture.HttpClient!.GetAsync("/Account/AccessDenied");
-        string content = await response.Content.ReadAsStringAsync();
-
-        // Assert
         content.ShouldContain("Access Denied", Case.Insensitive);
-    }
-
-    [Fact]
-    public async Task AccessDenied_Get_ContainsExplanationText()
-    {
-        // Act
-        HttpResponseMessage response = await this._fixture.HttpClient!.GetAsync("/Account/AccessDenied");
-        string content = await response.Content.ReadAsStringAsync();
-
-        // Assert
-        // The page should explain why access was denied
         content.ShouldContain("permission", Case.Insensitive);
-    }
-
-    [Fact]
-    public async Task AccessDenied_Get_ContainsHomeLink()
-    {
-        // Act
-        HttpResponseMessage response = await this._fixture.HttpClient!.GetAsync("/Account/AccessDenied");
-        string content = await response.Content.ReadAsStringAsync();
-
-        // Assert
-        // The page should have a link back to home
         content.ShouldContain("href=\"/\"", Case.Insensitive);
-    }
-
-    [Fact]
-    public async Task AccessDenied_Get_ContainsReturnToHomeText()
-    {
-        // Act
-        HttpResponseMessage response = await this._fixture.HttpClient!.GetAsync("/Account/AccessDenied");
-        string content = await response.Content.ReadAsStringAsync();
-
-        // Assert
-        // The page should have text suggesting to return home
         content.ShouldContain("home", Case.Insensitive);
-    }
-
-    [Fact]
-    public async Task AccessDenied_Get_IsValidHtml()
-    {
-        // Act
-        HttpResponseMessage response = await this._fixture.HttpClient!.GetAsync("/Account/AccessDenied");
-        string content = await response.Content.ReadAsStringAsync();
-
-        // Assert - Basic HTML structure
         content.ShouldContain("<html", Case.Insensitive);
         content.ShouldContain("</html>", Case.Insensitive);
-    }
-
-    [Fact]
-    public async Task AccessDenied_Get_DoesNotContainStackTrace()
-    {
-        // Act
-        HttpResponseMessage response = await this._fixture.HttpClient!.GetAsync("/Account/AccessDenied");
-        string content = await response.Content.ReadAsStringAsync();
-
-        // Assert - Should not expose stack traces or detailed error info
         content.ShouldNotContain("Exception", Case.Insensitive);
         content.ShouldNotContain("StackTrace", Case.Insensitive);
     }

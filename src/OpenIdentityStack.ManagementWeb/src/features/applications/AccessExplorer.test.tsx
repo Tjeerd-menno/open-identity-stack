@@ -7,10 +7,7 @@ import { AccessExplorer } from './AccessExplorer';
 import { WhatIfPanel } from './WhatIfPanel';
 import { ApplicationDetailPage } from './ApplicationDetailPage';
 
-vi.mock('@/lib/api', async () => {
-  const { mockApi } = await import('@/test/mock-api');
-  return { api: mockApi, getApiErrorMessage: (error: unknown) => String(error) };
-});
+vi.mock('@/lib/api', async () => (await import('@/test/mock-api')).apiWithStringError);
 
 beforeEach(() => {
   resetApiMocks();

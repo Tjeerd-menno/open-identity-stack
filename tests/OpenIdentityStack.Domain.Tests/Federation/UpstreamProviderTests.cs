@@ -117,6 +117,21 @@ public sealed class UpstreamProviderTests
     }
 
     [Fact]
+    public void HttpAuthority_RequiresExplicitOptInOnCreateAndUpdate()
+    {
+        const string authority = "http://localhost:5000";
+        UpstreamProvider provider = CreateValidProvider();
+
+        UpstreamProvider.Create(ValidName, ValidDisplayName, authority, ValidClientId).Error.ShouldBe(UpstreamProviderErrors.HttpNotAllowed);
+        provider.UpdateAuthority(authority).Error.ShouldBe(UpstreamProviderErrors.HttpNotAllowed);
+        provider.Authority.ShouldBe(ValidAuthority);
+
+        UpstreamProvider.Create(ValidName, ValidDisplayName, authority, ValidClientId, allowInsecureHttp: true).IsSuccess.ShouldBeTrue();
+        provider.UpdateAuthority(authority, allowInsecureHttp: true).IsSuccess.ShouldBeTrue();
+        provider.Authority.ShouldBe(authority);
+    }
+
+    [Fact]
     public void Create_WithEmptyClientId_ReturnsError()
     {
         // Act

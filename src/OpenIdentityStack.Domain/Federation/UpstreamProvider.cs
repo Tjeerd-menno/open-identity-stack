@@ -201,6 +201,26 @@ public sealed class UpstreamProvider
             return UpstreamProviderErrors.NameRequired;
         }
 
+        if (ValidateAuthority(authority, allowInsecureHttp) is { } error)
+        {
+            return error;
+        }
+
+        if (string.IsNullOrWhiteSpace(clientId))
+        {
+            return UpstreamProviderErrors.ClientIdRequired;
+        }
+
+        return new UpstreamProvider(
+            UpstreamProviderId.Create(),
+            name.Trim().ToLowerInvariant(),
+            string.IsNullOrWhiteSpace(displayName) ? name : displayName.Trim(),
+            authority.TrimEnd('/'),
+            clientId.Trim());
+    }
+
+    private static DomainError? ValidateAuthority(string authority, bool allowInsecureHttp)
+    {
         if (string.IsNullOrWhiteSpace(authority))
         {
             return UpstreamProviderErrors.AuthorityRequired;
@@ -222,17 +242,7 @@ public sealed class UpstreamProvider
             return UpstreamProviderErrors.AuthorityInvalidUrl;
         }
 
-        if (string.IsNullOrWhiteSpace(clientId))
-        {
-            return UpstreamProviderErrors.ClientIdRequired;
-        }
-
-        return new UpstreamProvider(
-            UpstreamProviderId.Create(),
-            name.Trim().ToLowerInvariant(),
-            string.IsNullOrWhiteSpace(displayName) ? name : displayName.Trim(),
-            authority.TrimEnd('/'),
-            clientId.Trim());
+        return null;
     }
 
     /// <summary>
@@ -330,25 +340,9 @@ public sealed class UpstreamProvider
     /// <param name="allowInsecureHttp">Whether to allow HTTP (should only be true in development).</param>
     public Result UpdateAuthority(string authority, bool allowInsecureHttp = false)
     {
-        if (string.IsNullOrWhiteSpace(authority))
+        if (ValidateAuthority(authority, allowInsecureHttp) is { } error)
         {
-            return UpstreamProviderErrors.AuthorityRequired;
-        }
-
-        if (!Uri.TryCreate(authority, UriKind.Absolute, out Uri? authorityUri))
-        {
-            return UpstreamProviderErrors.AuthorityInvalidUrl;
-        }
-
-        // Enforce HTTPS unless explicitly allowed for development
-        if (authorityUri.Scheme == "http" && !allowInsecureHttp)
-        {
-            return UpstreamProviderErrors.HttpNotAllowed;
-        }
-
-        if (authorityUri.Scheme != "https" && authorityUri.Scheme != "http")
-        {
-            return UpstreamProviderErrors.AuthorityInvalidUrl;
+            return error;
         }
 
         if (this.IdentityConfigurationLocked && !string.Equals(this.Authority, authority.TrimEnd('/'), StringComparison.Ordinal))

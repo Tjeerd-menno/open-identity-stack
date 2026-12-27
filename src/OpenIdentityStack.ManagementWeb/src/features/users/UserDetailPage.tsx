@@ -448,11 +448,8 @@ function ResetPasswordModal({ userId, userName, onClose }: { userId: string; use
 
   const mutation = useMutation({
     mutationFn: (values: typeof form.values) => api.users.resetUserPassword(userId, { newPassword: values.newPassword }),
-    onSuccess: (response) => {
-      notifications.show({
-        message: response.temporaryPassword ? 'Password reset — share the temporary password' : 'Password reset',
-        color: 'green',
-      });
+    onSuccess: () => {
+      notifications.show({ message: 'Password reset', color: 'green' });
       onClose();
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),

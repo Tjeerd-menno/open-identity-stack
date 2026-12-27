@@ -22,7 +22,7 @@ public sealed class ApplicationPermissionRegistryWorkflowTests
     private readonly IPermissionAssignmentStore permissionAssignmentStore;
     private readonly IPermissionDiagnosticsReader diagnosticsReader;
     private readonly IDateTimeProvider dateTimeProvider;
-    private readonly ApplicationPermissionRegistryWorkflow workflow;
+    private readonly IApplicationPermissionRegistryWorkflow workflow;
 
     public ApplicationPermissionRegistryWorkflowTests()
     {

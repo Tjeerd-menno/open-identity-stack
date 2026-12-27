@@ -1,5 +1,5 @@
-using System.Text.Json;
 using OpenIdentityStack.TestSupport;
+using static OpenIdentityStack.Contract.Tests.Admin.AdminContract;
 
 namespace OpenIdentityStack.Contract.Tests.Admin.Applications;
 
@@ -40,116 +40,81 @@ public sealed class ApplicationsEndpointContractTests
     }
 
     [Fact]
-    public void CreateApplicationRequest_RequiredFields_AreDocumented()
+    public void CreateApplication_DocumentsRequiredFieldsAndLifecycleOptions()
     {
-        string[] requiredFields =
-        [
-            "clientId",
-            "displayName",
-            "type",
-            "clientType",
-            "redirectUris",
-            "postLogoutRedirectUris",
-            "allowedScopes",
-            "allowedGrantTypes",
-            "requirePkce",
-            "requireConsent"
-        ];
-
-        requiredFields.ShouldContain("clientId");
-        requiredFields.ShouldContain("displayName");
-        requiredFields.ShouldContain("allowedGrantTypes");
+        string contract = File.ReadAllText(GetOpenApiContractPath());
+        Operation(ContractPathBlock(contract, "/applications:"), "post").ShouldContain("#/components/schemas/CreateApplicationRequest");
+        Schema(contract, "CreateApplicationRequest").ShouldContain(
+            "required: [clientId, displayName, type, clientType, redirectUris, postLogoutRedirectUris, allowedScopes, allowedGrantTypes, requirePkce, requireConsent]");
+        Schema(contract, "ApplicationStatus").ShouldContain("enum: [Active, Disabled]");
+        Schema(contract, "ApplicationProfile").ShouldContain("enum: [MachineToMachine, Web, SinglePage, Native, Device, Custom]");
+        Schema(contract, "OAuthClientType").ShouldContain("enum: [Public, Confidential]");
     }
 
     [Fact]
-    public void ApplicationResponse_HasUnifiedApplicationShape()
+    public void ListApplications_ReturnsPagedApplicationSummaries()
     {
-        string responseJson = """
+        string contract = File.ReadAllText(GetOpenApiContractPath());
+        Operation(ContractPathBlock(contract, "/applications:"), "get").ShouldContain("#/components/schemas/ListApplicationsResponse");
+        string page = Schema(contract, "ListApplicationsResponse");
+        page.ShouldMatch(@"items:\s+type: array\s+items:\s+\$ref: ""#/components/schemas/ApplicationListItemResponse""");
+        foreach (string field in new[] { "page", "pageSize", "totalCount", "totalPages" })
         {
-          "id": "550e8400-e29b-41d4-a716-446655440000",
-          "clientId": "orders-web",
-          "displayName": "Orders Web",
-          "description": "Orders application",
-          "type": "Web",
-          "clientType": "Confidential",
-          "status": "Active",
-          "redirectUris": ["https://orders.example.com/callback"],
-          "postLogoutRedirectUris": [],
-          "allowedScopes": ["openid", "orders.read"],
-          "allowedGrantTypes": ["authorization_code"],
-          "requirePkce": true,
-          "requireConsent": true,
-          "credentialCount": 0,
-          "certificateCount": 0,
-          "createdAt": "2026-05-24T12:00:00Z",
-          "modifiedAt": "2026-05-24T12:00:00Z"
+            page.ShouldMatch($@"{field}:\s+type: integer");
         }
-        """;
 
-        using var document = JsonDocument.Parse(responseJson);
-        JsonElement root = document.RootElement;
+        page.ShouldMatch(@"hasPreviousPage:\s+type: boolean");
+        page.ShouldMatch(@"hasNextPage:\s+type: boolean");
+    }
 
-        root.TryGetProperty("id", out JsonElement id).ShouldBeTrue();
-        id.ValueKind.ShouldBe(JsonValueKind.String);
-        root.TryGetProperty("clientId", out JsonElement clientId).ShouldBeTrue();
-        clientId.GetString().ShouldBe("orders-web");
-        root.TryGetProperty("type", out JsonElement type).ShouldBeTrue();
-        type.GetString().ShouldBe("Web");
-        root.TryGetProperty("allowedGrantTypes", out JsonElement grants).ShouldBeTrue();
-        grants.ValueKind.ShouldBe(JsonValueKind.Array);
-        root.TryGetProperty("credentialCount", out JsonElement credentialCount).ShouldBeTrue();
-        credentialCount.GetInt32().ShouldBe(0);
+    [Theory]
+    [InlineData("ApplicationResponse")]
+    [InlineData("ApplicationListItemResponse")]
+    public void ApplicationDetailsAndSummary_ShareIdentityProfileAndGrantFields(string name)
+    {
+        string response = Schema(File.ReadAllText(GetOpenApiContractPath()), name);
+        response.ShouldMatch(@"id:\s+type: string\s+format: uuid");
+        response.ShouldMatch(@"clientId:\s+type: string");
+        response.ShouldMatch(@"type:\s+\$ref: ""#/components/schemas/ApplicationProfile""");
+        response.ShouldMatch(@"clientType:\s+\$ref: ""#/components/schemas/OAuthClientType""");
+        response.ShouldMatch(@"status:\s+\$ref: ""#/components/schemas/ApplicationStatus""");
+        response.ShouldMatch(@"allowedGrantTypes:\s+type: array\s+items:\s+type: string");
+        response.ShouldMatch(@"credentialCount:\s+type: integer");
     }
 
     [Fact]
-    public void ListApplicationsResponse_IsPaginated()
+    public void ProfilePolicies_DescribeSelectableProfilesAndGrantOptions()
     {
-        string responseJson = """
-        {
-          "items": [
-            {
-              "id": "550e8400-e29b-41d4-a716-446655440000",
-              "clientId": "orders-web",
-              "displayName": "Orders Web",
-              "type": "Web",
-              "clientType": "Confidential",
-              "status": "Active",
-              "allowedGrantTypes": ["authorization_code"],
-              "credentialCount": 0,
-              "createdAt": "2026-05-24T12:00:00Z",
-              "modifiedAt": null
-            }
-          ],
-          "page": 1,
-          "pageSize": 20,
-          "totalCount": 1,
-          "totalPages": 1,
-          "hasPreviousPage": false,
-          "hasNextPage": false
-        }
-        """;
-
-        using var document = JsonDocument.Parse(responseJson);
-        JsonElement root = document.RootElement;
-
-        root.TryGetProperty("items", out JsonElement items).ShouldBeTrue();
-        items.ValueKind.ShouldBe(JsonValueKind.Array);
-        root.GetProperty("page").GetInt32().ShouldBe(1);
-        root.GetProperty("pageSize").GetInt32().ShouldBe(20);
-        root.GetProperty("totalCount").GetInt32().ShouldBe(1);
-        root.GetProperty("hasNextPage").ValueKind.ShouldBe(JsonValueKind.False);
+        string contract = File.ReadAllText(GetOpenApiContractPath());
+        string list = Operation(ContractPathBlock(contract, "/applications/policies/profiles:"), "get");
+        list.ShouldMatch(@"type: array\s+items:\s+\$ref: ""#/components/schemas/ApplicationProfilePolicyResponse""");
+        string policy = Schema(contract, "ApplicationProfilePolicyResponse");
+        policy.ShouldMatch(@"applicationProfile:\s+\$ref: ""#/components/schemas/ApplicationProfile""");
+        policy.ShouldMatch(@"defaultClientProfile:\s+\$ref: ""#/components/schemas/ClientProfile""");
+        policy.ShouldMatch(@"isSelectable:\s+type: boolean");
+        policy.ShouldMatch(@"allowedGrantTypes:\s+type: array\s+items:\s+type: string");
+        policy.ShouldMatch(@"options:\s+type: object\s+additionalProperties:\s+\$ref: ""#/components/schemas/ApplicationOptionAvailability""");
+        policy.ShouldMatch(@"requiresRedirectUris:\s+type: boolean");
     }
 
     [Fact]
-    public void ApplicationLifecycleValues_AreDocumented()
+    public void ListingCredentialsHidesTheSecretReturnedWhenAddingIt()
     {
-        string[] statuses = ["Active", "Disabled"];
-        string[] applicationProfiles = ["MachineToMachine", "Web", "SinglePage", "Native", "Device", "Custom"];
-        string[] clientTypes = ["Public", "Confidential"];
+        string contract = File.ReadAllText(GetOpenApiContractPath());
+        string list = Operation(ContractPathBlock(contract, "/applications/{id}/credentials:"), "get");
+        list.ShouldMatch(@"type: array\s+items:\s+\$ref: ""#/components/schemas/ApplicationCredentialResponse""");
+        string metadata = Schema(contract, "ApplicationCredentialResponse");
+        metadata.ShouldMatch(@"type:\s+\$ref: ""#/components/schemas/ApplicationCredentialType""");
+        metadata.ShouldMatch(@"description:\s+type: string");
+        metadata.ShouldNotContain("clientSecret:");
+        metadata.ShouldNotContain("secretHash:");
 
-        statuses.ShouldContain("Active");
-        applicationProfiles.ShouldContain("MachineToMachine");
-        clientTypes.ShouldContain("Confidential");
+        string add = Operation(ContractPathBlock(contract, "/applications/{id}/credentials/client-secrets:"), "post");
+        add.ShouldContain("#/components/schemas/AddApplicationSecretResponse");
+        string receipt = Schema(contract, "AddApplicationSecretResponse");
+        receipt.ShouldMatch(@"credentialId:\s+type: string\s+format: uuid");
+        receipt.ShouldMatch(@"clientSecret:\s+type: string");
+        receipt.ShouldNotContain("secretHash:");
     }
 
     private static string GetOpenApiContractPath() =>

@@ -4,16 +4,6 @@ using DomainApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
 
 namespace OpenIdentityStack.Application.Applications;
 
-public sealed record ListApplicationsAdminWorkflowRequest(
-    int Page = 1,
-    int PageSize = 20,
-    ApplicationProfile? Profile = null,
-    ApplicationStatus? Status = null,
-    OAuthClientType? ClientType = null,
-    string? SearchTerm = null);
-
-public sealed record GetApplicationAdminWorkflowRequest(DomainApplicationId ApplicationId);
-
 public sealed record CreateApplicationAdminWorkflowRequest(
     string ClientId,
     string DisplayName,
@@ -59,8 +49,6 @@ public sealed record DisableApplicationAdminWorkflowRequest(DomainApplicationId 
 
 public sealed record DeleteApplicationAdminWorkflowRequest(DomainApplicationId ApplicationId);
 
-public sealed record ListApplicationCredentialsAdminWorkflowRequest(DomainApplicationId ApplicationId);
-
 public sealed record AddApplicationSecretAdminWorkflowRequest(
     DomainApplicationId ApplicationId,
     string? Description,
@@ -81,5 +69,3 @@ public sealed record AddApplicationCertificateAdminWorkflowRequest(
 public sealed record RevokeApplicationCredentialAdminWorkflowRequest(
     DomainApplicationId ApplicationId,
     Guid CredentialId);
-
-public sealed record ListApplicationProfilePoliciesAdminWorkflowRequest;

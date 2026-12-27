@@ -8,34 +8,6 @@ public sealed class PermissionAssignmentValidator : IPermissionAssignmentValidat
 {
     private const string broadGrantAcknowledgementRequired = "RolePermissions.BroadGrantAcknowledgementRequired";
 
-    private static readonly HashSet<string> builtInPermissions = new(Permissions.GetAllPermissions(), StringComparer.OrdinalIgnoreCase)
-    {
-        Permissions.All,
-        Permissions.Users.All,
-        Permissions.Roles.All,
-        Permissions.Groups.All,
-        Permissions.Applications.All,
-        Permissions.ApplicationPermissions.All,
-        Permissions.Sessions.All,
-        Permissions.Providers.All,
-        Permissions.AuditLogs.All,
-        Permissions.System.All
-    };
-
-    private static readonly HashSet<string> builtInBroadGrants = new(StringComparer.OrdinalIgnoreCase)
-    {
-        Permissions.All,
-        Permissions.Users.All,
-        Permissions.Roles.All,
-        Permissions.Groups.All,
-        Permissions.Applications.All,
-        Permissions.ApplicationPermissions.All,
-        Permissions.Sessions.All,
-        Permissions.Providers.All,
-        Permissions.AuditLogs.All,
-        Permissions.System.All
-    };
-
     private readonly IApplicationPermissionRegistryRepository repository;
 
     internal PermissionAssignmentValidator(IApplicationPermissionRegistryRepository repository)
@@ -63,9 +35,9 @@ public sealed class PermissionAssignmentValidator : IPermissionAssignmentValidat
                 return DomainError.Validation("PermissionAssignment.PermissionRequired", "Permission is required.");
             }
 
-            if (builtInPermissions.Contains(normalized))
+            if (Permissions.IsPlatformPermission(normalized))
             {
-                if (builtInBroadGrants.Contains(normalized) && !acknowledgeWildcardGrant)
+                if (normalized.EndsWith('*') && !acknowledgeWildcardGrant)
                 {
                     return DomainError.Conflict(
                         broadGrantAcknowledgementRequired,

@@ -136,3 +136,22 @@ export function resetApiMocks() {
     }
   }
 }
+
+export const apiWithStringError = { api: mockApi, getApiErrorMessage: String };
+export const apiWithErrorMessage = {
+  api: mockApi,
+  getApiErrorMessage: (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  isApiError: () => false,
+};
+
+export function mockTwoRolePages() {
+  const roles = Array.from({ length: 101 }, (_, index) => ({
+    id: `role-${index}`, name: `role-${index}`, displayName: `Role ${index}`,
+    isSystemRole: false, isActive: true, permissions: [],
+  }));
+  mockApi.roles.getRoles.mockImplementation(async ({ page: requestedPage }) =>
+    page(roles.slice((requestedPage - 1) * 100, requestedPage * 100), {
+      page: requestedPage, pageSize: 100, totalCount: 101, totalPages: 2,
+    })
+  );
+}

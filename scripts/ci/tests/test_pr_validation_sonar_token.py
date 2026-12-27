@@ -14,6 +14,8 @@ class PrValidationSonarTokenTests(unittest.TestCase):
         workflow = PR_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("  pull_request:", workflow)
         self.assertIn("  build-test:", workflow)
+        self.assertIn("uses: ./.github/actions/build-and-test", workflow)
+        workflow += (REPO / ".github/actions/build-and-test/action.yml").read_text(encoding="utf-8")
         self.assertNotIn("SONAR_TOKEN", workflow)
         self.assertNotIn("sonar.token", workflow)
         self.assertNotIn("dotnet-sonarscanner", workflow)

@@ -70,43 +70,7 @@ public sealed class ValidateUserCredentialsUseCaseTests
         result.Value.UserId.ShouldBe(user.Id);
         result.Value.Email.ShouldBe("test@example.com");
         result.Value.DisplayName.ShouldBe("Test User");
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_WithValidCredentials_RecordsLogin()
-    {
-        // Arrange
-        User user = this.CreateActiveUser("test@example.com", "Test User", "hashed_password");
-        var command = new ValidateUserCredentialsCommand("test@example.com", "correct_password");
-
-        this._userRepository.GetByEmailAsync(command.Email, Arg.Any<CancellationToken>())
-            .Returns(user);
-        this._passwordHasher.VerifyPassword("hashed_password", "correct_password")
-            .Returns(true);
-
-        // Act
-        await this._useCase.ExecuteAsync(command);
-
-        // Assert
         user.LastLoginAt.ShouldBe(this._now);
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_WithValidCredentials_SavesChanges()
-    {
-        // Arrange
-        User user = this.CreateActiveUser("test@example.com", "Test User", "hashed_password");
-        var command = new ValidateUserCredentialsCommand("test@example.com", "correct_password");
-
-        this._userRepository.GetByEmailAsync(command.Email, Arg.Any<CancellationToken>())
-            .Returns(user);
-        this._passwordHasher.VerifyPassword("hashed_password", "correct_password")
-            .Returns(true);
-
-        // Act
-        await this._useCase.ExecuteAsync(command);
-
-        // Assert
         await this._userRepository.Received(1).UpdateAsync(user, Arg.Any<CancellationToken>());
         await this._userRepository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
@@ -179,24 +143,7 @@ public sealed class ValidateUserCredentialsUseCaseTests
         result.Error.Code.ShouldBe("Unauthorized.User.InvalidCredentials");
         await this._permissionChecker.DidNotReceive().HasAnyPermissionAsync(
             Arg.Any<UserId>(), Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_WithWrongPassword_DoesNotRecordLogin()
-    {
-        // Arrange
-        User user = this.CreateActiveUser("test@example.com", "Test User", "hashed_password");
-        var command = new ValidateUserCredentialsCommand("test@example.com", "wrong_password");
-
-        this._userRepository.GetByEmailAsync(command.Email, Arg.Any<CancellationToken>())
-            .Returns(user);
-        this._passwordHasher.VerifyPassword("hashed_password", "wrong_password")
-            .Returns(false);
-
-        // Act
-        await this._useCase.ExecuteAsync(command);
-
-        // Assert
+        user.LastLoginAt.ShouldBeNull();
         await this._userRepository.DidNotReceive().UpdateAsync(Arg.Any<User>(), Arg.Any<CancellationToken>());
     }
 

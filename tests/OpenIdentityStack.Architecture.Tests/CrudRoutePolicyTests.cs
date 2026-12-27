@@ -61,7 +61,7 @@ public sealed class CrudRoutePolicyTests
             "src/OpenIdentityStack.ManagementWeb/src/components/AppShell.tsx",
         })
         {
-            string source = ReadIfExists(Path.Combine(repoRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
+            string source = File.ReadAllText(Path.Combine(repoRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
             handCoded.AddRange(FindHandCodedSinglePermissions(relative, source));
         }
 
@@ -141,23 +141,10 @@ public sealed class CrudRoutePolicyTests
             + Environment.NewLine
             + string.Join(Environment.NewLine, mismatches));
 
-        string fixture = Path.Combine(
-            repoRoot,
-            "tests",
-            "OpenIdentityStack.Architecture.Tests",
-            "Fixtures",
-            "wrong-crud-route-policy.tsx");
-        if (File.Exists(fixture))
-        {
-            List<string> fixtureMismatches = FindMismatches(repoRoot, fixtureOnly: true);
-            fixtureMismatches.ShouldContain(hit => hit.Contains("users:write", StringComparison.Ordinal));
-        }
+        List<string> fixtureMismatches = FindMismatches(repoRoot, fixtureOnly: true);
+        fixtureMismatches.ShouldContain(hit => hit.Contains("users:write", StringComparison.Ordinal));
 
-        string script = Path.Combine(repoRoot, "scripts", "ci", "generate-crud-route-policies.py");
-        if (File.Exists(script))
-        {
-            GeneratedMapIsFresh(repoRoot, script);
-        }
+        GeneratedMapIsFresh(repoRoot, Path.Combine(repoRoot, "scripts", "ci", "generate-crud-route-policies.py"));
     }
 
     private static List<string> FindMismatches(string repoRoot, bool fixtureOnly)
@@ -171,11 +158,8 @@ public sealed class CrudRoutePolicyTests
             "src",
             "lib",
             "generated-crud-route-policies.ts");
-        bool generatedMapExists = File.Exists(generatedMapPath);
-        Dictionary<string, string> mapMembers = generatedMapExists
-            ? ReadGeneratedMap(generatedMapPath)
-            : [];
-        if (generatedMapExists && !fixtureOnly)
+        Dictionary<string, string> mapMembers = ReadGeneratedMap(generatedMapPath);
+        if (!fixtureOnly)
         {
             string[] expectedKeys = Screens.Select(screen => screen.Key).Order(StringComparer.Ordinal).ToArray();
             string[] actualKeys = mapMembers.Keys.Order(StringComparer.Ordinal).ToArray();
@@ -186,30 +170,22 @@ public sealed class CrudRoutePolicyTests
             }
         }
 
-        string routesSource = fixtureOnly
-            ? File.ReadAllText(Path.Combine(
-                repoRoot,
-                "tests",
-                "OpenIdentityStack.Architecture.Tests",
-                "Fixtures",
-                "wrong-crud-route-policy.tsx"))
-            : ReadIfExists(Path.Combine(repoRoot, "src", "OpenIdentityStack.ManagementWeb", "src", "routes", "AppRoutes.tsx"));
         string routesRelative = fixtureOnly
             ? "tests/OpenIdentityStack.Architecture.Tests/Fixtures/wrong-crud-route-policy.tsx"
             : "src/OpenIdentityStack.ManagementWeb/src/routes/AppRoutes.tsx";
-        List<(string RelativePath, string Source)> navigation = fixtureOnly
-            ? []
-            : ReadNavigation(repoRoot);
+        string routesSource = File.ReadAllText(Path.Combine(repoRoot, routesRelative));
+        const string navigation = "src/OpenIdentityStack.ManagementWeb/src/components/AppShell.tsx";
+        string? navSource = fixtureOnly ? null : File.ReadAllText(Path.Combine(repoRoot, navigation));
 
         foreach (CrudScreen screen in Screens)
         {
             if (!TryFindBlock(routesSource, $"path=\"{screen.UiPath}\"", out string routeBlock, out int routeLine))
             {
-                continue;
-            }
+                if (!fixtureOnly)
+                {
+                    mismatches.Add($"{routesRelative}: missing route \"{screen.UiPath}\".");
+                }
 
-            if (routeBlock.Contains("PlaceholderPage", StringComparison.Ordinal))
-            {
                 continue;
             }
 
@@ -225,20 +201,15 @@ public sealed class CrudRoutePolicyTests
                 policy,
                 operation,
                 exports,
-                mapMembers,
-                generatedMapExists);
+                mapMembers);
 
-            foreach ((string relativePath, string source) in navigation)
+            if (navSource is not null
+                && (TryFindBlock(navSource, $"to: '/{screen.UiPath}'", out string navBlock, out int navLine)
+                    || TryFindBlock(navSource, $"to: \"/{screen.UiPath}\"", out navBlock, out navLine)))
             {
-                if (!TryFindBlock(source, $"to: '/{screen.UiPath}'", out string navBlock, out int navLine)
-                    && !TryFindBlock(source, $"to: \"/{screen.UiPath}\"", out navBlock, out navLine))
-                {
-                    continue;
-                }
-
                 CompareSelection(
                     mismatches,
-                    relativePath,
+                    navigation,
                     navLine,
                     $"link \"/{screen.UiPath}\"",
                     navBlock,
@@ -246,8 +217,7 @@ public sealed class CrudRoutePolicyTests
                     policy,
                     operation,
                     exports,
-                    mapMembers,
-                    generatedMapExists);
+                    mapMembers);
             }
         }
 
@@ -265,26 +235,20 @@ public sealed class CrudRoutePolicyTests
         string policy,
         string operation,
         IReadOnlyDictionary<string, string> exports,
-        IReadOnlyDictionary<string, string> mapMembers,
-        bool requireGeneratedMember)
+        IReadOnlyDictionary<string, string> mapMembers)
     {
         string[] expressions = ReadPermissionExpressions(block);
         string generatedMember = $"crudRoutePolicies.{screen.Key}";
         bool usesGeneratedMember = expressions.Length == 1
             && string.Equals(expressions[0], generatedMember, StringComparison.Ordinal);
-        if (!TryResolve(expressions, exports, mapMembers, out string selected))
+        if (!TryResolve(expressions, exports, mapMembers, out string selected)
+            || !string.Equals(selected, policy, StringComparison.Ordinal))
         {
             mismatches.Add($"{relativePath}:{line}: {subject} selects {selected}; {operation} requires {policy}.");
             return;
         }
 
-        if (!string.Equals(selected, policy, StringComparison.Ordinal))
-        {
-            mismatches.Add($"{relativePath}:{line}: {subject} selects {selected}; {operation} requires {policy}.");
-            return;
-        }
-
-        if (requireGeneratedMember && !usesGeneratedMember)
+        if (!usesGeneratedMember)
         {
             mismatches.Add(
                 $"{relativePath}:{line}: {subject} must use {generatedMember}. {operation} requires {policy}.");
@@ -343,12 +307,6 @@ public sealed class CrudRoutePolicyTests
                 return true;
             }
 
-            value = expression;
-            return false;
-        }
-
-        if (expression.StartsWith("managementRoutePermissions.", StringComparison.Ordinal))
-        {
             value = expression;
             return false;
         }
@@ -516,31 +474,6 @@ public sealed class CrudRoutePolicyTests
         }
 
         return members;
-    }
-
-    private static List<(string RelativePath, string Source)> ReadNavigation(string repoRoot)
-    {
-        string[] relatives =
-        [
-            "src/OpenIdentityStack.ManagementWeb/src/components/AppShell.tsx",
-            "src/OpenIdentityStack.ManagementWeb/src/components/Navigation.tsx",
-        ];
-        var files = new List<(string RelativePath, string Source)>();
-        foreach (string relative in relatives)
-        {
-            string source = ReadIfExists(Path.Combine(repoRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
-            if (source.Length > 0)
-            {
-                files.Add((relative, source));
-            }
-        }
-
-        return files;
-    }
-
-    private static string ReadIfExists(string path)
-    {
-        return File.Exists(path) ? File.ReadAllText(path) : "";
     }
 
     private static bool TryFindBlock(string source, string needle, out string block, out int line)

@@ -62,19 +62,6 @@ public sealed class SessionRepositoryTests : IClassFixture<SqliteTestFixture>, I
     }
 
     [Fact]
-    public async Task GetByUserIdAsync_ReturnsSessions()
-    {
-        var userId = UserId.Create();
-        await this.SeedAsync(userId);
-        await this.SeedAsync(userId);
-        await this.SeedAsync(UserId.Create()); // Different user
-
-        var result = await this._repository.GetByUserIdAsync(userId);
-
-        result.Count.ShouldBe(2);
-    }
-
-    [Fact]
     public async Task GetActiveByUserIdAsync_ReturnsOnlyActiveSessions()
     {
         var userId = UserId.Create();

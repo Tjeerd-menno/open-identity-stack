@@ -146,7 +146,7 @@ export type UserStatusChangeResponse = {
 
 export type PasswordResetResponse = {
   userId: string;
-  temporaryPassword?: string;
+  resetAt: string;
 };
 
 export type AccessRequest = {

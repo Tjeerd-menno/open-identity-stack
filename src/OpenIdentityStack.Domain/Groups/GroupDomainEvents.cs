@@ -21,11 +21,4 @@ public static class GroupDomainEvents
     public sealed record GroupUpdated(
         GroupId GroupId,
         DateTimeOffset OccurredAt) : DomainEvent(OccurredAt);
-
-    /// <summary>
-    /// Raised when a group is deleted.
-    /// </summary>
-    public sealed record GroupDeleted(
-        GroupId GroupId,
-        DateTimeOffset OccurredAt) : DomainEvent(OccurredAt);
 }

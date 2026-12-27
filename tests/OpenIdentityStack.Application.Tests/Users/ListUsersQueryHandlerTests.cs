@@ -61,7 +61,7 @@ public sealed class ListUsersQueryHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_WithUsers_MapsEmailCorrectly()
+    public async Task HandleAsync_WithUsers_MapsEmailAndDisplayName()
     {
         // Arrange
         var query = new ListUsersQuery(Page: 1, PageSize: 20);
@@ -75,22 +75,6 @@ public sealed class ListUsersQueryHandlerTests
 
         // Assert
         result.Value.Items[0].Email.ShouldBe("alice@example.com");
-    }
-
-    [Fact]
-    public async Task HandleAsync_WithUsers_MapsDisplayNameCorrectly()
-    {
-        // Arrange
-        var query = new ListUsersQuery(Page: 1, PageSize: 20);
-        User user = CreateUser("alice@example.com", "Alice");
-
-        this._userRepository.ListAsync(1, 20, null, Arg.Any<CancellationToken>())
-            .Returns((new List<User> { user }, 1));
-
-        // Act
-        Result<ListUsersResult> result = await this._handler.HandleAsync(query);
-
-        // Assert
         result.Value.Items[0].DisplayName.ShouldBe("Alice");
     }
 

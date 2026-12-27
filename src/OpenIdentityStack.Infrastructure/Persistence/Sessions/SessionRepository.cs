@@ -54,18 +54,6 @@ public sealed class SessionRepository : ISessionRepository
     }
 
     /// <inheritdoc/>
-    public async Task<IReadOnlyList<UserSession>> GetByUserIdAsync(
-        UserId userId,
-        CancellationToken cancellationToken = default)
-    {
-        return await this.context.UserSessions
-            .Include(s => s.ClientSessions)
-            .Where(s => s.UserId == userId)
-            .OrderByDescending(s => s.CreatedAt)
-            .ToListAsync(cancellationToken);
-    }
-
-    /// <inheritdoc/>
     public async Task<IReadOnlyList<UserSession>> GetActiveByUserIdAsync(
         UserId userId,
         CancellationToken cancellationToken = default)

@@ -64,6 +64,9 @@ public sealed class GetUserGroupsQueryHandlerTests
         result.Value.Count.ShouldBe(1);
         result.Value[0].Name.ShouldBe("developers");
         result.Value[0].Description.ShouldBe("Developers Team");
+        result.Value[0].Id.ShouldBe(group.Id.Value);
+        result.Value[0].ParentGroupId.ShouldBeNull();
+        result.Value[0].CreatedAt.ShouldBe(group.CreatedAt.UtcDateTime);
     }
 
     [Fact]
@@ -92,25 +95,6 @@ public sealed class GetUserGroupsQueryHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_ReturnsGroupId()
-    {
-        // Arrange
-        var userId = UserId.Create();
-        Group group = this.CreateGroup("test-group", "Test");
-
-        this._groupRepository
-            .GetGroupsForUserAsync(userId, Arg.Any<CancellationToken>())
-            .Returns([group]);
-
-        // Act
-        Result<List<GroupResponse>> result = await this._handler.HandleAsync(userId);
-
-        // Assert
-        result.IsSuccess.ShouldBeTrue();
-        result.Value[0].Id.ShouldBe(group.Id.Value);
-    }
-
-    [Fact]
     public async Task HandleAsync_GroupWithParent_ReturnsParentGroupId()
     {
         // Arrange
@@ -129,44 +113,6 @@ public sealed class GetUserGroupsQueryHandlerTests
         // Assert
         result.IsSuccess.ShouldBeTrue();
         result.Value[0].ParentGroupId.ShouldBe(parentGroup.Id.Value);
-    }
-
-    [Fact]
-    public async Task HandleAsync_GroupWithoutParent_ReturnsNullParentId()
-    {
-        // Arrange
-        var userId = UserId.Create();
-        Group group = this.CreateGroup("standalone", "Standalone Group");
-
-        this._groupRepository
-            .GetGroupsForUserAsync(userId, Arg.Any<CancellationToken>())
-            .Returns([group]);
-
-        // Act
-        Result<List<GroupResponse>> result = await this._handler.HandleAsync(userId);
-
-        // Assert
-        result.IsSuccess.ShouldBeTrue();
-        result.Value[0].ParentGroupId.ShouldBeNull();
-    }
-
-    [Fact]
-    public async Task HandleAsync_ReturnsCreatedAtTimestamp()
-    {
-        // Arrange
-        var userId = UserId.Create();
-        Group group = this.CreateGroup("dated-group", "Dated");
-
-        this._groupRepository
-            .GetGroupsForUserAsync(userId, Arg.Any<CancellationToken>())
-            .Returns([group]);
-
-        // Act
-        Result<List<GroupResponse>> result = await this._handler.HandleAsync(userId);
-
-        // Assert
-        result.IsSuccess.ShouldBeTrue();
-        result.Value[0].CreatedAt.ShouldBe(group.CreatedAt.UtcDateTime);
     }
 
     [Fact]

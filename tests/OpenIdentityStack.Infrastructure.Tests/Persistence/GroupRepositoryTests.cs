@@ -58,25 +58,6 @@ public sealed class GroupRepositoryTests : IClassFixture<SqliteTestFixture>, IAs
     }
 
     [Fact]
-    public async Task GetByNameAsync_ReturnsGroup_WhenExists()
-    {
-        await this.SeedAsync("test-group", "Test Group");
-
-        Group? result = await this._repository.GetByNameAsync("test-group");
-
-        result.ShouldNotBeNull();
-        result!.Name.ShouldBe("test-group");
-    }
-
-    [Fact]
-    public async Task GetByNameAsync_ReturnsNull_WhenNotExists()
-    {
-        Group? result = await this._repository.GetByNameAsync("missing");
-
-        result.ShouldBeNull();
-    }
-
-    [Fact]
     public async Task ExistsByNameAsync_ReturnsTrue_WhenExists()
     {
         await this.SeedAsync("test-group", "Test Group");

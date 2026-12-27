@@ -316,7 +316,6 @@ internal static class GroupsApi
 
     /// <summary>
     /// Frontend-compatible request for adding a group mapping.
-    /// Maps to the internal CreateGroupMappingRequest format.
     /// </summary>
     private sealed record AddMappingRequest(
         string Type,

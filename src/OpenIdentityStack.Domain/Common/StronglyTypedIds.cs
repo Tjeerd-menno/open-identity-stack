@@ -67,25 +67,3 @@ public readonly record struct SessionId(Guid Value) : IStronglyTypedId<SessionId
 
     public override string ToString() => this.Value.ToString();
 }
-
-/// <summary>
-/// Strongly-typed ID for UpstreamProvider entities.
-/// </summary>
-public readonly record struct ProviderId(Guid Value) : IStronglyTypedId<ProviderId>
-{
-    public static ProviderId Empty => new(Guid.Empty);
-    public static ProviderId Create() => new(Guid.NewGuid());
-
-    public static bool TryParse(string? value, [NotNullWhen(true)] out ProviderId result)
-    {
-        if (Guid.TryParse(value, out Guid guid))
-        {
-            result = new ProviderId(guid);
-            return true;
-        }
-        result = Empty;
-        return false;
-    }
-
-    public override string ToString() => this.Value.ToString();
-}

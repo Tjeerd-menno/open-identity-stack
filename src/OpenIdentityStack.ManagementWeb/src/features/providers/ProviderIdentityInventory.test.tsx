@@ -5,10 +5,7 @@ import { makeAuth, renderManagementWeb } from '@/test/render';
 import { mockApi, resetApiMocks } from '@/test/mock-api';
 import { ProviderIdentityInventory } from './ProviderIdentityInventory';
 
-vi.mock('@/lib/api', async () => {
-  const { mockApi } = await import('@/test/mock-api');
-  return { api: mockApi, getApiErrorMessage: (error: unknown) => String(error) };
-});
+vi.mock('@/lib/api', async () => (await import('@/test/mock-api')).apiWithStringError);
 
 it('shows recovery blockers without claiming password configuration proves safe access, and pages the inventory', async () => {
   resetApiMocks();

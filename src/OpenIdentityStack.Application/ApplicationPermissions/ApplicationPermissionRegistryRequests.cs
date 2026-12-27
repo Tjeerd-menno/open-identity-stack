@@ -113,11 +113,3 @@ public sealed record UpdateRemovedPermissionReplacementRequest(
     string ReplacementNote,
     string ActorId,
     uint? ExpectedConcurrencyToken);
-
-public sealed record ListHistoryRequest(
-    string? ApplicationIdentifier,
-    bool IncludeApplications,
-    bool IncludePermissions,
-    string ActorId);
-
-public sealed record ListDiagnosticsRequest(string ActorId);

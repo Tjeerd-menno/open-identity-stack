@@ -46,32 +46,6 @@ namespace OpenIdentityStack.Infrastructure;
 /// </summary>
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection AddInfrastructure(
-        this IServiceCollection services,
-        string connectionString)
-    {
-        string environmentName = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
-            ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
-            ?? Environments.Development;
-
-        IConfiguration configuration = BuildDefaultConfiguration(environmentName);
-
-        return services.AddInfrastructure(
-            connectionString,
-            configuration,
-            environmentName);
-    }
-
-    private static IConfiguration BuildDefaultConfiguration(string environmentName)
-    {
-        return new ConfigurationBuilder()
-            .SetBasePath(AppContext.BaseDirectory)
-            .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
-            .AddJsonFile($"appsettings.{environmentName}.json", optional: true, reloadOnChange: false)
-            .AddEnvironmentVariables()
-            .Build();
-    }
-
     /// <summary>
     /// Adds Infrastructure services to the service collection.
     /// </summary>

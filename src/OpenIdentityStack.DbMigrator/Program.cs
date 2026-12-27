@@ -496,47 +496,22 @@ static async Task PrepareTraceableIsotopesWebClientAsync(IServiceProvider servic
     Result<OpenIdentityStack.Domain.Applications.Application> prepared = await serviceProvider
         .GetRequiredService<SeededOAuthClientPreparation>().PrepareAsync(configuration, null, resources, catalog);
     if (prepared.IsFailure) { throw new InvalidOperationException(prepared.Error.Description); }
-    await SeedTraceableIsotopesWebClientAsync(serviceProvider);
+    await SeedTraceableIsotopesWebClientAsync(serviceProvider, configuration);
     serviceProvider.GetRequiredService<ILogger<Program>>()
         .LogInformation("Prepared Traceable Isotopes OAuth client and resource access.");
 }
 
-static async Task SeedTraceableIsotopesWebClientAsync(IServiceProvider serviceProvider)
+static async Task SeedTraceableIsotopesWebClientAsync(IServiceProvider serviceProvider, SeededOAuthClientConfiguration configuration)
 {
     ILogger<Program> logger = serviceProvider.GetRequiredService<ILogger<Program>>();
     IOpenIddictApplicationManager applicationManager = serviceProvider.GetRequiredService<IOpenIddictApplicationManager>();
     IOpenIddictScopeManager scopeManager = serviceProvider.GetRequiredService<IOpenIddictScopeManager>();
 
-    const string clientId = "traceable-isotopes-web";
-
-    string[] requiredScopes =
-    [
-        "openid",
-        "profile",
-        "email",
-        "isotopes:read",
-        "isotopes:write",
-        "exports:read",
-        "exports:write",
-        "audit:read",
-    ];
-    foreach (string scopeName in requiredScopes)
-    {
-        if (await scopeManager.FindByNameAsync(scopeName) is null)
-        {
-            await scopeManager.CreateAsync(new OpenIddictScopeDescriptor
-            {
-                Name = scopeName,
-                DisplayName = $"{scopeName} Scope"
-            });
-            logger.LogDebug("Created OpenIddict scope '{ScopeName}'", scopeName);
-        }
-    }
-
+    string clientId = configuration.ClientId;
     var descriptor = new OpenIddictApplicationDescriptor
     {
         ClientId = clientId,
-        DisplayName = "Traceable Isotopes Web Application",
+        DisplayName = configuration.DisplayName,
         ClientType = OpenIddictConstants.ClientTypes.Public,
         ConsentType = OpenIddictConstants.ConsentTypes.Implicit,
         Permissions =
@@ -547,14 +522,6 @@ static async Task SeedTraceableIsotopesWebClientAsync(IServiceProvider servicePr
             OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
             OpenIddictConstants.Permissions.GrantTypes.RefreshToken,
             OpenIddictConstants.Permissions.ResponseTypes.Code,
-            OpenIddictConstants.Permissions.Prefixes.Scope + "openid",
-            OpenIddictConstants.Permissions.Prefixes.Scope + "profile",
-            OpenIddictConstants.Permissions.Prefixes.Scope + "email",
-            OpenIddictConstants.Permissions.Prefixes.Scope + "isotopes:read",
-            OpenIddictConstants.Permissions.Prefixes.Scope + "isotopes:write",
-            OpenIddictConstants.Permissions.Prefixes.Scope + "exports:read",
-            OpenIddictConstants.Permissions.Prefixes.Scope + "exports:write",
-            OpenIddictConstants.Permissions.Prefixes.Scope + "audit:read",
         },
         Requirements =
         {
@@ -562,32 +529,27 @@ static async Task SeedTraceableIsotopesWebClientAsync(IServiceProvider servicePr
         }
     };
 
-    string[] devRedirectUris =
-    [
-        "http://localhost:5176/callback",
-        "http://localhost:5173/callback",
-        "http://localhost:5174/callback",
-        "http://localhost:3000/callback",
-    ];
+    foreach (string scopeName in configuration.AllowedScopes)
+    {
+        if (await scopeManager.FindByNameAsync(scopeName) is null)
+        {
+            await scopeManager.CreateAsync(new OpenIddictScopeDescriptor
+            {
+                Name = scopeName,
+                DisplayName = $"{scopeName} Scope"
+            });
+            logger.LogDebug("Created OpenIddict scope '{ScopeName}'", scopeName);
+        }
 
-    string[] devPostLogoutUris =
-    [
-        "http://localhost:5176/",
-        "http://localhost:5176",
-        "http://localhost:5173/",
-        "http://localhost:5173",
-        "http://localhost:5174/",
-        "http://localhost:5174",
-        "http://localhost:3000/",
-        "http://localhost:3000",
-    ];
+        descriptor.Permissions.Add(OpenIddictConstants.Permissions.Prefixes.Scope + scopeName);
+    }
 
-    foreach (string uri in devRedirectUris)
+    foreach (string uri in configuration.RedirectUris)
     {
         descriptor.RedirectUris.Add(new Uri(uri));
     }
 
-    foreach (string uri in devPostLogoutUris)
+    foreach (string uri in configuration.PostLogoutRedirectUris)
     {
         descriptor.PostLogoutRedirectUris.Add(new Uri(uri));
     }

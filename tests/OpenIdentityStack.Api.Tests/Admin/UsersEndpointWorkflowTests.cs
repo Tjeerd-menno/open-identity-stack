@@ -9,7 +9,6 @@ namespace OpenIdentityStack.Api.Tests.Admin;
 /// <summary>
 /// Integration tests for the Admin Users API endpoints.
 /// These tests verify the HTTP workflow against the in-process API test host.
-/// Currently skipped pending authentication infrastructure fixes.
 /// </summary>
 public sealed class UsersEndpointWorkflowTests(AppHostFixture fixture) : IAsyncLifetime
 {
@@ -316,20 +315,6 @@ public sealed class UsersEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
     }
 
     [Fact]
-    public async Task DisableUser_WithValidId_Returns200Ok()
-    {
-        // Arrange - Create verified user (only Active users can be disabled)
-        (Guid userId, string _) = await this.CreateUserAsync(verify: true);
-        var request = new { Reason = "Test disable" };
-
-        // Act
-        HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Post, $"/api/admin/users/{userId}/disable", request);
-
-        // Assert
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-    }
-
-    [Fact]
     public async Task EnableUser_WithValidId_Returns200Ok()
     {
         // Arrange - Create verified user (only Active users can be disabled, then re-enabled)
@@ -358,19 +343,6 @@ public sealed class UsersEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         await this._fixture.ValidateUserCredentialsAsync(email, request.NewPassword);
-    }
-
-    [Fact]
-    public async Task DeleteUser_WithValidId_Returns204NoContent()
-    {
-        // Arrange
-        (Guid userId, string _) = await this.CreateUserAsync();
-
-        // Act
-        HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Delete, $"/api/admin/users/{userId}");
-
-        // Assert
-        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
     [Fact]

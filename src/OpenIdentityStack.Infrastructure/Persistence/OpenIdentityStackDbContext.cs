@@ -191,10 +191,6 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
             .HaveConversion<SessionIdConverter>();
 
         configurationBuilder
-            .Properties<ProviderId>()
-            .HaveConversion<ProviderIdConverter>();
-
-        configurationBuilder
             .Properties<UpstreamProviderId>()
             .HaveConversion<UpstreamProviderIdConverter>();
 
