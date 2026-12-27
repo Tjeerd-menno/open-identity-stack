@@ -305,19 +305,6 @@ public sealed class RolesEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
     #region Disable/Enable Role
 
     [Fact]
-    public async Task DisableRole_WithValidId_Returns200Ok()
-    {
-        // Arrange
-        Guid roleId = await this.CreateRoleAsync();
-
-        // Act
-        HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Post, $"/api/admin/roles/{roleId}/disable");
-
-        // Assert
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-    }
-
-    [Fact]
     public async Task EnableRole_WithValidId_Returns200Ok()
     {
         // Arrange

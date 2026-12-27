@@ -2,6 +2,8 @@
 
 Archived pre-implementation baseline at `7abf59bc7951433ea821497ab919bd8aa4e4fbd5`. See [implementation and rollout](credential-termination-implementation.md) for the subsequent changes.
 
+The current [logout controller tests](https://github.com/Tjeerd-menno/open-identity-stack/blob/main/tests/OpenIdentityStack.Api.Tests/Authentication/LogoutControllerTests.cs) cover confirmed POSTs, both frame destinations, frame policy, redirects and notification failures. References below to the former front-channel and back-channel tests describe the archived revision.
+
 Research date: 2026-09-08. Scope: recommendation 2, follow-up findings F10–F12 and F17 from the assessment in the `de8e` checkout, checked against the current `8100` checkout. This is source and test inspection, not a runtime conformance result. No tests were run for this research. Source/test directories and the original assessment were secrets-scanned successfully before inspection.
 
 All four findings were open in the inspected baseline. Signed back-channel logout tokens and component tests exist, but the normal authorization flow does not provision downstream notification destinations; front-channel responses do not execute browser frames; the session-check page remains denied embedding; hintless logout still has no confirmation; and session termination still lacks durable actor audit.

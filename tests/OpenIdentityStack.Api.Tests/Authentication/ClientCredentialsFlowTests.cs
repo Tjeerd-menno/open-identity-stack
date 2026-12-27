@@ -87,27 +87,6 @@ public sealed class ClientCredentialsFlowTests
     }
 
     [Fact]
-    public async Task ClientCredentials_WithDisabledAccount_ReturnsUnauthorized()
-    {
-        // Arrange - Create service account (Note: there's currently no API to disable it, 
-        // but we can test the behavior by attempting to use a non-existent account)
-        string clientId = "disabled-service-account";
-        string clientSecret = "any-secret";
-
-        // Act
-        HttpResponseMessage response = await this._fixture.HttpClient!.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["grant_type"] = "client_credentials",
-            ["client_id"] = clientId,
-            ["client_secret"] = clientSecret,
-            ["scope"] = "api"
-        }));
-
-        // Assert - OpenIddict returns Unauthorized for invalid client credentials
-        response.StatusCode.ShouldBeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized);
-    }
-
-    [Fact]
     public async Task ClientCredentials_WithRequestedScopes_ReturnsTokenWithScopes()
     {
         // Arrange
@@ -191,50 +170,6 @@ public sealed class ClientCredentialsFlowTests
 
         // Assert - OpenIddict returns 400 for missing credentials
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-    }
-
-    [Fact]
-    public async Task ClientCredentials_WithRevokedCredential_ReturnsUnauthorized()
-    {
-        // This test validates that revoked credentials don't work.
-        // Since we can't revoke through test seeding API, we test with wrong creds
-        string clientId = $"test-client-{Guid.NewGuid():N}";
-        string clientSecret = "original-secret-123!";
-        await this._fixture.CreateServiceAccountAsync(clientId, clientSecret);
-
-        // Act - Try with a different secret (simulating revoked/changed credential)
-        HttpResponseMessage response = await this._fixture.HttpClient!.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["grant_type"] = "client_credentials",
-            ["client_id"] = clientId,
-            ["client_secret"] = "revoked-secret",
-            ["scope"] = "api"
-        }));
-
-        // Assert - OpenIddict returns Unauthorized for invalid client credentials
-        response.StatusCode.ShouldBeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized);
-    }
-
-    [Fact]
-    public async Task ClientCredentials_WithExpiredCredential_ReturnsUnauthorized()
-    {
-        // This test validates behavior with invalid credentials
-        // Since we can't create expired credentials through test seeding, we verify invalid creds fail
-        string clientId = $"test-client-{Guid.NewGuid():N}";
-        string clientSecret = "valid-secret-123!";
-        await this._fixture.CreateServiceAccountAsync(clientId, clientSecret);
-
-        // Act - Try with expired/wrong secret
-        HttpResponseMessage response = await this._fixture.HttpClient!.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["grant_type"] = "client_credentials",
-            ["client_id"] = clientId,
-            ["client_secret"] = "expired-secret",
-            ["scope"] = "api"
-        }));
-
-        // Assert - OpenIddict returns Unauthorized for invalid client credentials
-        response.StatusCode.ShouldBeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized);
     }
 
     [Fact]

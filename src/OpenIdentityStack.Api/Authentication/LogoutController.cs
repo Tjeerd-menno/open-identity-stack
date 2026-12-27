@@ -124,20 +124,7 @@ public sealed class LogoutController : Controller
             return this.BadRequest(new LogoutResponse(false, result.Error.Description, null, []));
         }
 
-        // Build response with front-channel logout iframes
-        var frontChannelFrames = result.Value.FrontChannelLogoutUrls
-            .Select(url => new FrontChannelLogoutIframe(url))
-            .ToList();
-
-        var response = new LogoutResponse(
-            true,
-            "Logout successful",
-            postLogoutRedirectUri,
-            frontChannelFrames);
-
-        // If there are front-channel logout frames, redirect to the Account logout page
-        // which can render the logout view with iframes
-        if (frontChannelFrames.Count > 0)
+        if (result.Value.FrontChannelLogoutUrls.Count > 0)
         {
             string[] frameOrigins = result.Value.FrontChannelLogoutUrls
                 .Select(url => Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ? uri.GetLeftPart(UriPartial.Authority) : null)
@@ -167,7 +154,7 @@ public sealed class LogoutController : Controller
             return this.Redirect(AppendStateParameter(postLogoutRedirectUri, state));
         }
 
-        return this.Ok(response);
+        return this.Ok(new LogoutResponse(true, "Logout successful", postLogoutRedirectUri, []));
     }
 
     private ViewResult RenderLogoutConfirmation(OpenIddictRequest request)

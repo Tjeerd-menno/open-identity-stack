@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using OpenIdentityStack.Api.Tests.Fixtures;
 using System.Net;
 using System.Net.Http.Json;
@@ -39,36 +40,52 @@ public sealed class ApplicationClientCredentialsFlowTests(AppHostFixture fixture
         json["access_token"]?.GetValue<string>().ShouldNotBeNullOrWhiteSpace();
     }
 
-    [Fact]
-    public async Task ClientCredentials_WithRevokedApplicationSecret_ReturnsInvalidClient()
+    [Theory]
+    [InlineData("revoked")]
+    [InlineData("expired")]
+    [InlineData("disabled")]
+    public async Task ClientCredentials_PreviouslyValidSecret_IsRejectedAfterChange(string change)
     {
         Guid applicationId = await this.CreateMachineToMachineApplicationAsync();
-        JsonNode secretResponse = await this.AddSecretResponseAsync(applicationId);
-        string secret = secretResponse["clientSecret"]?.GetValue<string>() ?? throw new InvalidOperationException("Secret not returned.");
-        Guid credentialId = secretResponse["credentialId"]?.GetValue<Guid>() ?? throw new InvalidOperationException("Credential ID not returned.");
-        await this.SendAdminRequestAsync(HttpMethod.Delete, $"/api/admin/applications/{applicationId}/credentials/{credentialId}");
+        string clientId = await this.GetClientIdAsync(applicationId);
+        JsonNode credential = await this.AddSecretResponseAsync(applicationId);
+        string secret = credential["clientSecret"]!.GetValue<string>();
+        Guid credentialId = credential["credentialId"]!.GetValue<Guid>();
 
-        HttpResponseMessage response = await this.RequestTokenAsync(await this.GetClientIdAsync(applicationId), secret);
+        using HttpResponseMessage before = await this.RequestTokenAsync(clientId, secret);
+        before.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ReadJsonAsync(before))["access_token"]!.GetValue<string>().ShouldNotBeNullOrWhiteSpace();
 
-        response.StatusCode.ShouldBeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized);
-        string content = await response.Content.ReadAsStringAsync();
-        (content.Contains("invalid_client", StringComparison.OrdinalIgnoreCase) ||
-            content.Contains("invalid_request", StringComparison.OrdinalIgnoreCase)).ShouldBeTrue(content);
-    }
+        switch (change)
+        {
+            case "revoked":
+                using (HttpResponseMessage revoke = await this.SendAdminRequestAsync(HttpMethod.Delete,
+                    $"/api/admin/applications/{applicationId}/credentials/{credentialId}"))
+                {
+                    revoke.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+                }
+                break;
+            case "expired":
+                await this.fixture.ExecuteDbContextAsync(async db =>
+                {
+                    DateTimeOffset past = DateTimeOffset.UtcNow.AddMinutes(-1);
+                    int updated = await db.ApplicationCredentials.Where(c => c.Id == credentialId)
+                        .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.ExpiresAt, past));
+                    updated.ShouldBe(1);
+                });
+                break;
+            case "disabled":
+                using (HttpResponseMessage disable = await this.SendAdminRequestAsync(HttpMethod.Post,
+                    $"/api/admin/applications/{applicationId}/disable"))
+                {
+                    disable.StatusCode.ShouldBe(HttpStatusCode.OK);
+                }
+                break;
+        }
 
-    [Fact]
-    public async Task ClientCredentials_WithDisabledApplication_ReturnsInvalidClient()
-    {
-        Guid applicationId = await this.CreateMachineToMachineApplicationAsync();
-        string secret = await this.AddSecretAsync(applicationId);
-        await this.SendAdminRequestAsync(HttpMethod.Post, $"/api/admin/applications/{applicationId}/disable");
-
-        HttpResponseMessage response = await this.RequestTokenAsync(await this.GetClientIdAsync(applicationId), secret);
-
-        response.StatusCode.ShouldBeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized);
-        string content = await response.Content.ReadAsStringAsync();
-        (content.Contains("invalid_client", StringComparison.OrdinalIgnoreCase) ||
-            content.Contains("invalid_request", StringComparison.OrdinalIgnoreCase)).ShouldBeTrue(content);
+        using HttpResponseMessage after = await this.RequestTokenAsync(clientId, secret);
+        after.StatusCode.ShouldBeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized);
+        (await ReadJsonAsync(after))["error"]!.GetValue<string>().ShouldBe("invalid_client");
     }
 
     [Fact]
