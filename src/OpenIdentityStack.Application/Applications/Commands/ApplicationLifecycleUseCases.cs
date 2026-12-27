@@ -89,7 +89,7 @@ public sealed class ApplicationLifecycleUseCases
         string? initialSecret = null;
         if (initialSecretCommand is not null)
         {
-            initialSecret = GenerateSecret();
+            initialSecret = ApplicationCredentialUseCases.GenerateSecret();
             string secretHash = this.passwordHasher.HashPassword(initialSecret);
             Result<ApplicationCredential> addSecretResult = application.AddSecret(
                 secretHash,
@@ -385,13 +385,6 @@ public sealed class ApplicationLifecycleUseCases
             $"ClientId: {application.ClientId}",
             cancellationToken);
 
-    private static string GenerateSecret()
-    {
-        byte[] bytes = new byte[32];
-        System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
-        return Convert.ToBase64String(bytes);
-    }
-
     private async Task<DomainError> CompensateCreateProjectionAsync(
         DomainApplicationId applicationId,
         Exception exception,
@@ -607,12 +600,8 @@ public sealed class ApplicationCredentialUseCases
         return Result.Success();
     }
 
-    private static string GenerateSecret()
-    {
-        byte[] bytes = new byte[32];
-        System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
-        return Convert.ToBase64String(bytes);
-    }
+    internal static string GenerateSecret() =>
+        Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 
     private async Task<DomainError?> SaveChangesAsync(CancellationToken cancellationToken)
     {

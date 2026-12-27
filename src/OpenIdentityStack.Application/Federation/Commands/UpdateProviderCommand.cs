@@ -81,12 +81,12 @@ public sealed class UpdateProviderUseCase : IUpdateProviderUseCase
     /// </summary>
     internal UpdateProviderUseCase(
         IUpstreamProviderRepository providerRepository,
-        ISecretProtector? secretProtector = null,
+        ISecretProtector secretProtector,
         IAuditLog? audit = null)
     {
         this.providerRepository = providerRepository;
         this.audit = audit;
-        this.secretProtector = secretProtector ?? new NoopSecretProtector();
+        this.secretProtector = secretProtector;
     }
 
     /// <inheritdoc />
@@ -201,12 +201,5 @@ public sealed class UpdateProviderUseCase : IUpdateProviderUseCase
             provider.JitProvisioningEnabled,
             provider.Status.ToString(),
             provider.CreatedAt) { TrustEmailVerification = provider.TrustEmailVerification };
-    }
-
-    private sealed class NoopSecretProtector : ISecretProtector
-    {
-        public string Protect(string secret) => secret;
-
-        public string? Unprotect(string? protectedSecret) => protectedSecret;
     }
 }

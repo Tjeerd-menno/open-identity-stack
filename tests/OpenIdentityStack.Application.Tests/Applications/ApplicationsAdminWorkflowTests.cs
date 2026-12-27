@@ -21,7 +21,7 @@ public sealed class ApplicationsAdminWorkflowTests
     private readonly IPasswordHasher passwordHasher;
     private readonly IDateTimeProvider dateTimeProvider;
     private readonly IAuditLog auditLog;
-    private readonly ApplicationsAdminWorkflow workflow;
+    private readonly IApplicationsAdminWorkflow workflow;
     private readonly DateTimeOffset now = new(2026, 6, 8, 12, 0, 0, TimeSpan.Zero);
 
     public ApplicationsAdminWorkflowTests()

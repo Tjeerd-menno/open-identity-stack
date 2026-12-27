@@ -66,7 +66,7 @@ public sealed class ListUserUpstreamIdentitiesQueryHandlerTests
     public async Task ExecuteAsync_UserWithOneUpstreamIdentity_ReturnsSingleItem()
     {
         // Arrange
-        User user = CreateUserWithUpstreamIdentity(TestProviderId, "sub-001");
+        User user = CreateUserWithUpstreamIdentity(TestProviderId, "sub-001", "azure-ad", "federated@example.com");
         var query = new ListUserUpstreamIdentitiesQuery(user.Id);
 
         this._userRepository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>())
@@ -78,73 +78,9 @@ public sealed class ListUserUpstreamIdentitiesQueryHandlerTests
         // Assert
         result.IsSuccess.ShouldBeTrue();
         result.Value.Items.Count.ShouldBe(1);
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_UserWithUpstreamIdentity_MapsProviderIdCorrectly()
-    {
-        // Arrange
-        User user = CreateUserWithUpstreamIdentity(TestProviderId, "sub-001");
-        var query = new ListUserUpstreamIdentitiesQuery(user.Id);
-
-        this._userRepository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>())
-            .Returns(user);
-
-        // Act
-        Result<ListUserUpstreamIdentitiesResult> result = await this._handler.ExecuteAsync(query);
-
-        // Assert
         result.Value.Items[0].ProviderId.ShouldBe(TestProviderId);
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_UserWithUpstreamIdentity_MapsSubjectIdCorrectly()
-    {
-        // Arrange
-        User user = CreateUserWithUpstreamIdentity(TestProviderId, "sub-001");
-        var query = new ListUserUpstreamIdentitiesQuery(user.Id);
-
-        this._userRepository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>())
-            .Returns(user);
-
-        // Act
-        Result<ListUserUpstreamIdentitiesResult> result = await this._handler.ExecuteAsync(query);
-
-        // Assert
         result.Value.Items[0].SubjectId.ShouldBe("sub-001");
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_UserWithUpstreamIdentity_MapsProviderNameCorrectly()
-    {
-        // Arrange
-        User user = CreateUserWithUpstreamIdentity(TestProviderId, "sub-001", providerName: "azure-ad");
-        var query = new ListUserUpstreamIdentitiesQuery(user.Id);
-
-        this._userRepository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>())
-            .Returns(user);
-
-        // Act
-        Result<ListUserUpstreamIdentitiesResult> result = await this._handler.ExecuteAsync(query);
-
-        // Assert
         result.Value.Items[0].ProviderName.ShouldBe("azure-ad");
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_UserWithUpstreamIdentityEmail_MapsEmailCorrectly()
-    {
-        // Arrange
-        User user = CreateUserWithUpstreamIdentity(TestProviderId, "sub-001", email: "federated@example.com");
-        var query = new ListUserUpstreamIdentitiesQuery(user.Id);
-
-        this._userRepository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>())
-            .Returns(user);
-
-        // Act
-        Result<ListUserUpstreamIdentitiesResult> result = await this._handler.ExecuteAsync(query);
-
-        // Assert
         result.Value.Items[0].Email.ShouldBe("federated@example.com");
     }
 

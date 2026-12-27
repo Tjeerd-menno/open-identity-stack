@@ -147,6 +147,7 @@ public sealed class JitProvisioningPersistenceTests
             """);
         UpstreamProvider provider = await attempt.UpstreamProviders.SingleAsync();
         var useCase = new UpdateProviderUseCase(new UpstreamProviderRepository(attempt),
+            Substitute.For<ISecretProtector>(),
             audit: new AuditLogService(NullLogger<AuditLogService>.Instance, attempt, new TestClock()));
         await Should.ThrowAsync<DbUpdateException>(() => useCase.ExecuteAsync(
             new UpdateProviderCommand(provider.Id.Value, JitProvisioningEnabled: false, ActorId: "operator")));

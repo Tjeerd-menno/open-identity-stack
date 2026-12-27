@@ -23,17 +23,6 @@ public record GroupListResponse(
     IEnumerable<GroupResponse> Items,
     string? NextPageToken);
 
-public record AddGroupMemberRequest(
-    Guid UserId);
-
-public record CreateGroupMappingRequest(
-    MappingType MappingType,
-    Guid? TargetRoleId,
-    string? ClaimType,
-    string? ClaimValue,
-    TokenTarget TokenTarget,
-    int? Priority);
-
 public record GroupMappingResponse(
     Guid Id,
     MappingType MappingType,

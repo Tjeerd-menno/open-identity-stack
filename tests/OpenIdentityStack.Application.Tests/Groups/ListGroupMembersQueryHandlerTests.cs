@@ -73,34 +73,6 @@ public sealed class ListGroupMembersQueryHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_GroupWithMembers_ReturnsUserListItems()
-    {
-        // Arrange
-        Group group = this.CreateGroup("test-group", "Test");
-
-        Result<User> userResult = User.CreateLocal("user@test.com", "Test User", "hash", this._dateTimeProvider);
-        userResult.IsSuccess.ShouldBeTrue();
-        User user = userResult.Value;
-
-        group.AddMember(user.Id, AdminUserId, this._dateTimeProvider);
-
-        this._groupRepository
-            .GetByIdAsync(group.Id, Arg.Any<CancellationToken>())
-            .Returns(group);
-
-        this._userRepository
-            .GetByIdsAsync(Arg.Any<IEnumerable<UserId>>(), Arg.Any<CancellationToken>())
-            .Returns(new List<User> { user });
-
-        // Act
-        Result<UserListResponse> result = await this._handler.HandleAsync(group.Id);
-
-        // Assert
-        result.IsSuccess.ShouldBeTrue();
-        result.Value.Items.Count().ShouldBe(1);
-    }
-
-    [Fact]
     public async Task HandleAsync_PaginatesResults_FirstPage()
     {
         // Arrange
@@ -216,7 +188,7 @@ public sealed class ListGroupMembersQueryHandlerTests
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
-        UserListItem item = result.Value.Items.First();
+        UserListItem item = result.Value.Items.Single();
         item.Email.ShouldBe("detail@test.com");
         item.DisplayName.ShouldBe("Detailed User");
         item.Id.ShouldBe(user.Id);
