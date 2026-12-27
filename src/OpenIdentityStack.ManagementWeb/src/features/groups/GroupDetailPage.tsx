@@ -65,12 +65,7 @@ export function GroupDetailPage() {
     queryFn: () => api.groups.getGroupMappings(groupId),
   });
 
-  const invalidateMembers = () => {
-    void queryClient.invalidateQueries({ queryKey: ['group', groupId, 'members'] });
-    void queryClient.invalidateQueries({ queryKey: ['group', groupId] });
-  };
-  const invalidateMappings = () => {
-    void queryClient.invalidateQueries({ queryKey: ['group', groupId, 'mappings'] });
+  const invalidateGroup = () => {
     void queryClient.invalidateQueries({ queryKey: ['group', groupId] });
   };
 
@@ -78,7 +73,7 @@ export function GroupDetailPage() {
     mutationFn: (member: GroupMember) => api.groups.removeMemberFromGroup(groupId, member.userId),
     onSuccess: () => {
       notifications.show({ message: 'Member removed', color: 'green' });
-      invalidateMembers();
+      invalidateGroup();
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
@@ -87,7 +82,7 @@ export function GroupDetailPage() {
     mutationFn: (mapping: GroupMapping) => api.groups.removeGroupMapping(groupId, mapping.id),
     onSuccess: () => {
       notifications.show({ message: 'Mapping removed', color: 'green' });
-      invalidateMappings();
+      invalidateGroup();
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
@@ -167,13 +162,13 @@ export function GroupDetailPage() {
       </Tabs>
 
       {addMemberOpened && (
-        <AddMembersModal groupId={groupId} onAdded={invalidateMembers} onClose={addMemberControls.close} />
+        <AddMembersModal groupId={groupId} onAdded={invalidateGroup} onClose={addMemberControls.close} />
       )}
       {addMappingOpened && (
         <AddMappingModal
           groupId={groupId}
           canReadRoles={canReadRoles}
-          onAdded={invalidateMappings}
+          onAdded={invalidateGroup}
           onClose={addMappingControls.close}
         />
       )}

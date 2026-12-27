@@ -6,10 +6,7 @@ import { mockApi, resetApiMocks } from '@/test/mock-api';
 import { makeAuth, renderManagementWeb } from '@/test/render';
 import { RoleDetailPage } from './RoleDetailPage';
 
-vi.mock('@/lib/api', async () => ({
-  api: (await import('@/test/mock-api')).mockApi,
-  getApiErrorMessage: (error: unknown) => String(error),
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/mock-api')).apiWithStringError);
 
 beforeEach(() => {
   resetApiMocks();

@@ -3,17 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Route, Routes } from 'react-router';
 import { makeAuth, renderManagementWeb } from '@/test/render';
-import { mockApi, page, resetApiMocks } from '@/test/mock-api';
+import { mockApi, mockTwoRolePages, page, resetApiMocks } from '@/test/mock-api';
 import { UserDetailPage } from './UserDetailPage';
 
-vi.mock('@/lib/api', async () => {
-  const { mockApi } = await import('@/test/mock-api');
-  return {
-    api: mockApi,
-    getApiErrorMessage: (error: unknown) => (error instanceof Error ? error.message : String(error)),
-    isApiError: () => false,
-  };
-});
+vi.mock('@/lib/api', async () => (await import('@/test/mock-api')).apiWithErrorMessage);
 
 beforeEach(() => {
   resetApiMocks();
@@ -69,15 +62,7 @@ describe('UserDetailPage', () => {
 
   it('assigns a role beyond the first page of available roles', async () => {
     const user = userEvent.setup();
-    const roles = Array.from({ length: 101 }, (_, index) => ({
-      id: `role-${index}`, name: `role-${index}`, displayName: `Role ${index}`,
-      isSystemRole: false, isActive: true, permissions: [],
-    }));
-    mockApi.roles.getRoles.mockImplementation(async ({ page: requestedPage }) =>
-      page(roles.slice((requestedPage - 1) * 100, requestedPage * 100), {
-        page: requestedPage, pageSize: 100, totalCount: 101, totalPages: 2,
-      })
-    );
+    mockTwoRolePages();
     mockApi.users.assignUserRole.mockResolvedValue(undefined);
     renderDetail();
 

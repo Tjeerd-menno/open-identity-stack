@@ -5,10 +5,7 @@ import { makeAuth, renderManagementWeb } from '@/test/render';
 import { mockApi, resetApiMocks } from '@/test/mock-api';
 import { ProviderDetailPage } from './ProviderDetailPage';
 
-vi.mock('@/lib/api', async () => {
-  const { mockApi } = await import('@/test/mock-api');
-  return { api: mockApi, getApiErrorMessage: (error: unknown) => String(error) };
-});
+vi.mock('@/lib/api', async () => (await import('@/test/mock-api')).apiWithStringError);
 
 it('explains issuer replacement without offering an authority edit', async () => {
   resetApiMocks();
