@@ -16,20 +16,22 @@ public sealed class ListGroupsQueryHandler : IListGroupsQueryHandler
     public async Task<Result<GroupListResponse>> HandleAsync(
         int page = 1,
         int pageSize = 20,
-            string? search = null,
-            CancellationToken cancellationToken = default)
-        {
-            (IReadOnlyList<Group>? groups, int total) = await this.repository.ListAsync(page, pageSize, search, cancellationToken);
+        string? search = null,
+        CancellationToken cancellationToken = default)
+    {
+        (IReadOnlyList<Group> groups, int total) = await this.repository.ListAsync(page, pageSize, search, cancellationToken);
 
-            var response = new GroupListResponse(
+        var response = new GroupListResponse(
             groups.Select(g => new GroupResponse(
                 g.Id.Value,
                 g.Name,
                 g.Description,
                 g.ParentGroupId?.Value,
                 g.CreatedAt.UtcDateTime)).ToList(),
-            null // Pagination token logic can be added here if needed, or simplified
-        );
+            page,
+            pageSize,
+            total,
+            NextPageToken: null);
 
         return response;
     }
