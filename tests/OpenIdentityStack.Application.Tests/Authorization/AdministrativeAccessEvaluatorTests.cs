@@ -7,7 +7,6 @@ using OpenIdentityStack.Application.Users.Queries;
 using OpenIdentityStack.Domain.Applications;
 using OpenIdentityStack.Domain.Resources;
 using OpenIdentityStack.Domain.Users;
-using SharedKernel;
 using DomainApplication = OpenIdentityStack.Domain.Applications.Application;
 
 namespace OpenIdentityStack.Application.Tests.Authorization;

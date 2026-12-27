@@ -2,7 +2,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Domain.Sessions;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Users.Commands;
 
 /// <summary>

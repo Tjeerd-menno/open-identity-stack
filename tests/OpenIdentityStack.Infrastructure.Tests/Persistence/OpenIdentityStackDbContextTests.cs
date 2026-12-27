@@ -8,7 +8,6 @@ using OpenIdentityStack.Domain.Federation;
 using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Tests.Common;
 
-using SharedKernel;
 #pragma warning disable IDE0007 // Use var instead of explicit type
 #pragma warning disable IDE0008 // Use explicit type instead of var
 
@@ -38,41 +37,6 @@ public sealed class OpenIdentityStackDbContextTests : IClassFixture<SqliteTestFi
     public async ValueTask DisposeAsync()
     {
         await this._context.DisposeAsync();
-    }
-
-    [Fact]
-    public void Users_DbSet_ShouldBeAccessible()
-    {
-        DbSet<User> users = this._context.Users;
-        users.ShouldNotBeNull();
-    }
-
-    [Fact]
-    public void Roles_DbSet_ShouldBeAccessible()
-    {
-        DbSet<Role> roles = this._context.Roles;
-        roles.ShouldNotBeNull();
-    }
-
-    [Fact]
-    public void Groups_DbSet_ShouldBeAccessible()
-    {
-        DbSet<Group> groups = this._context.Groups;
-        groups.ShouldNotBeNull();
-    }
-
-    [Fact]
-    public void UserSessions_DbSet_ShouldBeAccessible()
-    {
-        DbSet<UserSession> sessions = this._context.UserSessions;
-        sessions.ShouldNotBeNull();
-    }
-
-    [Fact]
-    public void UpstreamProviders_DbSet_ShouldBeAccessible()
-    {
-        DbSet<UpstreamProvider> providers = this._context.UpstreamProviders;
-        providers.ShouldNotBeNull();
     }
 
     [Fact]
@@ -151,7 +115,6 @@ public sealed class OpenIdentityStackDbContextTests : IClassFixture<SqliteTestFi
     [Fact]
     public async Task StronglyTypedIds_ArePersisted_Correctly()
     {
-        UserId userId = UserId.Create();
         User user = User.CreateLocal("test@example.com", "Test", "hash", this._dateTimeProvider).Value;
         
         this._context.Users.Add(user);

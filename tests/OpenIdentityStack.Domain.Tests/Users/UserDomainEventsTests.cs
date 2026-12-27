@@ -1,7 +1,6 @@
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Users;
 
 public sealed class UserDomainEventsTests

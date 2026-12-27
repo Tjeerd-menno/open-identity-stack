@@ -548,13 +548,9 @@ public sealed class RolesEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
         string clientId = $"roles-limited-{Guid.NewGuid():N}";
         const string clientSecret = "test-secret-123";
         using HttpClient limited = await this._fixture.CreateAuthenticatedClientAsync(clientId, clientSecret, administrativePermissions: ["users:read"]);
-        string token = limited.DefaultRequestHeaders.Authorization!.Parameter!;
-
-        var request = new HttpRequestMessage(HttpMethod.Get, "/api/admin/roles");
-        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
 
         // Act
-        HttpResponseMessage response = await this.Client.SendAsync(request);
+        HttpResponseMessage response = await limited.GetAsync("/api/admin/roles");
 
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);

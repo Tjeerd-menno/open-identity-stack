@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Roles.Queries;
 using OpenIdentityStack.Domain.Roles;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Roles.Commands;
 
 /// <summary>

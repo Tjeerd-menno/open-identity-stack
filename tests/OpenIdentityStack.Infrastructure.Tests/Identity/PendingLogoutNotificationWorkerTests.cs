@@ -4,7 +4,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Sessions;
 using OpenIdentityStack.Infrastructure.Identity;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Identity;
 

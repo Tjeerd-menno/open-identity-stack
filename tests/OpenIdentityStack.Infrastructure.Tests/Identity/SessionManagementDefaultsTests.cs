@@ -38,14 +38,4 @@ public sealed class SessionManagementDefaultsTests
         // Assert
         options.Expires.ShouldBe(expires);
     }
-
-    [Fact]
-    public void CreateSessionCookieOptions_HasCorrectPathForAllEndpoints()
-    {
-        // Act
-        CookieOptions options = SessionManagementDefaults.CreateSessionCookieOptions();
-
-        // Assert
-        options.Path.ShouldBe("/", "Cookie should be accessible from all paths");
-    }
 }

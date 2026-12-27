@@ -5,7 +5,6 @@ using OpenIdentityStack.Application.Authorization;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Roles;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Persistence;
 /// <summary>
 /// Seeds initial data into the database, including system roles.
@@ -63,14 +62,6 @@ public static partial class SeedData
         OpenIdentityStackDbContext context,
         ILogger? logger = null,
         CancellationToken cancellationToken = default)
-    {
-        await SeedSystemRolesAsync(context, logger, cancellationToken);
-    }
-
-    private static async Task SeedSystemRolesAsync(
-        OpenIdentityStackDbContext context,
-        ILogger? logger,
-        CancellationToken cancellationToken)
     {
         var systemRoles = new List<(string Name, string DisplayName, string Description, string[] Permissions)>
         {

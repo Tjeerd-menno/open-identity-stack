@@ -1,5 +1,3 @@
-using SharedKernel;
-
 namespace OpenIdentityStack.Application.Abstractions;
 
 public interface IApplicationPermissionTransactionRunner

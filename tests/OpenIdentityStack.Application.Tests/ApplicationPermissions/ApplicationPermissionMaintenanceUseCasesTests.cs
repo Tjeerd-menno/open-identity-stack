@@ -4,7 +4,6 @@ using OpenIdentityStack.Application.ApplicationPermissions.Commands;
 using OpenIdentityStack.Application.ApplicationPermissions.Dtos;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.ApplicationPermissions;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Tests.ApplicationPermissions;
 

@@ -7,7 +7,6 @@ using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Infrastructure.Audit;
 using OpenIdentityStack.Infrastructure.Persistence;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Identity;
 
 /// <summary>Persists a terminal session state and its audit entry in one database transaction.</summary>

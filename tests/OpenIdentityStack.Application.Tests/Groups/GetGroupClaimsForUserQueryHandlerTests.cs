@@ -4,7 +4,6 @@ using OpenIdentityStack.Application.Groups.Queries;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Groups;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Groups;
 /// <summary>
 /// Unit tests for GetGroupClaimsForUserQueryHandler.

@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Domain.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Groups.Commands;
 
 public interface IAddUserToGroupUseCase

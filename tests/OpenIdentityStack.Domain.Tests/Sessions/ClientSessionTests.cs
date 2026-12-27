@@ -1,7 +1,6 @@
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Sessions;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Sessions;
 /// <summary>
 /// Unit tests for ClientSession entity.
@@ -312,17 +311,6 @@ public sealed class ClientSessionTests
 
         // Act & Assert
         session1.GetHashCode().ShouldBe(session2.GetHashCode());
-    }
-
-    [Fact]
-    public void GetHashCode_DifferentClientId_ReturnsDifferentHash()
-    {
-        // Arrange
-        ClientSession session1 = ClientSession.Create("client-app-1", this._dateTimeProvider).Value;
-        ClientSession session2 = ClientSession.Create("client-app-2", this._dateTimeProvider).Value;
-
-        // Act & Assert
-        session1.GetHashCode().ShouldNotBe(session2.GetHashCode());
     }
 
     #endregion

@@ -1,7 +1,6 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Roles;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Roles.Queries;
 
 /// <summary>

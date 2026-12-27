@@ -7,7 +7,6 @@ using OpenIdentityStack.Domain.Sessions;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Infrastructure.Identity;
-using SharedKernel;
 
 namespace OpenIdentityStack.Api.Authentication;
 

@@ -39,7 +39,6 @@ using OpenIdentityStack.Infrastructure.Persistence.Users;
 using OpenIdentityStack.Infrastructure.ApplicationPermissions;
 using OpenIdentityStack.Infrastructure.Applications;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure;
 
 /// <summary>
@@ -121,20 +120,7 @@ public static class ServiceCollectionExtensions
             throw new InvalidOperationException($"Connection string '{connectionName}' not found. Ensure the Aspire AppHost is configured correctly.");
         }
 
-        bool useSqliteForTesting =
-            environment.IsEnvironment("Testing")
-            && IsSqliteConnectionString(connectionString);
-
-        services.AddScoped<AdministrativeAuthorityAuditInterceptor>();
-        services.AddDbContext<OpenIdentityStackDbContext>((provider, options) =>
-        {
-            ConfigureDbContext(options, connectionString, useSqliteForTesting);
-            options.AddInterceptors(provider.GetRequiredService<AdministrativeAuthorityAuditInterceptor>());
-        });
-
-        AddCommonServices(services, configuration, environment.EnvironmentName);
-
-        return services;
+        return services.AddInfrastructure(connectionString, configuration, environment.EnvironmentName);
     }
 
     private static void ConfigureDbContext(

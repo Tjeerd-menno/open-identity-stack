@@ -1,4 +1,5 @@
 using OpenIdentityStack.Domain.Applications;
+using DomainApplication = OpenIdentityStack.Domain.Applications.Application;
 using DomainApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
 
 namespace OpenIdentityStack.Application.Applications.Queries;
@@ -20,4 +21,25 @@ public sealed record ApplicationDetails(
     bool RequiresMigrationReview,
     string? MigrationSource,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? ModifiedAt);
+    DateTimeOffset? ModifiedAt)
+{
+    internal static ApplicationDetails From(DomainApplication application) =>
+        new(
+            application.Id,
+            application.ClientId,
+            application.DisplayName,
+            application.Description,
+            application.Profile,
+            application.ClientType,
+            application.Status,
+            application.AllowedGrantTypes,
+            application.AllowedScopes,
+            application.RedirectUris,
+            application.PostLogoutRedirectUris,
+            application.RequirePkce,
+            application.RequireConsent,
+            application.RequiresMigrationReview,
+            application.MigrationSource,
+            application.CreatedAt,
+            application.ModifiedAt);
+}

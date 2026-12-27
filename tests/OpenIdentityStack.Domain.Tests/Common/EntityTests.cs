@@ -1,6 +1,5 @@
 using OpenIdentityStack.Domain.Common;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Common;
 
 /// <summary>
@@ -133,7 +132,6 @@ public sealed class EntityTests
 
         // Act & Assert
         entity.Equals(entity).ShouldBeTrue();
-        ReferenceEquals(entity, entity).ShouldBeTrue();
 #pragma warning disable CS1718 // Comparison made to same variable
         (entity == entity).ShouldBeTrue();
 #pragma warning restore CS1718
@@ -191,25 +189,13 @@ public sealed class EntityTests
     }
 
     [Fact]
-    public void Entity_DifferentId_DifferentHashCode()
-    {
-        // Arrange
-        var entity1 = new TestEntity(Guid.NewGuid(), "Entity 1");
-        var entity2 = new TestEntity(Guid.NewGuid(), "Entity 2");
-
-        // Act & Assert
-        entity1.GetHashCode().ShouldNotBe(entity2.GetHashCode());
-    }
-
-    [Fact]
     public void Entity_DefaultId_UsesBaseHashCode()
     {
         // Arrange
-        var entity1 = new TestEntity();
-        var entity2 = new TestEntity();
+        var entity = new TestEntity();
 
-        // Act & Assert - each instance should have different hash codes since they're different objects
-        entity1.GetHashCode().ShouldNotBe(entity2.GetHashCode());
+        // Act & Assert
+        entity.GetHashCode().ShouldBe(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(entity));
     }
 
     #endregion

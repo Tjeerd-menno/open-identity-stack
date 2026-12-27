@@ -6,7 +6,6 @@ using OpenIdentityStack.Application.Roles.Commands;
 using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Domain.Roles;
 using OpenIdentityStack.Domain.Users;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Tests.Authorization;
 

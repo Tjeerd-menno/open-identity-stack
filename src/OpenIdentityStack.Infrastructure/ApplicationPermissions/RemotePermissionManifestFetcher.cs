@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using OpenIdentityStack.Application.ApplicationPermissions;
 using OpenIdentityStack.Application.ApplicationPermissions.Validators;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.ApplicationPermissions;
 

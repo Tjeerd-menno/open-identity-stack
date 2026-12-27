@@ -1,6 +1,5 @@
 using OpenIdentityStack.Application.Common;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Common;
 
 public sealed class PagedResultTests

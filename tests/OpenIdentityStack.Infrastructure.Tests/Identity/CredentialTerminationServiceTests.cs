@@ -6,7 +6,6 @@ using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Persistence.Sessions;
 using OpenIdentityStack.Infrastructure.Tests.Common;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Tests.Identity;
 
 public sealed class CredentialTerminationServiceTests(SqliteTestFixture fixture) : IClassFixture<SqliteTestFixture>, IAsyncLifetime

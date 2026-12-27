@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Mvc;
 using OpenIdentityStack.Api.Common;
 using OpenIdentityStack.Application.AdministrativeAccess;
 using OpenIdentityStack.Application.Authorization;
-using SharedKernel;
 
 namespace OpenIdentityStack.Api.Applications;
 

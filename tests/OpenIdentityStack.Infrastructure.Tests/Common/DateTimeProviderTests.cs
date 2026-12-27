@@ -1,5 +1,3 @@
-using SharedKernel;
-
 
 namespace OpenIdentityStack.Infrastructure.Tests.Common;
 

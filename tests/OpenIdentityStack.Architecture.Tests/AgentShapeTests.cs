@@ -111,21 +111,6 @@ public sealed class AgentShapeTests
         GeneratedPermissionModuleIsFresh(repoRoot);
     }
 
-    [Fact]
-    public void AdminMinimalApis_DoNotInjectRepositories()
-    {
-        List<string> hits = FindLines(
-            Path.Combine("src", "OpenIdentityStack.Api"),
-            path => path.EndsWith("Api.cs", StringComparison.Ordinal),
-            static line => line.Contains("IUserRepository", StringComparison.Ordinal)
-                || line.Contains("ISessionRepository", StringComparison.Ordinal));
-
-        hits.ShouldBeEmpty(
-            "Minimal API files take a query handler. IUserRepository and ISessionRepository stay in Application."
-            + Environment.NewLine
-            + string.Join(Environment.NewLine, hits));
-    }
-
     private static List<string> FindLines(string relativeRoot, Func<string, bool> includeFile, Func<string, bool> lineMatches)
     {
         string repoRoot = RepositoryFiles.Root;

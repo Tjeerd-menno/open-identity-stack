@@ -1,6 +1,5 @@
 using OpenIdentityStack.Domain.Federation;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Users.Commands;
 
 /// <summary>

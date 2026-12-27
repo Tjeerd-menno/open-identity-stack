@@ -2,7 +2,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Sessions.Commands;
 using OpenIdentityStack.Domain.Common;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Sessions;
 /// <summary>
 /// Unit tests for the NotifyClientsOfLogoutUseCase.

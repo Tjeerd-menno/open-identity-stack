@@ -17,7 +17,6 @@ using OpenIdentityStack.Infrastructure.Persistence.Roles;
 using OpenIdentityStack.Infrastructure.Persistence.Users;
 using OpenIdentityStack.Infrastructure.Resources;
 using OpenIdentityStack.Infrastructure.Tests.Common;
-using SharedKernel;
 using DomainApplication = OpenIdentityStack.Domain.Applications.Application;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Persistence;

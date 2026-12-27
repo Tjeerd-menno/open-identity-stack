@@ -12,13 +12,11 @@ import {
   createSettingsContract,
   createUsersContract,
   formatApiError,
-  isApiError,
   type ApiError,
 } from '@openidentitystack/admin-api-client';
 import { getApiBaseUrl } from './runtime-config';
 
 export type { ApiError, PaginatedResponse } from '@openidentitystack/admin-api-client';
-export { isApiError };
 export const getApiErrorMessage = formatApiError;
 
 let accessTokenProvider: (() => Promise<string | null>) | null = null;

@@ -1,6 +1,5 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Authorization;
-using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.ApplicationPermissions;
 
 namespace OpenIdentityStack.Application.ApplicationPermissions;

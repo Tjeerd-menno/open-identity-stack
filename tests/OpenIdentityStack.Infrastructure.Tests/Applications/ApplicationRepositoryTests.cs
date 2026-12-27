@@ -10,7 +10,6 @@ using OpenIdentityStack.Infrastructure.Applications;
 using OpenIdentityStack.Infrastructure.Identity;
 using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Tests.Common;
-using SharedKernel;
 using DomainApplication = OpenIdentityStack.Domain.Applications.Application;
 
 #pragma warning disable IDE0007 // Use var instead of explicit type

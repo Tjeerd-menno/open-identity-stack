@@ -61,30 +61,7 @@ public sealed class ApplicationPermissionRegistryRepositoryTests : IClassFixture
     [Fact]
     public async Task ListApplicationsAsync_ExcludesDeletedApplicationsAndRemovedPermissionsFromCounts()
     {
-        RegisteredApplication activeApplication = CreateApplication(
-            "orders-api",
-            [
-                ("order:read", "Read orders", null, null),
-                ("order:write", "Write orders", null, null),
-            ]);
-        ApplicationPermission removedPermission = activeApplication.Permissions.Single(permission => permission.PermissionKey == "order:write");
-        activeApplication.RemovePermission(
-            removedPermission.Id,
-            "admin-1",
-            "Permission is no longer supported.",
-            this.dateTimeProvider).IsSuccess.ShouldBeTrue();
-
-        RegisteredApplication deletedApplication = CreateApplication(
-            "billing-api",
-            [
-                ("invoice:read", "Read invoices", null, null),
-            ]);
-        deletedApplication.MarkDeleted("admin-1", "Application retired.", this.dateTimeProvider);
-
-        await this.repository.AddAsync(activeApplication);
-        await this.repository.AddAsync(deletedApplication);
-        await this.repository.SaveChangesAsync();
-        this.dbContext.ChangeTracker.Clear();
+        await this.SeedActiveAndDeletedApplicationsAsync();
 
         PagedResult<RegisteredApplicationSummaryDto> result = await this.repository.ListApplicationsAsync(new ListRegisteredApplicationsQuery());
 
@@ -97,30 +74,7 @@ public sealed class ApplicationPermissionRegistryRepositoryTests : IClassFixture
     [Fact]
     public async Task ListAssignablePermissionCatalogAsync_ExcludesRemovedPermissionsAndDeletedApplications()
     {
-        RegisteredApplication activeApplication = CreateApplication(
-            "orders-api",
-            [
-                ("order:read", "Read orders", null, null),
-                ("order:write", "Write orders", null, null),
-            ]);
-        ApplicationPermission removedPermission = activeApplication.Permissions.Single(permission => permission.PermissionKey == "order:write");
-        activeApplication.RemovePermission(
-            removedPermission.Id,
-            "admin-1",
-            "Permission is no longer supported.",
-            this.dateTimeProvider).IsSuccess.ShouldBeTrue();
-
-        RegisteredApplication deletedApplication = CreateApplication(
-            "billing-api",
-            [
-                ("invoice:read", "Read invoices", null, null),
-            ]);
-        deletedApplication.MarkDeleted("admin-1", "Application retired.", this.dateTimeProvider);
-
-        await this.repository.AddAsync(activeApplication);
-        await this.repository.AddAsync(deletedApplication);
-        await this.repository.SaveChangesAsync();
-        this.dbContext.ChangeTracker.Clear();
+        await this.SeedActiveAndDeletedApplicationsAsync();
 
         IReadOnlyList<ApplicationPermissionDto> result = await this.repository.ListAssignablePermissionCatalogAsync(new ListAssignablePermissionCatalogQuery());
 
@@ -134,30 +88,7 @@ public sealed class ApplicationPermissionRegistryRepositoryTests : IClassFixture
     [Fact]
     public async Task IsPermissionAssignableAsync_ReturnsFalseForRemovedPermissionsAndDeletedApplications()
     {
-        RegisteredApplication activeApplication = CreateApplication(
-            "orders-api",
-            [
-                ("order:read", "Read orders", null, null),
-                ("order:write", "Write orders", null, null),
-            ]);
-        ApplicationPermission removedPermission = activeApplication.Permissions.Single(permission => permission.PermissionKey == "order:write");
-        activeApplication.RemovePermission(
-            removedPermission.Id,
-            "admin-1",
-            "Permission is no longer supported.",
-            this.dateTimeProvider).IsSuccess.ShouldBeTrue();
-
-        RegisteredApplication deletedApplication = CreateApplication(
-            "billing-api",
-            [
-                ("invoice:read", "Read invoices", null, null),
-            ]);
-        deletedApplication.MarkDeleted("admin-1", "Application retired.", this.dateTimeProvider);
-
-        await this.repository.AddAsync(activeApplication);
-        await this.repository.AddAsync(deletedApplication);
-        await this.repository.SaveChangesAsync();
-        this.dbContext.ChangeTracker.Clear();
+        await this.SeedActiveAndDeletedApplicationsAsync();
 
         (await this.repository.IsPermissionAssignableAsync("orders-api:order:read")).ShouldBeTrue();
         (await this.repository.IsPermissionAssignableAsync("orders-api:order:write")).ShouldBeFalse();
@@ -196,6 +127,34 @@ public sealed class ApplicationPermissionRegistryRepositoryTests : IClassFixture
         persistedPermission.RemovedAt.ShouldBe(this.dateTimeProvider.UtcNow);
         persistedPermission.RemovedBy.ShouldBe("admin-1");
         persistedPermission.RemoveReason.ShouldBe("Permission is no longer supported.");
+    }
+
+    private async Task SeedActiveAndDeletedApplicationsAsync()
+    {
+        RegisteredApplication activeApplication = CreateApplication(
+            "orders-api",
+            [
+                ("order:read", "Read orders", null, null),
+                ("order:write", "Write orders", null, null),
+            ]);
+        ApplicationPermission removedPermission = activeApplication.Permissions.Single(permission => permission.PermissionKey == "order:write");
+        activeApplication.RemovePermission(
+            removedPermission.Id,
+            "admin-1",
+            "Permission is no longer supported.",
+            this.dateTimeProvider).IsSuccess.ShouldBeTrue();
+
+        RegisteredApplication deletedApplication = CreateApplication(
+            "billing-api",
+            [
+                ("invoice:read", "Read invoices", null, null),
+            ]);
+        deletedApplication.MarkDeleted("admin-1", "Application retired.", this.dateTimeProvider);
+
+        await this.repository.AddAsync(activeApplication);
+        await this.repository.AddAsync(deletedApplication);
+        await this.repository.SaveChangesAsync();
+        this.dbContext.ChangeTracker.Clear();
     }
 
     private RegisteredApplication CreateApplication(

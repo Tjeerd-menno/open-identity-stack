@@ -5,7 +5,6 @@ using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Domain.Roles;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Groups;
 /// <summary>
 /// Unit tests for ListGroupMappingsQueryHandler.

@@ -1,6 +1,5 @@
 using OpenIdentityStack.Domain.Groups;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Groups;
 
 public record CreateGroupRequest(

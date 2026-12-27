@@ -1,4 +1,3 @@
-using SharedKernel;
 namespace OpenIdentityStack.Api.Admin.Responses;
 
 /// <summary>

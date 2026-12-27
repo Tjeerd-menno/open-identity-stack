@@ -1,1 +1,0 @@
-namespace OpenIdentityStack.Api.Admin;

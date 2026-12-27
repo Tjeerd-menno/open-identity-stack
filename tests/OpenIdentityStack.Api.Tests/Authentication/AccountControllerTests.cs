@@ -416,17 +416,6 @@ public class AccountControllerTests : IDisposable
         Assert.Equal(returnUrl, viewResult.ViewData["ReturnUrl"]);
     }
 
-    [Fact]
-    public async Task Login_Get_WithNullReturnUrl_ReturnsViewWithNullReturnUrl()
-    {
-        // Act
-        IActionResult result = await this._controller.Login(returnUrl: null, fresh: false);
-
-        // Assert
-        ViewResult viewResult = Assert.IsType<ViewResult>(result);
-        Assert.Null(viewResult.ViewData["ReturnUrl"]);
-    }
-
     #endregion
 
     #region Login POST Tests - ModelState Validation
@@ -1105,22 +1094,7 @@ public class AccountControllerTests : IDisposable
     [Fact]
     public async Task Login_Post_WithNullIpAddress_UsesFallbackIp()
     {
-        // Arrange - reset context with null IP
-        var httpContext = new DefaultHttpContext();
-        // RemoteIpAddress is null by default in DefaultHttpContext
-        httpContext.Request.Headers.UserAgent = "TestBrowser/1.0";
-
-        IServiceProvider serviceProvider = Substitute.For<IServiceProvider>();
-        serviceProvider.GetService(typeof(IAuthenticationService)).Returns(this._authService);
-        httpContext.RequestServices = serviceProvider;
-
-        ITempDataProvider tempDataProvider = Substitute.For<ITempDataProvider>();
-        this._controller.TempData = new TempDataDictionary(httpContext, tempDataProvider);
-        this._controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
-
-        IUrlHelper urlHelper = Substitute.For<IUrlHelper>();
-        urlHelper.IsLocalUrl(Arg.Any<string>()).Returns(false);
-        this._controller.Url = urlHelper;
+        this._controller.HttpContext.Connection.RemoteIpAddress = null;
 
         var model = new LoginViewModel { Email = "user@example.com", Password = "correct" };
         var userId = UserId.Create();

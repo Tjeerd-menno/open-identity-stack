@@ -2,7 +2,6 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Federation;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Federation.Queries;
 /// <summary>
 /// Query to list all upstream providers.

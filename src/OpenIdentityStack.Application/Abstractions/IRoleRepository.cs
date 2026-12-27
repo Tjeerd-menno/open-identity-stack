@@ -1,6 +1,5 @@
 using OpenIdentityStack.Domain.Roles;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Abstractions;
 /// <summary>
 /// Repository interface for role operations.
@@ -126,7 +125,6 @@ internal interface IRoleRepository
     /// <summary>
     /// Saves all pending changes.
     /// </summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }
 

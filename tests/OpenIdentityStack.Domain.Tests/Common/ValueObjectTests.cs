@@ -1,7 +1,6 @@
 
 using OpenIdentityStack.Domain.Common;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Common;
 /// <summary>
 /// Unit tests for ValueObject base class.
@@ -217,25 +216,13 @@ public sealed class ValueObjectTests
     }
 
     [Fact]
-    public void GetHashCode_DifferentValues_ReturnsDifferentHash()
-    {
-        // Arrange
-        var money1 = new Money(100.00m, "USD");
-        var money2 = new Money(200.00m, "USD");
-
-        // Act & Assert
-        money1.GetHashCode().ShouldNotBe(money2.GetHashCode());
-    }
-
-    [Fact]
     public void GetHashCode_WithNullProperty_DoesNotThrow()
     {
         // Arrange
         var address = new Address("123 Main St", null, "City");
 
         // Act & Assert - should not throw
-        int hashCode = address.GetHashCode();
-        hashCode.ShouldBeOfType<int>();
+        _ = address.GetHashCode();
     }
 
     [Fact]

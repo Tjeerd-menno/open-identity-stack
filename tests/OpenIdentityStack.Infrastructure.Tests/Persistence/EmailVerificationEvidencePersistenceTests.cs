@@ -1,13 +1,10 @@
-using System.Reflection;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Persistence.Migrations;
 using OpenIdentityStack.Infrastructure.Tests.Common;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Persistence;
 
@@ -16,14 +13,7 @@ public sealed class EmailVerificationEvidencePersistenceTests(SqliteTestFixture 
     [Fact]
     public void RollbackBlocksProviderEvidenceBeforeDroppingItsProvenanceColumn()
     {
-        var migration = new RecordEmailVerificationEvidence();
-        var builder = new MigrationBuilder("Npgsql.EntityFrameworkCore.PostgreSQL");
-        MethodInfo down = typeof(RecordEmailVerificationEvidence)
-            .GetMethod("Down", BindingFlags.Instance | BindingFlags.NonPublic)!;
-
-        down.Invoke(migration, [builder]);
-
-        var operations = builder.Operations.ToList();
+        var operations = new RecordEmailVerificationEvidence().DownOperations.ToList();
         int guardProviderEvidence = operations.FindIndex(operation => operation is SqlOperation sql
             && sql.Sql.Contains("RAISE EXCEPTION", StringComparison.Ordinal)
             && sql.Sql.Contains("\"ProviderId\" IS NOT NULL", StringComparison.Ordinal));

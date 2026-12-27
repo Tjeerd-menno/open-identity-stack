@@ -14,7 +14,6 @@ using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Infrastructure.Audit;
 using OpenIdentityStack.Infrastructure.Persistence.Converters;
 
-using SharedKernel;
 using DomainApplication = OpenIdentityStack.Domain.Applications.Application;
 using DomainApplicationCredential = OpenIdentityStack.Domain.Applications.ApplicationCredential;
 using DomainApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
@@ -38,9 +37,6 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
     /// </summary>
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
 
-    /// <summary>
-    /// Gets or sets the Users DbSet.
-    /// </summary>
     public DbSet<User> Users => this.Set<User>();
     public DbSet<RoleAccessRequest> RoleAccessRequests => this.Set<RoleAccessRequest>();
     internal DbSet<OpenIdentityStack.Infrastructure.Identity.AccessMailOptions> AccessMailSettings =>
@@ -52,65 +48,21 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
     public DbSet<PasskeyRecord> Passkeys => this.Set<PasskeyRecord>();
     public DbSet<PasskeyChallenge> PasskeyChallenges => this.Set<PasskeyChallenge>();
 
-    /// <summary>
-    /// Gets or sets the UpstreamProviders DbSet.
-    /// </summary>
     public DbSet<UpstreamProvider> UpstreamProviders => this.Set<UpstreamProvider>();
-
-    /// <summary>
-    /// Gets or sets the Roles DbSet.
-    /// </summary>
     public DbSet<Role> Roles => this.Set<Role>();
-
-    /// <summary>
-    /// Gets or sets the RoleAssignments DbSet.
-    /// </summary>
     public DbSet<RoleAssignment> RoleAssignments => this.Set<RoleAssignment>();
 
     internal TimeProvider AssignmentClock { get; set; } = TimeProvider.System;
     internal long CurrentUnixSeconds => this.AssignmentClock.GetUtcNow().ToUnixTimeSeconds();
 
-    /// <summary>
-    /// Gets or sets the Groups DbSet.
-    /// </summary>
     public DbSet<Group> Groups => this.Set<Group>();
-
-    /// <summary>
-    /// Gets or sets the UserSessions DbSet.
-    /// </summary>
     public DbSet<UserSession> UserSessions => this.Set<UserSession>();
-
-    /// <summary>
-    /// Gets or sets the Applications DbSet.
-    /// </summary>
     public DbSet<DomainApplication> Applications => this.Set<DomainApplication>();
-
-    /// <summary>
-    /// Gets or sets the ApplicationCredentials DbSet.
-    /// </summary>
     public DbSet<DomainApplicationCredential> ApplicationCredentials => this.Set<DomainApplicationCredential>();
-
-    /// <summary>
-    /// Gets or sets the AuthenticationSettings DbSet.
-    /// </summary>
     public DbSet<AuthenticationSettings> AuthenticationSettings => this.Set<AuthenticationSettings>();
-
-    /// Gets or sets the persisted audit log entries DbSet.
-    /// </summary>
     public DbSet<AuditLogEntry> AuditLogEntries => this.Set<AuditLogEntry>();
-    /// <summary>
-    /// Gets or sets the RegisteredApplications DbSet.
-    /// </summary>
     public DbSet<RegisteredApplication> RegisteredApplications => this.Set<RegisteredApplication>();
-
-    /// <summary>
-    /// Gets or sets the ApplicationPermissions DbSet.
-    /// </summary>
     public DbSet<ApplicationPermission> ApplicationPermissions => this.Set<ApplicationPermission>();
-
-    /// <summary>
-    /// Gets or sets the DelegatedMaintainers DbSet.
-    /// </summary>
     public DbSet<DelegatedMaintainer> DelegatedMaintainers => this.Set<DelegatedMaintainer>();
 
     /// <inheritdoc />

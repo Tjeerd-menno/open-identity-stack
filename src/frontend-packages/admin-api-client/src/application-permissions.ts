@@ -1,4 +1,4 @@
-import type { AdminApiClient, PaginatedResponse, RequestParams } from './index';
+import type { AdminApiClient, PaginatedResponse } from './index';
 
 export const basePath = '/api/admin/application-permissions';
 
@@ -235,9 +235,8 @@ export function createApplicationPermissionsContract(client: AdminApiClient): Ap
       client.post<RegisteredApplication>(`${basePath}/applications/${id}/maintainers`, data),
     removeDelegatedMaintainer: (id, principalId, concurrencyToken) =>
       client.delete<RegisteredApplication>(
-        `${basePath}/applications/${id}/maintainers/${encodeURIComponent(principalId)}${queryFromRequestParams({
-          concurrencyToken,
-        })}`
+        `${basePath}/applications/${id}/maintainers/${encodeURIComponent(principalId)}`,
+        { concurrencyToken }
       ),
     getAssignablePermissionCatalog: (params) =>
       client.get<PaginatedResponse<AssignablePermissionCatalogItem>>(`${basePath}/catalog`, params),
@@ -261,13 +260,4 @@ function normalizeApplicationPermissionMutationResponse(
   return promise.then((response) => ({
     id: response.id ?? response.applicationId ?? '',
   }));
-}
-
-function queryFromRequestParams(params: RequestParams): string {
-  const query = Object.entries(params)
-    .filter(([, value]) => value !== undefined)
-    .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
-    .join('&');
-
-  return query.length > 0 ? `?${query}` : '';
 }

@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using OpenIdentityStack.Api.Authentication;
 using OpenIdentityStack.Application.Abstractions;
-using SharedKernel;
 
 namespace OpenIdentityStack.Api.Authorization;
 

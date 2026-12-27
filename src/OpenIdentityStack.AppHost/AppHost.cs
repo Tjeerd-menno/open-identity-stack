@@ -18,7 +18,6 @@ IResourceBuilder<ParameterResource> postgresPassword = disableDataVolume
     ? builder.AddParameter("postgres-password", secret: true)
     : builder.AddParameter("postgres-password", "postgres", publishValueAsDefault: false, secret: true);
 
-// Add PostgreSQL with pgAdmin for development
 IResourceBuilder<PostgresServerResource> postgres = builder.AddPostgres("postgres", password: postgresPassword);
 
 if (!disableDataVolume)
@@ -48,7 +47,6 @@ if (builder.ExecutionContext.IsRunMode && builder.Environment.IsDevelopment())
     openIdModuleMigrator.WithEnvironment("Seed__AdministrativeAccess__BootstrapManagementWeb", "true");
 }
 
-// Add the API project with PostgreSQL dependency
 // Use fixed external ports for consistent OAuth configuration
 IResourceBuilder<DotnetProjectResource> api = builder.AddDotnetProject("api", "../OpenIdentityStack.Api/OpenIdentityStack.Api.csproj")
     .WithReference(openIdentityStackDb)
@@ -58,7 +56,6 @@ IResourceBuilder<DotnetProjectResource> api = builder.AddDotnetProject("api", ".
 
 if (enableManagementWeb)
 {
-    // Add the Management Web App (React + Vite + Mantine).
     // Use a fixed local port for stable OAuth callback registration, but dynamic
     // endpoints during test runs to avoid port contention.
 #pragma warning disable IDE0008 // Var improves fluency with Aspire builder APIs.

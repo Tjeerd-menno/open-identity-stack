@@ -28,7 +28,6 @@ using OpenIdentityStack.Application.Roles.Queries;
 using OpenIdentityStack.Application.Resources;
 using OpenIdentityStack.Application.Users.Queries;
 
-using SharedKernel;
 namespace OpenIdentityStack.Api.Authentication;
 
 /// <summary>

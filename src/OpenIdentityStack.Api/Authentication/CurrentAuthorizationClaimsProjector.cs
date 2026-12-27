@@ -4,7 +4,6 @@ using OpenIdentityStack.Application.Resources;
 using OpenIdentityStack.Application.Roles.Queries;
 using OpenIdentityStack.Application.Users.Queries;
 using OpenIddict.Abstractions;
-using SharedKernel;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace OpenIdentityStack.Api.Authentication;

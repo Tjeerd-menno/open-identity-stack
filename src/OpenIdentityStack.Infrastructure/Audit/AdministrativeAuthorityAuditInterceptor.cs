@@ -8,7 +8,6 @@ using OpenIdentityStack.Domain.Roles;
 using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Infrastructure.Persistence;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Audit;
 

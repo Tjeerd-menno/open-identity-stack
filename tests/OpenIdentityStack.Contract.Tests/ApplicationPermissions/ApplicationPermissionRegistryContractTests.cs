@@ -2,14 +2,8 @@ using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Contract.Tests.ApplicationPermissions;
 
-public sealed class ApplicationPermissionRegistryContractTests : ApplicationPermissionRegistryContractTestBase
+public sealed class ApplicationPermissionRegistryContractTests
 {
-    [Fact]
-    public void ContractFilePath_IsDefined()
-    {
-        OpenApiContractPath.ShouldNotBeNullOrWhiteSpace();
-    }
-
     [Fact]
     public void Contract_DefinesSliceOneApplicationAndManifestRoutes()
     {
@@ -154,5 +148,6 @@ public sealed class ApplicationPermissionRegistryContractTests : ApplicationPerm
         response.ShouldContain("#/components/schemas/ProblemDetails");
     }
 
-    private static string ReadContract() => RepositoryFiles.ReadAllText(OpenApiContractPath);
+    private static string ReadContract() =>
+        RepositoryFiles.ReadAllText("contracts/openapi/006-application-permission-registry/application-permission-registry.openapi.yaml");
 }

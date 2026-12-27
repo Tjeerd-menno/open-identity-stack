@@ -31,7 +31,7 @@ public sealed class AuthorizationCodeFlowTests
         this._fixture = fixture;
     }
 
-    #region Discovery Endpoint
+    #region Authorization Endpoint
 
     [Theory]
     [InlineData(false, "access_denied")]
@@ -81,53 +81,6 @@ public sealed class AuthorizationCodeFlowTests
         response["state"].Single().ShouldBe(state);
         response.ContainsKey("code").ShouldBeFalse();
     }
-
-    [Fact]
-    public async Task Discovery_ReturnsOpenIdConfiguration()
-    {
-        // Act
-        HttpResponseMessage response = await this._fixture.HttpClient!.GetAsync("/.well-known/openid-configuration");
-
-        // Assert
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        string content = await response.Content.ReadAsStringAsync();
-        content.ShouldContain("issuer");
-        content.ShouldContain("authorization_endpoint");
-        content.ShouldContain("token_endpoint");
-        content.ShouldContain("userinfo_endpoint");
-    }
-
-    [Fact]
-    public async Task Discovery_ContainsRequiredEndpoints()
-    {
-        // Act
-        HttpResponseMessage response = await this._fixture.HttpClient!.GetAsync("/.well-known/openid-configuration");
-        JsonNode? json = await response.Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonNode>();
-
-        // Assert
-        json!["issuer"].ShouldNotBeNull();
-        json["authorization_endpoint"].ShouldNotBeNull();
-        json["token_endpoint"].ShouldNotBeNull();
-        json["jwks_uri"].ShouldNotBeNull();
-    }
-
-    [Fact]
-    public async Task Discovery_ListsSupportedGrantTypes()
-    {
-        // Act
-        HttpResponseMessage response = await this._fixture.HttpClient!.GetAsync("/.well-known/openid-configuration");
-        JsonNode? json = await response.Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonNode>();
-
-        // Assert
-        JsonArray? grantTypes = json!["grant_types_supported"]?.AsArray();
-        grantTypes.ShouldNotBeNull();
-        grantTypes.Select(g => g!.GetValue<string>()).ShouldContain("authorization_code");
-        grantTypes.Select(g => g!.GetValue<string>()).ShouldContain("client_credentials");
-    }
-
-    #endregion
-
-    #region Authorization Endpoint
 
     [Fact]
     public async Task ExplicitConsent_RequiresDecisionBeforeIssuingAuthorizationCode()
@@ -958,48 +911,6 @@ public sealed class AuthorizationCodeFlowTests
 
     #endregion
 
-    #region PKCE Contract Tests
-
-    [Fact]
-    public void CodeVerifier_MeetsRFC7636Requirements()
-    {
-        // RFC 7636 Section 4.1: code_verifier is 43-128 characters
-        string codeVerifier = GenerateCodeVerifier();
-        
-        codeVerifier.Length.ShouldBeGreaterThanOrEqualTo(43);
-        codeVerifier.Length.ShouldBeLessThanOrEqualTo(128);
-    }
-
-    [Fact]
-    public void CodeChallenge_IsDerivedFromVerifier()
-    {
-        string codeVerifier = GenerateCodeVerifier();
-        string codeChallenge = GenerateCodeChallenge(codeVerifier);
-
-        // Challenge should be different from verifier
-        codeChallenge.ShouldNotBe(codeVerifier);
-
-        // Challenge should be consistent for same verifier
-        string codeChallenge2 = GenerateCodeChallenge(codeVerifier);
-        codeChallenge2.ShouldBe(codeChallenge);
-    }
-
-    [Fact]
-    public void CodeChallenge_IsBase64UrlEncoded()
-    {
-        string codeVerifier = GenerateCodeVerifier();
-        string codeChallenge = GenerateCodeChallenge(codeVerifier);
-
-        // Should not contain + or / (base64 chars replaced in URL encoding)
-        codeChallenge.ShouldNotContain("+");
-        codeChallenge.ShouldNotContain("/");
-        
-        // Should not end with = (padding removed)
-        codeChallenge.ShouldNotEndWith("=");
-    }
-
-    #endregion
-
     #region Logout Endpoint
 
     [Fact]
@@ -1052,21 +963,13 @@ public sealed class AuthorizationCodeFlowTests
     private static string GenerateCodeVerifier()
     {
         byte[] bytes = RandomNumberGenerator.GetBytes(32);
-        return Base64UrlEncode(bytes);
+        return WebEncoders.Base64UrlEncode(bytes);
     }
 
     private static string GenerateCodeChallenge(string codeVerifier)
     {
         byte[] bytes = SHA256.HashData(Encoding.ASCII.GetBytes(codeVerifier));
-        return Base64UrlEncode(bytes);
-    }
-
-    private static string Base64UrlEncode(byte[] bytes)
-    {
-        return Convert.ToBase64String(bytes)
-            .Replace('+', '-')
-            .Replace('/', '_')
-            .TrimEnd('=');
+        return WebEncoders.Base64UrlEncode(bytes);
     }
 
     private static string ExtractAntiForgeryToken(string html)

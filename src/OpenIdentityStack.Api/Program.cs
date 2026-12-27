@@ -92,13 +92,6 @@ builder.Services.AddAuthentication(options =>
 
 builder.Services.AddCredentialValidation();
 
-// NOTE: Rate limiting for authentication endpoints
-// Implemented via EnableRateLimiting attribute on AccountController methods
-// Configuration:
-// - Login endpoint: 5 concurrent requests
-// - External login: 10 concurrent requests
-// Additional protection should be implemented at infrastructure layer (reverse proxy/WAF)
-
 // Add dynamic external authentication (loads providers from database at startup)
 builder.Services.AddDynamicExternalAuthentication();
 

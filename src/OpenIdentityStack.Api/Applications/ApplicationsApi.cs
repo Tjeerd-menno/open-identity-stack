@@ -6,7 +6,6 @@ using OpenIdentityStack.Application.Applications.Queries;
 using OpenIdentityStack.Application.Authorization;
 using OpenIdentityStack.Application.Common;
 using OpenIdentityStack.Domain.Applications;
-using SharedKernel;
 using DomainApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
 
 namespace OpenIdentityStack.Api.Applications;
@@ -258,7 +257,15 @@ internal static class ApplicationsApi
         Guid id,
         CancellationToken cancellationToken)
     {
-        return await GetApplicationResponseAsync(getApplicationQueryHandler, id, cancellationToken);
+        Result<ApplicationDetails> result = await getApplicationQueryHandler.HandleAsync(
+            new DomainApplicationId(id),
+            cancellationToken);
+        if (result.IsFailure)
+        {
+            return ErrorResultMapper.ToErrorResult(result.Error);
+        }
+
+        return TypedResults.Ok(MapToResponse(result.Value));
     }
 
     private static async Task<IResult> UpdateApplicationMetadata(
@@ -437,22 +444,6 @@ internal static class ApplicationsApi
         }
 
         return TypedResults.NoContent();
-    }
-
-    private static async Task<IResult> GetApplicationResponseAsync(
-        IGetApplicationQueryHandler getApplicationQueryHandler,
-        Guid id,
-        CancellationToken cancellationToken)
-    {
-        Result<ApplicationDetails> result = await getApplicationQueryHandler.HandleAsync(
-            new DomainApplicationId(id),
-            cancellationToken);
-        if (result.IsFailure)
-        {
-            return ErrorResultMapper.ToErrorResult(result.Error);
-        }
-
-        return TypedResults.Ok(MapToResponse(result.Value));
     }
 
     private static ApplicationResponse MapToResponse(ApplicationDetails details) =>

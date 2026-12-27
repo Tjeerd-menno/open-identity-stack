@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCount, formatDateTime, formatRelativeTime, getInitials } from './format';
+import { formatDateTime, formatRelativeTime, getInitials } from './format';
 
 describe('getInitials', () => {
   it('takes the first letter of the first two words', () => {
@@ -9,13 +9,6 @@ describe('getInitials', () => {
 
   it('handles a single name', () => {
     expect(getInitials('madonna')).toBe('M');
-  });
-});
-
-describe('formatCount', () => {
-  it('groups thousands with commas', () => {
-    expect(formatCount(1284)).toBe('1,284');
-    expect(formatCount(5)).toBe('5');
   });
 });
 

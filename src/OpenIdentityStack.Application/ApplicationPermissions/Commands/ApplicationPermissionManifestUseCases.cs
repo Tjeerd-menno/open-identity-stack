@@ -4,7 +4,6 @@ using OpenIdentityStack.Application.ApplicationPermissions;
 using OpenIdentityStack.Application.ApplicationPermissions.Dtos;
 using OpenIdentityStack.Application.ApplicationPermissions.Validators;
 using OpenIdentityStack.Domain.ApplicationPermissions;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.ApplicationPermissions.Commands;
 
@@ -420,21 +419,6 @@ public sealed class ApplicationPermissionManifestUseCases
         if (coreComparison != 0)
         {
             return coreComparison;
-        }
-
-        if (parsedLeft.Prerelease is null && parsedRight.Prerelease is null)
-        {
-            return 0;
-        }
-
-        if (parsedLeft.Prerelease is null)
-        {
-            return 1;
-        }
-
-        if (parsedRight.Prerelease is null)
-        {
-            return -1;
         }
 
         return CompareSemVerPreRelease(parsedLeft.Prerelease, parsedRight.Prerelease);

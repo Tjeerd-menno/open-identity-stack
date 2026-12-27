@@ -1,6 +1,5 @@
 using OpenIdentityStack.Domain.Groups;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Groups;
 
 public class GroupMappingTests

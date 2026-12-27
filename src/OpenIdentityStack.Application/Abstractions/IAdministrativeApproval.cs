@@ -1,5 +1,3 @@
-using SharedKernel;
-
 namespace OpenIdentityStack.Application.Abstractions;
 
 public sealed record AdministrativeActor(UserId UserId, DateTimeOffset? AuthenticatedAt, bool IsHuman, bool Acknowledged);

@@ -1,6 +1,4 @@
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Features;
-using Microsoft.AspNetCore.WebUtilities;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using OpenIddict.Server.AspNetCore;
@@ -85,23 +83,6 @@ public sealed class AttachSessionStateHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_AttachesSessionState_WhenAllConditionsMet()
-    {
-        // Arrange
-        ApplyAuthorizationResponseContext context = CreateContext("test-client", "https://client.example.com/callback", "test-session-value");
-
-        // Act
-        await this._handler.HandleAsync(context);
-
-        // Assert
-        context.Response.ShouldNotBeNull();
-        context.Response[SessionManagementConstants.SessionState].ShouldNotBeNull();
-        string? sessionState = context.Response[SessionManagementConstants.SessionState]?.ToString();
-        sessionState.ShouldNotBeNullOrWhiteSpace();
-        sessionState.ShouldContain(".");
-    }
-
-    [Fact]
     public async Task HandleAsync_SessionStateContainsSalt()
     {
         // Arrange
@@ -112,7 +93,8 @@ public sealed class AttachSessionStateHandlerTests
 
         // Assert
         string? sessionState = context.Response[SessionManagementConstants.SessionState]?.ToString();
-        string[] parts = sessionState!.Split('.');
+        sessionState.ShouldNotBeNullOrWhiteSpace();
+        string[] parts = sessionState.Split('.');
         parts.Length.ShouldBe(2);
         parts[0].ShouldNotBeNullOrWhiteSpace(); // digest
         parts[1].ShouldNotBeNullOrWhiteSpace(); // salt
@@ -205,15 +187,9 @@ public sealed class AttachSessionStateHandlerTests
         };
 
         var httpContext = new DefaultHttpContext();
-        
-        // Set up request cookies using the features collection
         if (sessionCookie != null)
         {
-            IHttpRequestFeature? requestFeature = httpContext.Features.Get<IHttpRequestFeature>();
-            if (requestFeature != null)
-            {
-                requestFeature.Headers["Cookie"] = $"{SessionManagementDefaults.SessionCookieName}={sessionCookie}";
-            }
+            httpContext.Request.Headers.Cookie = $"{SessionManagementDefaults.SessionCookieName}={sessionCookie}";
         }
 
         transaction.Properties[typeof(HttpContext).FullName!] = httpContext;

@@ -5,7 +5,6 @@ using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Persistence.Groups;
 using OpenIdentityStack.Infrastructure.Tests.Common;
 
-using SharedKernel;
 #pragma warning disable IDE0007 // Use var instead of explicit type
 #pragma warning disable IDE0008 // Use explicit type instead of var
 
@@ -177,14 +176,9 @@ public sealed class GroupRepositoryTests : IClassFixture<SqliteTestFixture>, IAs
         result.Count.ShouldBe(0);
     }
 
-    private Group CreateGroup(string name, string? description)
-    {
-        return Group.Create(name, description, this._dateTimeProvider).Value;
-    }
-
     private async Task<Group> SeedAsync(string name, string? description)
     {
-        Group group = this.CreateGroup(name, description);
+        Group group = Group.Create(name, description, this._dateTimeProvider).Value;
         await this._repository.AddAsync(group);
         await this._repository.SaveChangesAsync();
         return group;

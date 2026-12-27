@@ -11,7 +11,6 @@ using OpenIddict.Server;
 using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Infrastructure.Identity;
 using OpenIdentityStack.Infrastructure.Persistence;
-using SharedKernel;
 using OpenIdentityStack.TestSupport;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Identity;

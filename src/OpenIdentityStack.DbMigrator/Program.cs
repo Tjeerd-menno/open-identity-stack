@@ -139,9 +139,7 @@ static bool ShouldSeedDemoClients(
         return configured.Value;
     }
 
-    return hostEnvironment.IsDevelopment()
-        || hostEnvironment.IsEnvironment("Testing")
-        || seedDevData;
+    return seedDevData;
 }
 
 static async Task SeedManagementWebClientAsync(IServiceProvider serviceProvider)
@@ -715,15 +713,6 @@ static async Task SeedConfiguredAdminUserAsync(IServiceProvider serviceProvider)
         throw new InvalidOperationException("Seed:AdminUser:Password must be configured when Seed:AdminUser:Enabled is true.");
     }
 
-    await CreateConfiguredAdminUserAsync(serviceProvider, email, displayName, password);
-}
-
-static async Task CreateConfiguredAdminUserAsync(
-    IServiceProvider serviceProvider,
-    string email,
-    string displayName,
-    string password)
-{
     bool created = await serviceProvider.GetRequiredService<LocalUserBootstrapper>()
         .CreateIfAbsentAsync(email, displayName, password, assignAdministrator: true);
     serviceProvider.GetRequiredService<ILogger<Program>>().LogInformation(

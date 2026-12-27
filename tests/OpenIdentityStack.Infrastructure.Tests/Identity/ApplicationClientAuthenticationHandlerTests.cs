@@ -6,7 +6,6 @@ using OpenIddict.Server;
 using OpenIdentityStack.Application.Applications.Commands;
 using OpenIdentityStack.Domain.Applications;
 using OpenIdentityStack.Infrastructure.Identity;
-using SharedKernel;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 using static OpenIddict.Server.OpenIddictServerEvents;
 using DomainApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;

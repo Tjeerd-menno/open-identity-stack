@@ -26,7 +26,7 @@ public sealed class ContainerUserTests
         var hits = new List<string>();
         foreach (string file in Directory.EnumerateFiles(repoRoot, "Dockerfile", SearchOption.AllDirectories))
         {
-            if (IsUnderSkippedDirectory(repoRoot, file))
+            if (SourceText.IsUnderSkippedDirectory(repoRoot, file))
             {
                 continue;
             }
@@ -68,33 +68,6 @@ public sealed class ContainerUserTests
         return [$"{relative}: final stage {image} {actual}. Expected USER {expected}."];
     }
 
-    private static string ExpectedUser(string image)
-    {
-        if (image.Contains("nginx", StringComparison.OrdinalIgnoreCase))
-        {
-            return "nginx";
-        }
-
-        if (image.Contains("aspnet", StringComparison.OrdinalIgnoreCase)
-            || image.Contains("dotnet", StringComparison.OrdinalIgnoreCase))
-        {
-            return "app";
-        }
-
-        return "app";
-    }
-
-    private static bool IsUnderSkippedDirectory(string repoRoot, string file)
-    {
-        string relative = Path.GetRelativePath(repoRoot, file);
-        foreach (string segment in relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
-        {
-            if (segment is ".git" or "bin" or "obj" or "node_modules" or "dist")
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    private static string ExpectedUser(string image) =>
+        image.Contains("nginx", StringComparison.OrdinalIgnoreCase) ? "nginx" : "app";
 }

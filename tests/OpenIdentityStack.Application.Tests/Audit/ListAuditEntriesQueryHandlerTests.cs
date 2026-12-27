@@ -1,8 +1,6 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Audit.Queries;
 
-using SharedKernel;
-
 namespace OpenIdentityStack.Application.Tests.Audit;
 
 public sealed class ListAuditEntriesQueryHandlerTests
