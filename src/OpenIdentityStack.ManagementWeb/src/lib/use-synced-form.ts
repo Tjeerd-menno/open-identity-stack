@@ -2,27 +2,8 @@ import { useEffect } from 'react';
 import type { UseFormReturnType } from '@mantine/form';
 
 /**
- * Keeps a Mantine form in step with server state.
- *
- * Detail pages seed a form from a fetched entity, then have to reseed it whenever that entity
- * changes — after a refetch, or when the route switches to a different record. Writing the
- * effect inline forces every call site to suppress `react-hooks/exhaustive-deps`, because a
- * Mantine form object is a new identity on every render and listing it as a dependency loops
- * forever. Centralising it here means one suppression instead of one per page, and — more to
- * the point — one shared answer to *when* a form reseeds.
- *
- * The form reseeds when either `recordId` or the contents of `values` change:
- *
- * - A refetch returning identical values for the same record leaves in-progress edits alone.
- * - A server-side change to the record reseeds the form and resets its dirty state.
- * - Switching to a different record always reseeds, even when its values happen to be
- *   identical to the previous record's — otherwise an unsaved edit would follow the user
- *   onto a record it was never made against.
- *
- * @param form The Mantine form to keep in sync.
- * @param values The server-provided values the form should hold.
- * @param recordId Identifies the record `values` came from. Required: without it, navigating
- *   between two records with equal values would not reseed.
+ * Reseed when the server values or record ID changes. Identical refetches preserve edits,
+ * but switching records must discard edits even when both records have the same values.
  */
 export function useSyncedForm<T extends Record<string, unknown>>(
   form: UseFormReturnType<T>,

@@ -18,12 +18,11 @@ type FilterToolbarProps = {
   rows: number;
   onRows: (rows: number) => void;
   count?: number;
-  total?: number;
 };
 
 const ALL = 'All';
 
-export function FilterToolbar({ noun, search, onSearch, filters = [], rows, onRows, count, total }: FilterToolbarProps) {
+export function FilterToolbar({ noun, search, onSearch, filters = [], rows, onRows, count }: FilterToolbarProps) {
   const applied = filters.filter((filter) => filter.value && filter.value !== ALL);
   const [draft, setDraft] = useDebouncedSearch(search, onSearch);
 
@@ -123,9 +122,7 @@ export function FilterToolbar({ noun, search, onSearch, filters = [], rows, onRo
         <Box style={{ flex: 1 }} />
         {typeof count === 'number' && (
           <Text c="dimmed" size="sm">
-            {typeof total === 'number' && total !== count
-              ? `${count} of ${total} ${noun}`
-              : `${count} ${noun}`}
+            {count} {noun}
           </Text>
         )}
       </Group>

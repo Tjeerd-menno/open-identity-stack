@@ -23,15 +23,7 @@ import { getOidcAuthority } from '@/lib/runtime-config';
 import { applicationsDelete, applicationsWrite } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
 import { formatRelativeTime } from '@/lib/format';
-
-const PROFILE_LABELS: Record<string, string> = {
-  Web: 'Web',
-  SinglePage: 'Single page',
-  Native: 'Native',
-  MachineToMachine: 'Machine-to-machine',
-  Device: 'Device',
-  Custom: 'Custom',
-};
+import { PROFILE_LABELS } from './profile-labels';
 
 const PROFILE_COLORS: Record<string, string> = {
   Web: 'blue',

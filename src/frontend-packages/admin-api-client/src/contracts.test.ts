@@ -185,7 +185,7 @@ describe('Admin API domain contracts', () => {
       }],
     ]);
     expectCalls(client.delete, [
-      ['/api/admin/application-permissions/applications/registered-1/maintainers/user%2F2?concurrencyToken=7'],
+      ['/api/admin/application-permissions/applications/registered-1/maintainers/user%2F2', { concurrencyToken: 7 }],
     ]);
   });
 

@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext } from 'react';
 
 export type AuthContextValue = {
   isAuthenticated: boolean;
@@ -13,9 +13,7 @@ export type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function AuthContextProvider({ value, children }: { value: AuthContextValue; children: ReactNode }) {
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
+export const AuthContextProvider = AuthContext.Provider;
 
 export function useAuth(): AuthContextValue {
   const context = useContext(AuthContext);
