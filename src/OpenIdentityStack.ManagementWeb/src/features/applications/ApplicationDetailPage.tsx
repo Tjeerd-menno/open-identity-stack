@@ -16,7 +16,7 @@ import {
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import type { Application, ApplicationCredential, AddApplicationCertificateRequest } from '@openidentitystack/admin-api-client';
@@ -112,7 +112,6 @@ export function ApplicationDetailPage() {
   }
 
   const app = appQuery.data;
-  const credentials = credentialsQuery.data ?? [];
 
   return (
     <div>
@@ -144,8 +143,7 @@ export function ApplicationDetailPage() {
       <ApplicationDetailTabs
         app={app}
         applicationId={applicationId}
-        credentials={credentials}
-        credentialsLoading={credentialsQuery.isLoading}
+        credentialsQuery={credentialsQuery}
         canWrite={canWrite}
         canManageCredentials={canManageCredentials}
         canManageCertificates={canManageCertificates}
@@ -197,8 +195,7 @@ export function ApplicationDetailPage() {
 type ApplicationDetailTabsProps = {
   app: Application;
   applicationId: string;
-  credentials: ApplicationCredential[];
-  credentialsLoading: boolean;
+  credentialsQuery: UseQueryResult<ApplicationCredential[]>;
   canWrite: boolean;
   canManageCredentials: boolean;
   canManageCertificates: boolean;
@@ -213,8 +210,7 @@ type ApplicationDetailTabsProps = {
 function ApplicationDetailTabs({
   app,
   applicationId,
-  credentials,
-  credentialsLoading,
+  credentialsQuery,
   canWrite,
   canManageCredentials,
   canManageCertificates,
@@ -236,7 +232,7 @@ function ApplicationDetailTabs({
         <Tabs.Tab value="resources">Resource access</Tabs.Tab>
         {canExplore && <Tabs.Tab value="explorer">Access Explorer</Tabs.Tab>}
         <Tabs.Tab value="uris">Redirect URIs</Tabs.Tab>
-        <Tabs.Tab value="credentials">Credentials ({credentialsLoading ? '…' : credentials.length})</Tabs.Tab>
+        <Tabs.Tab value="credentials">Credentials{!credentialsQuery.isError && ` (${credentialsQuery.data?.length ?? '…'})`}</Tabs.Tab>
         <Tabs.Tab value="settings">Settings</Tabs.Tab>
         <Tabs.Tab value="administrative-access">Administrative access</Tabs.Tab>
       </Tabs.List>
@@ -249,8 +245,7 @@ function ApplicationDetailTabs({
       <Tabs.Panel value="credentials">
         <ApplicationCredentials
           app={app}
-          credentials={credentials}
-          isLoading={credentialsLoading}
+          query={credentialsQuery}
           canManageCredentials={canManageCredentials}
           canManageCertificates={canManageCertificates}
           onRevoke={onRevokeCredential}
@@ -329,8 +324,7 @@ function RedirectUriSection({ title, uris, emptyText }: { title: string; uris: s
 
 function ApplicationCredentials({
   app,
-  credentials,
-  isLoading,
+  query,
   canManageCredentials,
   canManageCertificates,
   onRevoke,
@@ -338,8 +332,7 @@ function ApplicationCredentials({
   onAddCertificate,
 }: {
   app: Application;
-  credentials: ApplicationCredential[];
-  isLoading: boolean;
+  query: UseQueryResult<ApplicationCredential[]>;
   canManageCredentials: boolean;
   canManageCertificates: boolean;
   onRevoke: (credential: ApplicationCredential) => void;
@@ -401,14 +394,16 @@ function ApplicationCredentials({
       </Group>
     ) : undefined}
   >
-    {app.clientType !== 'Confidential' ? (
+    {query.isError ? (
+      <ErrorState message={getApiErrorMessage(query.error)} onRetry={() => void query.refetch()} />
+    ) : app.clientType !== 'Confidential' ? (
       <Text c="dimmed" size="sm">Public clients have no client secret — they authenticate with PKCE.</Text>
     ) : (
       <DataTable
         columns={columns}
-        rows={credentials}
+        rows={query.data ?? []}
         getRowKey={(credential) => credential.id}
-        isLoading={isLoading}
+        isLoading={query.isPending}
         emptyIcon="key-round"
         emptyTitle="No credentials"
         minWidth={560}

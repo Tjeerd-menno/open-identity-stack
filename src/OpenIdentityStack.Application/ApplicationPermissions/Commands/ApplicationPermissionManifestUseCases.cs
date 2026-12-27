@@ -345,11 +345,10 @@ public sealed class ApplicationPermissionManifestUseCases
             .Cast<ApplicationPermission>()
             .ToList();
 
-        var remainingAfterRemoval = activePermissions.Except(removals).ToList();
         var collapsedWildcards = removals
             .Select(permission => permission.PermissionKey.Split(':', 2)[0])
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Where(resource => !remainingAfterRemoval.Any(permission => permission.PermissionKey.StartsWith($"{resource}:", StringComparison.OrdinalIgnoreCase)))
+            .Where(resource => !requestedKeys.Any(key => key.StartsWith($"{resource}:", StringComparison.OrdinalIgnoreCase)))
             .Select(resource => $"{application.ApplicationIdentifier}:{resource}:*")
             .ToList();
 

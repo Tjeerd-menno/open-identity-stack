@@ -60,6 +60,20 @@ it('keeps the explorer and user lookup hidden with only application read access'
   expect(mockApi.users.getUsers).not.toHaveBeenCalled();
 });
 
+it('shows a failed credentials read without a zero count and retries it', async () => {
+  const user = userEvent.setup();
+  mockApi.applications.listApplicationCredentials.mockRejectedValueOnce(new Error('Credentials unavailable'));
+  renderManagementWeb(<ApplicationDetailPage />, { auth: makeAuth({ permissions: ['applications:read'] }) });
+  await user.click(await screen.findByRole('tab', { name: /^Credentials/ }));
+  expect(screen.queryByText('No credentials')).toBeNull();
+  expect(await screen.findByText(/Credentials unavailable/)).toBeVisible();
+  expect(screen.queryByRole('tab', { name: 'Credentials (0)' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('No credentials')).toBeVisible();
+  expect(screen.getByRole('tab', { name: 'Credentials (0)' })).toBeVisible();
+  expect(mockApi.applications.listApplicationCredentials).toHaveBeenCalledTimes(2);
+});
+
 it('shows both sides of the decision, filters locally and clears old results when switching users', async () => {
   const user = userEvent.setup();
   mockApi.users.getUsers.mockResolvedValue(page([

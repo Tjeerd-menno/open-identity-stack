@@ -20,7 +20,7 @@ The first release starts with these resource boundaries enforced. Existing signe
 
 Run migration preflight before applying production database changes. Treat any blocking issue as a deployment stop:
 
-- duplicate `client_id` values across legacy `Clients` and `ServiceAccounts`
+- duplicate `client_id` values within or across legacy `Clients` and `ServiceAccounts`. DbMigrator checks these before applying migrations, using the same case-insensitive comparison as the backfill. For example, `Orders` and `orders` conflict.
 - service accounts with grants other than `client_credentials`
 - ambiguous legacy client profiles that require operator review
 

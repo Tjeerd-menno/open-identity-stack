@@ -1,4 +1,6 @@
 using OpenIdentityStack.Api.Tests.Fixtures;
+using OpenIdentityStack.Domain.Groups;
+using SharedKernel;
 using System.Net.Http.Json;
 using System.Net;
 using System.Text.Json.Nodes;
@@ -41,15 +43,31 @@ public sealed class GroupsEndpointWorkflowTests(AppHostFixture fixture) : IAsync
         AdminRequest.SendAsync(this.Client, this._accessToken, method, url, content);
 
     [Fact]
-    public async Task ListGroups_Returns200WithPaginatedResponse()
+    public async Task ListGroups_WithPagination_ReturnsPageCountAndLastGroup()
     {
-        // Act
-        HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Get, "/api/admin/groups");
-        
-        // Assert
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        JsonNode? content = await response.Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonNode>();
-        content.ShouldNotBeNull();
+        string prefix = $"group-{Guid.NewGuid():N}";
+        IDateTimeProvider clock = Substitute.For<IDateTimeProvider>();
+        clock.UtcNow.Returns(DateTimeOffset.UtcNow);
+        await this._fixture.ExecuteDbContextAsync(async db =>
+        {
+            db.Groups.AddRange(Enumerable.Range(1, 26).Select(i => Group.Create($"{prefix}-{i:D2}", null, clock).Value));
+            await db.SaveChangesAsync();
+        });
+
+        string url = $"/api/admin/groups?search={prefix}&pageSize=25";
+        using HttpResponseMessage first = await this.SendRequestAsync(HttpMethod.Get, $"{url}&page=1");
+        JsonNode? page = await first.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonNode>();
+        page.ShouldNotBeNull();
+        page["totalCount"].ShouldNotBeNull().GetValue<int>().ShouldBe(26);
+        page["totalPages"].ShouldNotBeNull().GetValue<int>().ShouldBe(2);
+        page["page"].ShouldNotBeNull().GetValue<int>().ShouldBe(1);
+        page["pageSize"].ShouldNotBeNull().GetValue<int>().ShouldBe(25);
+
+        using HttpResponseMessage last = await this.SendRequestAsync(HttpMethod.Get, $"{url}&page=2");
+        JsonNode? second = await last.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonNode>();
+        second.ShouldNotBeNull();
+        JsonNode item = second["items"].ShouldNotBeNull().AsArray().Single().ShouldNotBeNull();
+        item["name"].ShouldNotBeNull().GetValue<string>().ShouldBe($"{prefix}-26");
     }
 
     [Fact]

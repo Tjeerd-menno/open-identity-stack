@@ -262,10 +262,11 @@ export function MetaStrip({ items }: { items: Array<{ label: string; value: Reac
   );
 }
 
-export function ErrorState({ title = 'Request failed', message }: { title?: string; message: string }) {
+export function ErrorState({ title = 'Request failed', message, onRetry }: { title?: string; message: string; onRetry?: () => void }) {
   return (
     <Alert color="red" icon={<Icon name="circle-alert" size={18} />} title={title} variant="light">
       {message}
+      {onRetry && <Box mt="xs"><Button size="xs" variant="default" onClick={onRetry}>Retry</Button></Box>}
     </Alert>
   );
 }
