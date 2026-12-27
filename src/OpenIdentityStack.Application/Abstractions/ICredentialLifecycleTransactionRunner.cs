@@ -1,5 +1,3 @@
-using SharedKernel;
-
 namespace OpenIdentityStack.Application.Abstractions;
 
 /// <summary>Runs credential mutations and their audit records atomically.</summary>

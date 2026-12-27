@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore.Storage;
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Infrastructure.Persistence;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Identity;
 
 public sealed class CredentialLifecycleTransactionRunner : ICredentialLifecycleTransactionRunner

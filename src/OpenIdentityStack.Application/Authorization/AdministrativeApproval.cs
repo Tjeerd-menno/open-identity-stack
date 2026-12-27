@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Roles.Queries;
 using OpenIdentityStack.Application.Users.Queries;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Authorization;
 

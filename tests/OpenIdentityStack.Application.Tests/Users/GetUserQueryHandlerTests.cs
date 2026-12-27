@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.Users.Queries;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Users;
 
 /// <summary>
@@ -43,10 +42,10 @@ public sealed class GetUserQueryHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_UserFound_ReturnsSuccess()
+    public async Task HandleAsync_UserFound_MapsUserDetails()
     {
         // Arrange
-        User user = CreateUser();
+        User user = CreateUser("found@example.com", "Found User");
         var query = new GetUserQuery(user.Id);
 
         this._userRepository.GetReadOnlyByIdAsync(user.Id, Arg.Any<CancellationToken>())
@@ -57,90 +56,10 @@ public sealed class GetUserQueryHandlerTests
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task HandleAsync_UserFound_MapsEmailCorrectly()
-    {
-        // Arrange
-        User user = CreateUser("found@example.com", "Found User");
-        var query = new GetUserQuery(user.Id);
-
-        this._userRepository.GetReadOnlyByIdAsync(user.Id, Arg.Any<CancellationToken>())
-            .Returns(user);
-
-        // Act
-        Result<GetUserResult> result = await this._handler.HandleAsync(query);
-
-        // Assert
-        result.Value.Email.ShouldBe("found@example.com");
-    }
-
-    [Fact]
-    public async Task HandleAsync_UserFound_MapsDisplayNameCorrectly()
-    {
-        // Arrange
-        User user = CreateUser("found@example.com", "Found User");
-        var query = new GetUserQuery(user.Id);
-
-        this._userRepository.GetReadOnlyByIdAsync(user.Id, Arg.Any<CancellationToken>())
-            .Returns(user);
-
-        // Act
-        Result<GetUserResult> result = await this._handler.HandleAsync(query);
-
-        // Assert
-        result.Value.DisplayName.ShouldBe("Found User");
-    }
-
-    [Fact]
-    public async Task HandleAsync_UserFound_MapsIdCorrectly()
-    {
-        // Arrange
-        User user = CreateUser();
-        var query = new GetUserQuery(user.Id);
-
-        this._userRepository.GetReadOnlyByIdAsync(user.Id, Arg.Any<CancellationToken>())
-            .Returns(user);
-
-        // Act
-        Result<GetUserResult> result = await this._handler.HandleAsync(query);
-
-        // Assert
         result.Value.Id.ShouldBe(user.Id);
-    }
-
-    [Fact]
-    public async Task HandleAsync_UserFound_MapsStatusCorrectly()
-    {
-        // Arrange
-        User user = CreateUser();
-        var query = new GetUserQuery(user.Id);
-
-        this._userRepository.GetReadOnlyByIdAsync(user.Id, Arg.Any<CancellationToken>())
-            .Returns(user);
-
-        // Act
-        Result<GetUserResult> result = await this._handler.HandleAsync(query);
-
-        // Assert
+        result.Value.Email.ShouldBe("found@example.com");
+        result.Value.DisplayName.ShouldBe("Found User");
         result.Value.Status.ShouldBe(user.Status);
-    }
-
-    [Fact]
-    public async Task HandleAsync_UserFound_MapsMfaEnabledCorrectly()
-    {
-        // Arrange
-        User user = CreateUser();
-        var query = new GetUserQuery(user.Id);
-
-        this._userRepository.GetReadOnlyByIdAsync(user.Id, Arg.Any<CancellationToken>())
-            .Returns(user);
-
-        // Act
-        Result<GetUserResult> result = await this._handler.HandleAsync(query);
-
-        // Assert
         result.Value.MfaEnabled.ShouldBe(user.MfaEnabled);
     }
 

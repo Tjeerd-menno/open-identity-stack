@@ -1,6 +1,5 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.ApplicationPermissions.Validators;
-using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.ApplicationPermissions;
 
 namespace OpenIdentityStack.Application.ApplicationPermissions.Commands;
@@ -11,11 +10,6 @@ public sealed class RegisterApplicationUseCase
     private readonly IApplicationPermissionAuthorizationService authorizationService;
     private readonly IApplicationPermissionAuditWriter auditWriter;
     private readonly IDateTimeProvider dateTimeProvider;
-
-    internal RegisterApplicationUseCase(IApplicationPermissionRegistryRepository repository, IDateTimeProvider dateTimeProvider)
-        : this(repository, new AllowAllApplicationPermissionAuthorizationService(), new NoopApplicationPermissionAuditWriter(), dateTimeProvider)
-    {
-    }
 
     internal RegisterApplicationUseCase(
         IApplicationPermissionRegistryRepository repository,
@@ -99,36 +93,5 @@ public sealed class RegisterApplicationUseCase
                 permission.Category)).ToList());
 
         return await this.ExecuteAsync(applicationCommand, cancellationToken).ConfigureAwait(false);
-    }
-
-    private sealed class AllowAllApplicationPermissionAuthorizationService : IApplicationPermissionAuthorizationService
-    {
-        public Task<bool> CanRegisterApplicationAsync(string actorId, CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(true);
-        }
-
-        public Task<bool> CanAdministerRegistryAsync(string actorId, CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(true);
-        }
-
-        public Task<bool> CanManageApplicationAsync(string actorId, string applicationOwnerId, CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(true);
-        }
-
-        public Task<bool> CanManageApplicationAsync(string actorId, RegisteredApplication application, CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(true);
-        }
-    }
-
-    private sealed class NoopApplicationPermissionAuditWriter : IApplicationPermissionAuditWriter
-    {
-        public Task WriteAsync(string action, string actorId, string? applicationId, string? result, CancellationToken cancellationToken = default)
-        {
-            return Task.CompletedTask;
-        }
     }
 }

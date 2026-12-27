@@ -10,7 +10,6 @@ using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Roles;
 using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Infrastructure.Persistence;
-using SharedKernel;
 
 namespace OpenIdentityStack.Api.Authentication;
 

@@ -520,8 +520,10 @@ paths:
       summary: List groups
       operationId: listGroups
       parameters:
+        - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
         - $ref: '#/components/parameters/PageToken'
+          description: Ignored for groups. Use page to select a result page.
         - name: search
           in: query
           schema:
@@ -787,8 +789,10 @@ paths:
       summary: List roles
       operationId: listRoles
       parameters:
+        - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
         - $ref: '#/components/parameters/PageToken'
+          description: Ignored for roles. Use page to select a result page.
       responses:
         '200':
           description: Paginated list of roles
@@ -1264,6 +1268,14 @@ components:
             admin: Full administrative access
 
   parameters:
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+
     PageSize:
       name: pageSize
       in: query
@@ -1935,6 +1947,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/GroupResponse'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalCount:
+          type: integer
+        totalPages:
+          type: integer
         nextPageToken:
           type: string
 
@@ -2068,6 +2088,8 @@ components:
         pageSize:
           type: integer
         totalCount:
+          type: integer
+        totalPages:
           type: integer
 
     # Session schemas

@@ -60,8 +60,10 @@ public sealed class OidcConformancePreflightTests
     {
         JsonNode metadata = await this.GetDiscoveryMetadataAsync();
 
-        ReadStringArray(metadata, "grant_types_supported").ShouldContain("authorization_code");
-        ReadStringArray(metadata, "grant_types_supported").ShouldContain("refresh_token");
+        string[] grantTypes = ReadStringArray(metadata, "grant_types_supported");
+        grantTypes.ShouldContain("authorization_code");
+        grantTypes.ShouldContain("client_credentials");
+        grantTypes.ShouldContain("refresh_token");
         ReadStringArray(metadata, "code_challenge_methods_supported").ShouldContain("S256");
         ReadStringArray(metadata, "subject_types_supported").ShouldContain("public");
         ReadStringArray(metadata, "id_token_signing_alg_values_supported").ShouldContain("RS256");

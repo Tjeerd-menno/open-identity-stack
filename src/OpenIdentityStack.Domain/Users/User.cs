@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Federation;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Users;
 
 /// <summary>
@@ -12,7 +11,6 @@ public sealed partial class User : AggregateRoot<UserId>
 {
     private static readonly Regex emailRegex = GenerateEmailRegex();
     private readonly List<UpstreamIdentity> upstreamIdentities = [];
-    private readonly List<RoleId> roleIds = [];
     private readonly List<EmailVerificationEvidence> emailVerificationEvidence = [];
 
     public IReadOnlyList<EmailVerificationEvidence> EmailVerificationEvidence => this.emailVerificationEvidence.AsReadOnly();
@@ -67,9 +65,6 @@ public sealed partial class User : AggregateRoot<UserId>
         return invalidated;
     }
 
-    /// <summary>
-    /// Gets the user's email address.
-    /// </summary>
     public string Email { get; private set; } = string.Empty;
 
     /// <summary>
@@ -77,34 +72,16 @@ public sealed partial class User : AggregateRoot<UserId>
     /// </summary>
     public string NormalizedEmail { get; private set; } = string.Empty;
 
-    /// <summary>
-    /// Gets the user's display name.
-    /// </summary>
     public string DisplayName { get; private set; } = string.Empty;
 
-    /// <summary>
-    /// Gets the user's given name.
-    /// </summary>
     public string? GivenName { get; private set; }
 
-    /// <summary>
-    /// Gets the user's family name.
-    /// </summary>
     public string? FamilyName { get; private set; }
 
-    /// <summary>
-    /// Gets the user's middle name.
-    /// </summary>
     public string? MiddleName { get; private set; }
 
-    /// <summary>
-    /// Gets the user's nickname.
-    /// </summary>
     public string? Nickname { get; private set; }
 
-    /// <summary>
-    /// Gets the user's preferred username.
-    /// </summary>
     public string? PreferredUsername { get; private set; }
 
     /// <summary>
@@ -127,14 +104,8 @@ public sealed partial class User : AggregateRoot<UserId>
     /// </summary>
     public string? Website { get; private set; }
 
-    /// <summary>
-    /// Gets the user's gender.
-    /// </summary>
     public string? Gender { get; private set; }
 
-    /// <summary>
-    /// Gets the user's birthdate.
-    /// </summary>
     public string? Birthdate { get; private set; }
 
     /// <summary>
@@ -142,9 +113,6 @@ public sealed partial class User : AggregateRoot<UserId>
     /// </summary>
     public string? ZoneInfo { get; private set; }
 
-    /// <summary>
-    /// Gets the user's locale.
-    /// </summary>
     public string? Locale { get; private set; }
 
     /// <summary>
@@ -152,9 +120,6 @@ public sealed partial class User : AggregateRoot<UserId>
     /// </summary>
     public Address? Address { get; private set; }
 
-    /// <summary>
-    /// Gets the user's phone number.
-    /// </summary>
     public string? PhoneNumber { get; private set; }
 
     /// <summary>
@@ -198,11 +163,6 @@ public sealed partial class User : AggregateRoot<UserId>
     /// Gets the linked upstream identities for federated login.
     /// </summary>
     public IReadOnlyList<UpstreamIdentity> UpstreamIdentities => this.upstreamIdentities.AsReadOnly();
-
-    /// <summary>
-    /// Gets the role IDs assigned to this user.
-    /// </summary>
-    public IReadOnlyList<RoleId> RoleIds => this.roleIds.AsReadOnly();
 
     // EF Core constructor
     private User() : base() { }
@@ -559,12 +519,6 @@ public sealed partial class User : AggregateRoot<UserId>
     }
 
     /// <summary>
-    /// Checks if the user has an upstream identity for the given provider.
-    /// </summary>
-    public bool HasUpstreamIdentity(UpstreamProviderId providerId) =>
-        this.upstreamIdentities.Any(i => i.ProviderId == providerId);
-
-    /// <summary>
     /// Gets the upstream identity for a specific provider.
     /// </summary>
     public UpstreamIdentity? GetUpstreamIdentity(UpstreamProviderId providerId) =>
@@ -884,44 +838,6 @@ public sealed partial class User : AggregateRoot<UserId>
 
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.IgnoreCase)]
     private static partial Regex GenerateEmailRegex();
-
-    /// <summary>
-    /// Assigns a role to this user.
-    /// </summary>
-    /// <param name="roleId">The role ID to assign.</param>
-    /// <returns>A result indicating success or failure.</returns>
-    public Result AssignRole(RoleId roleId)
-    {
-        if (this.roleIds.Contains(roleId))
-        {
-            return Result.Failure(DomainError.Conflict("User.RoleAlreadyAssigned", "Role is already assigned to this user."));
-        }
-
-        this.roleIds.Add(roleId);
-        return Result.Success();
-    }
-
-    /// <summary>
-    /// Unassigns a role from this user.
-    /// </summary>
-    /// <param name="roleId">The role ID to unassign.</param>
-    /// <returns>A result indicating success or failure.</returns>
-    public Result UnassignRole(RoleId roleId)
-    {
-        if (!this.roleIds.Remove(roleId))
-        {
-            return Result.Failure(DomainError.NotFound("User.RoleNotAssigned", "Role is not assigned to this user."));
-        }
-
-        return Result.Success();
-    }
-
-    /// <summary>
-    /// Checks if the user has a specific role.
-    /// </summary>
-    /// <param name="roleId">The role ID to check.</param>
-    /// <returns>True if the user has the role.</returns>
-    public bool HasRole(RoleId roleId) => this.roleIds.Contains(roleId);
 }
 
 /// <summary>

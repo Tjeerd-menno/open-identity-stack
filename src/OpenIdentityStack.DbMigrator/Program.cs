@@ -43,6 +43,13 @@ IServiceProvider services = scope.ServiceProvider;
 ILogger<Program> logger = services.GetRequiredService<ILogger<Program>>();
 OpenIdentityStackDbContext dbContext = services.GetRequiredService<OpenIdentityStackDbContext>();
 
+if (await HasDuplicateLegacyClientIdsAsync(dbContext))
+{
+    logger.LogError("Duplicate legacy client IDs. Resolve case-insensitive duplicates in Clients and ServiceAccounts before retrying the migration.");
+    Environment.ExitCode = 1;
+    return;
+}
+
 logger.LogInformation("Applying OpenIdentityStack database migrations...");
 await dbContext.Database.MigrateAsync();
 await scope.ServiceProvider.GetRequiredService<OpenIdentityStack.Infrastructure.Resources.ResourceAccessBootstrapper>().InitializeAsync();
@@ -81,6 +88,25 @@ if (seedCertificationProfile)
 
 return;
 
+static async Task<bool> HasDuplicateLegacyClientIdsAsync(OpenIdentityStackDbContext db)
+{
+    IEnumerable<string> applied = await db.Database.GetAppliedMigrationsAsync();
+    if (!applied.Contains("20260118174216_AddServiceAccountEntity", StringComparer.Ordinal) ||
+        applied.Contains("20260524124000_DropLegacyApplicationTables", StringComparer.Ordinal))
+    {
+        return false;
+    }
+
+    // Match the backfill's PostgreSQL lower() comparison before it can skip a credential source.
+    IQueryable<string> ids = db.Database.SqlQueryRaw<string>("""SELECT lower("ClientId") AS "Value" FROM "ServiceAccounts" """);
+    if (applied.Contains("20260130093916_AddClientEntity", StringComparer.Ordinal))
+    {
+        ids = ids.Concat(db.Database.SqlQueryRaw<string>("""SELECT lower("ClientIdValue") AS "Value" FROM "Clients" """));
+    }
+
+    return await ids.GroupBy(id => id).AnyAsync(group => group.Count() > 1);
+}
+
 static bool IsCertificationSeedProfile(IConfiguration configuration)
 {
     return string.Equals(configuration["OPENIDENTITYSTACK_SEED_PROFILE"], "certification", StringComparison.OrdinalIgnoreCase)
@@ -113,9 +139,7 @@ static bool ShouldSeedDemoClients(
         return configured.Value;
     }
 
-    return hostEnvironment.IsDevelopment()
-        || hostEnvironment.IsEnvironment("Testing")
-        || seedDevData;
+    return seedDevData;
 }
 
 static async Task SeedManagementWebClientAsync(IServiceProvider serviceProvider)
@@ -472,47 +496,22 @@ static async Task PrepareTraceableIsotopesWebClientAsync(IServiceProvider servic
     Result<OpenIdentityStack.Domain.Applications.Application> prepared = await serviceProvider
         .GetRequiredService<SeededOAuthClientPreparation>().PrepareAsync(configuration, null, resources, catalog);
     if (prepared.IsFailure) { throw new InvalidOperationException(prepared.Error.Description); }
-    await SeedTraceableIsotopesWebClientAsync(serviceProvider);
+    await SeedTraceableIsotopesWebClientAsync(serviceProvider, configuration);
     serviceProvider.GetRequiredService<ILogger<Program>>()
         .LogInformation("Prepared Traceable Isotopes OAuth client and resource access.");
 }
 
-static async Task SeedTraceableIsotopesWebClientAsync(IServiceProvider serviceProvider)
+static async Task SeedTraceableIsotopesWebClientAsync(IServiceProvider serviceProvider, SeededOAuthClientConfiguration configuration)
 {
     ILogger<Program> logger = serviceProvider.GetRequiredService<ILogger<Program>>();
     IOpenIddictApplicationManager applicationManager = serviceProvider.GetRequiredService<IOpenIddictApplicationManager>();
     IOpenIddictScopeManager scopeManager = serviceProvider.GetRequiredService<IOpenIddictScopeManager>();
 
-    const string clientId = "traceable-isotopes-web";
-
-    string[] requiredScopes =
-    [
-        "openid",
-        "profile",
-        "email",
-        "isotopes:read",
-        "isotopes:write",
-        "exports:read",
-        "exports:write",
-        "audit:read",
-    ];
-    foreach (string scopeName in requiredScopes)
-    {
-        if (await scopeManager.FindByNameAsync(scopeName) is null)
-        {
-            await scopeManager.CreateAsync(new OpenIddictScopeDescriptor
-            {
-                Name = scopeName,
-                DisplayName = $"{scopeName} Scope"
-            });
-            logger.LogDebug("Created OpenIddict scope '{ScopeName}'", scopeName);
-        }
-    }
-
+    string clientId = configuration.ClientId;
     var descriptor = new OpenIddictApplicationDescriptor
     {
         ClientId = clientId,
-        DisplayName = "Traceable Isotopes Web Application",
+        DisplayName = configuration.DisplayName,
         ClientType = OpenIddictConstants.ClientTypes.Public,
         ConsentType = OpenIddictConstants.ConsentTypes.Implicit,
         Permissions =
@@ -523,14 +522,6 @@ static async Task SeedTraceableIsotopesWebClientAsync(IServiceProvider servicePr
             OpenIddictConstants.Permissions.GrantTypes.AuthorizationCode,
             OpenIddictConstants.Permissions.GrantTypes.RefreshToken,
             OpenIddictConstants.Permissions.ResponseTypes.Code,
-            OpenIddictConstants.Permissions.Prefixes.Scope + "openid",
-            OpenIddictConstants.Permissions.Prefixes.Scope + "profile",
-            OpenIddictConstants.Permissions.Prefixes.Scope + "email",
-            OpenIddictConstants.Permissions.Prefixes.Scope + "isotopes:read",
-            OpenIddictConstants.Permissions.Prefixes.Scope + "isotopes:write",
-            OpenIddictConstants.Permissions.Prefixes.Scope + "exports:read",
-            OpenIddictConstants.Permissions.Prefixes.Scope + "exports:write",
-            OpenIddictConstants.Permissions.Prefixes.Scope + "audit:read",
         },
         Requirements =
         {
@@ -538,32 +529,27 @@ static async Task SeedTraceableIsotopesWebClientAsync(IServiceProvider servicePr
         }
     };
 
-    string[] devRedirectUris =
-    [
-        "http://localhost:5176/callback",
-        "http://localhost:5173/callback",
-        "http://localhost:5174/callback",
-        "http://localhost:3000/callback",
-    ];
+    foreach (string scopeName in configuration.AllowedScopes)
+    {
+        if (await scopeManager.FindByNameAsync(scopeName) is null)
+        {
+            await scopeManager.CreateAsync(new OpenIddictScopeDescriptor
+            {
+                Name = scopeName,
+                DisplayName = $"{scopeName} Scope"
+            });
+            logger.LogDebug("Created OpenIddict scope '{ScopeName}'", scopeName);
+        }
 
-    string[] devPostLogoutUris =
-    [
-        "http://localhost:5176/",
-        "http://localhost:5176",
-        "http://localhost:5173/",
-        "http://localhost:5173",
-        "http://localhost:5174/",
-        "http://localhost:5174",
-        "http://localhost:3000/",
-        "http://localhost:3000",
-    ];
+        descriptor.Permissions.Add(OpenIddictConstants.Permissions.Prefixes.Scope + scopeName);
+    }
 
-    foreach (string uri in devRedirectUris)
+    foreach (string uri in configuration.RedirectUris)
     {
         descriptor.RedirectUris.Add(new Uri(uri));
     }
 
-    foreach (string uri in devPostLogoutUris)
+    foreach (string uri in configuration.PostLogoutRedirectUris)
     {
         descriptor.PostLogoutRedirectUris.Add(new Uri(uri));
     }
@@ -689,15 +675,6 @@ static async Task SeedConfiguredAdminUserAsync(IServiceProvider serviceProvider)
         throw new InvalidOperationException("Seed:AdminUser:Password must be configured when Seed:AdminUser:Enabled is true.");
     }
 
-    await CreateConfiguredAdminUserAsync(serviceProvider, email, displayName, password);
-}
-
-static async Task CreateConfiguredAdminUserAsync(
-    IServiceProvider serviceProvider,
-    string email,
-    string displayName,
-    string password)
-{
     bool created = await serviceProvider.GetRequiredService<LocalUserBootstrapper>()
         .CreateIfAbsentAsync(email, displayName, password, assignAdministrator: true);
     serviceProvider.GetRequiredService<ILogger<Program>>().LogInformation(

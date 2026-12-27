@@ -3,7 +3,6 @@ using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Federation;
 using OpenIdentityStack.Domain.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Users;
 /// <summary>
 /// Unit tests for the UpstreamIdentity value object.

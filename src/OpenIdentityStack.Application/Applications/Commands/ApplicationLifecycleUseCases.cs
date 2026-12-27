@@ -1,7 +1,6 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Applications.Queries;
 using OpenIdentityStack.Domain.Applications;
-using SharedKernel;
 using DomainApplication = OpenIdentityStack.Domain.Applications.Application;
 using DomainApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
 
@@ -89,7 +88,7 @@ public sealed class ApplicationLifecycleUseCases
         string? initialSecret = null;
         if (initialSecretCommand is not null)
         {
-            initialSecret = GenerateSecret();
+            initialSecret = ApplicationCredentialUseCases.GenerateSecret();
             string secretHash = this.passwordHasher.HashPassword(initialSecret);
             Result<ApplicationCredential> addSecretResult = application.AddSecret(
                 secretHash,
@@ -335,7 +334,7 @@ public sealed class ApplicationLifecycleUseCases
             application.Profile,
             application.ClientType,
             application.Status,
-            ToDetails(application));
+            ApplicationDetails.From(application));
 
     private async Task<DomainError?> ProjectAndSaveAsync(DomainApplication application, CancellationToken cancellationToken)
     {
@@ -356,26 +355,6 @@ public sealed class ApplicationLifecycleUseCases
         }
     }
 
-    private static ApplicationDetails ToDetails(DomainApplication application) =>
-        new(
-            application.Id,
-            application.ClientId,
-            application.DisplayName,
-            application.Description,
-            application.Profile,
-            application.ClientType,
-            application.Status,
-            application.AllowedGrantTypes,
-            application.AllowedScopes,
-            application.RedirectUris,
-            application.PostLogoutRedirectUris,
-            application.RequirePkce,
-            application.RequireConsent,
-            application.RequiresMigrationReview,
-            application.MigrationSource,
-            application.CreatedAt,
-            application.ModifiedAt);
-
     private Task AuditAsync(string action, DomainApplication application, CancellationToken cancellationToken) =>
         this.auditLog.LogAsync(
             this.actorContext.AuditActorId,
@@ -384,13 +363,6 @@ public sealed class ApplicationLifecycleUseCases
             application.Id.Value.ToString(),
             $"ClientId: {application.ClientId}",
             cancellationToken);
-
-    private static string GenerateSecret()
-    {
-        byte[] bytes = new byte[32];
-        System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
-        return Convert.ToBase64String(bytes);
-    }
 
     private async Task<DomainError> CompensateCreateProjectionAsync(
         DomainApplicationId applicationId,
@@ -607,12 +579,8 @@ public sealed class ApplicationCredentialUseCases
         return Result.Success();
     }
 
-    private static string GenerateSecret()
-    {
-        byte[] bytes = new byte[32];
-        System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
-        return Convert.ToBase64String(bytes);
-    }
+    internal static string GenerateSecret() =>
+        Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 
     private async Task<DomainError?> SaveChangesAsync(CancellationToken cancellationToken)
     {

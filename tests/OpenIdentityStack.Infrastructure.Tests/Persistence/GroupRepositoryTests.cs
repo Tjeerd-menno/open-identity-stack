@@ -5,7 +5,6 @@ using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Persistence.Groups;
 using OpenIdentityStack.Infrastructure.Tests.Common;
 
-using SharedKernel;
 #pragma warning disable IDE0007 // Use var instead of explicit type
 #pragma warning disable IDE0008 // Use explicit type instead of var
 
@@ -54,25 +53,6 @@ public sealed class GroupRepositoryTests : IClassFixture<SqliteTestFixture>, IAs
     public async Task GetByIdAsync_ReturnsNull_WhenNotExists()
     {
         Group? result = await this._repository.GetByIdAsync(GroupId.Create());
-
-        result.ShouldBeNull();
-    }
-
-    [Fact]
-    public async Task GetByNameAsync_ReturnsGroup_WhenExists()
-    {
-        await this.SeedAsync("test-group", "Test Group");
-
-        Group? result = await this._repository.GetByNameAsync("test-group");
-
-        result.ShouldNotBeNull();
-        result!.Name.ShouldBe("test-group");
-    }
-
-    [Fact]
-    public async Task GetByNameAsync_ReturnsNull_WhenNotExists()
-    {
-        Group? result = await this._repository.GetByNameAsync("missing");
 
         result.ShouldBeNull();
     }
@@ -177,14 +157,9 @@ public sealed class GroupRepositoryTests : IClassFixture<SqliteTestFixture>, IAs
         result.Count.ShouldBe(0);
     }
 
-    private Group CreateGroup(string name, string? description)
-    {
-        return Group.Create(name, description, this._dateTimeProvider).Value;
-    }
-
     private async Task<Group> SeedAsync(string name, string? description)
     {
-        Group group = this.CreateGroup(name, description);
+        Group group = Group.Create(name, description, this._dateTimeProvider).Value;
         await this._repository.AddAsync(group);
         await this._repository.SaveChangesAsync();
         return group;

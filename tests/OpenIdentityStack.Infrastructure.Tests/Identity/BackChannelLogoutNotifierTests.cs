@@ -5,7 +5,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Infrastructure.Identity;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Tests.Identity;
 /// <summary>
 /// Unit tests for BackChannelLogoutNotifier.
@@ -165,94 +164,6 @@ public sealed class BackChannelLogoutNotifierTests
         result.SuccessCount.ShouldBe(0);
         result.FailureCount.ShouldBe(0);
         result.FailedClients.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void GenerateFrontChannelLogoutUrls_ClientWithFrontChannelUri_GeneratesUrl()
-    {
-        // Arrange
-        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
-        var httpClient = new HttpClient(handler);
-        var notifier = new BackChannelLogoutNotifier(httpClient, this._logoutTokenFactory, this._logger);
-
-        var sessionId = SessionId.Create();
-        var clients = new List<ClientSessionInfo>
-        {
-            new("client-1", "https://client1.com/logout", null)
-        };
-
-        // Act
-        IReadOnlyList<string> urls = notifier.GenerateFrontChannelLogoutUrls(sessionId, clients);
-
-        // Assert
-        urls.ShouldHaveSingleItem();
-        urls[0].ShouldContain("sid=");
-        urls[0].ShouldStartWith("https://client1.com/logout");
-    }
-
-    [Fact]
-    public void GenerateFrontChannelLogoutUrls_UriWithExistingQueryParams_UsesAmpersand()
-    {
-        // Arrange
-        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
-        var httpClient = new HttpClient(handler);
-        var notifier = new BackChannelLogoutNotifier(httpClient, this._logoutTokenFactory, this._logger);
-
-        var sessionId = SessionId.Create();
-        var clients = new List<ClientSessionInfo>
-        {
-            new("client-1", "https://client1.com/logout?param=value", null)
-        };
-
-        // Act
-        IReadOnlyList<string> urls = notifier.GenerateFrontChannelLogoutUrls(sessionId, clients);
-
-        // Assert
-        urls.ShouldHaveSingleItem();
-        urls[0].ShouldContain("&sid=");
-    }
-
-    [Fact]
-    public void GenerateFrontChannelLogoutUrls_UriWithoutQueryParams_UsesQuestionMark()
-    {
-        // Arrange
-        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
-        var httpClient = new HttpClient(handler);
-        var notifier = new BackChannelLogoutNotifier(httpClient, this._logoutTokenFactory, this._logger);
-
-        var sessionId = SessionId.Create();
-        var clients = new List<ClientSessionInfo>
-        {
-            new("client-1", "https://client1.com/logout", null)
-        };
-
-        // Act
-        IReadOnlyList<string> urls = notifier.GenerateFrontChannelLogoutUrls(sessionId, clients);
-
-        // Assert
-        urls.ShouldHaveSingleItem();
-        urls[0].ShouldContain("?sid=");
-    }
-
-    [Fact]
-    public void GenerateFrontChannelLogoutUrls_NoFrontChannelUri_ReturnsEmpty()
-    {
-        // Arrange
-        var handler = new MockHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
-        var httpClient = new HttpClient(handler);
-        var notifier = new BackChannelLogoutNotifier(httpClient, this._logoutTokenFactory, this._logger);
-
-        var sessionId = SessionId.Create();
-        var clients = new List<ClientSessionInfo>
-        {
-            new("client-1", null, "https://client1.com/backchannel")
-        };
-
-        // Act
-        IReadOnlyList<string> urls = notifier.GenerateFrontChannelLogoutUrls(sessionId, clients);
-
-        // Assert
-        urls.ShouldBeEmpty();
     }
 
     [Fact]

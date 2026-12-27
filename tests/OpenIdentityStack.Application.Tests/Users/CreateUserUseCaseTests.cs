@@ -4,7 +4,6 @@ using OpenIdentityStack.Application.Users.Commands;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Users;
 
 /// <summary>
@@ -64,6 +63,10 @@ public sealed class CreateUserUseCaseTests
         result.Value.Email.ShouldBe("test@example.com");
         result.Value.DisplayName.ShouldBe("Test User");
         result.Value.UserId.ShouldNotBe(UserId.Empty);
+        await this._userRepository.Received(1).AddAsync(
+            Arg.Is<User>(user => user.Id == result.Value.UserId && user.Email == command.Email),
+            Arg.Any<CancellationToken>());
+        await this._userRepository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -79,38 +82,6 @@ public sealed class CreateUserUseCaseTests
 
         // Assert
         this._passwordHasher.Received(1).HashPassword("MyPassword");
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_AddsUserToRepository()
-    {
-        // Arrange
-        var command = new CreateUserCommand("test@example.com", "Test User", "Password123!", "admin-1");
-        this._userRepository.ExistsByEmailAsync(command.Email, Arg.Any<CancellationToken>())
-            .Returns(false);
-
-        // Act
-        await this._useCase.ExecuteAsync(command);
-
-        // Assert
-        await this._userRepository.Received(1).AddAsync(
-            Arg.Is<User>(u => u!.Email == "test@example.com"),
-            Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_SavesChanges()
-    {
-        // Arrange
-        var command = new CreateUserCommand("test@example.com", "Test User", "Password123!", "admin-1");
-        this._userRepository.ExistsByEmailAsync(command.Email, Arg.Any<CancellationToken>())
-            .Returns(false);
-
-        // Act
-        await this._useCase.ExecuteAsync(command);
-
-        // Assert
-        await this._userRepository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -162,20 +133,6 @@ public sealed class CreateUserUseCaseTests
         // Assert
         result.IsFailure.ShouldBeTrue();
         result.Error.Code.ShouldBe("Conflict.User.EmailAlreadyExists");
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_WithDuplicateEmail_DoesNotAddUser()
-    {
-        // Arrange
-        var command = new CreateUserCommand("existing@example.com", "Test User", "Password123!", "admin-1");
-        this._userRepository.ExistsByEmailAsync(command.Email, Arg.Any<CancellationToken>())
-            .Returns(true);
-
-        // Act
-        await this._useCase.ExecuteAsync(command);
-
-        // Assert
         await this._userRepository.DidNotReceive().AddAsync(Arg.Any<User>(), Arg.Any<CancellationToken>());
     }
 

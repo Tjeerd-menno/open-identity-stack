@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.Roles.Queries;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Roles;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Roles;
 
 public sealed class GetRoleQueryHandlerTests

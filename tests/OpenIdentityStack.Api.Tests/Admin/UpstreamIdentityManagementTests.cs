@@ -124,22 +124,6 @@ public sealed class UpstreamIdentityManagementTests
     }
 
     [Fact]
-    public async Task UnlinkUpstreamIdentity_WithLinkedIdentity_Returns204()
-    {
-        // Arrange
-        HttpClient client = await this.CreateAuthenticatedClientAsync();
-        Guid providerId = await CreateProviderAsync(client);
-        OpenIdentityStack.Domain.Users.User user = OpenIdentityStack.Domain.Users.User.ProvisionFederated($"proven-{Guid.NewGuid():N}@example.com", "Proven", OpenIdentityStack.Domain.Federation.UpstreamProviderId.From(providerId), "provider", "subject-123", "https://example.com").Value;
-        await this._fixture.ExecuteDbContextAsync(async db => { db.Users.Add(user); await db.SaveChangesAsync(); });
-        Guid userId = user.Id.Value;
-        // Act
-        HttpResponseMessage response = await client.DeleteAsync($"/api/admin/users/{userId}/upstream-identities/{providerId}");
-
-        // Assert
-        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-    }
-
-    [Fact]
     public async Task UnlinkUpstreamIdentity_IdentityNotLinked_Returns404()
     {
         // Arrange

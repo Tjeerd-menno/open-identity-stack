@@ -1,6 +1,5 @@
 using OpenIdentityStack.Domain.Common;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Groups;
 
 /// <summary>
@@ -20,13 +19,6 @@ public static class GroupDomainEvents
     /// Raised when a group is updated.
     /// </summary>
     public sealed record GroupUpdated(
-        GroupId GroupId,
-        DateTimeOffset OccurredAt) : DomainEvent(OccurredAt);
-
-    /// <summary>
-    /// Raised when a group is deleted.
-    /// </summary>
-    public sealed record GroupDeleted(
         GroupId GroupId,
         DateTimeOffset OccurredAt) : DomainEvent(OccurredAt);
 }

@@ -6,7 +6,6 @@ using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Domain.Roles;
 using OpenIdentityStack.Domain.Users;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Persistence.Roles;
 

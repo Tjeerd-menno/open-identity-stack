@@ -2,7 +2,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Users.Commands;
 using OpenIdentityStack.Domain.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Users;
 
 /// <summary>
@@ -43,60 +42,8 @@ public sealed class UpdateUserUseCaseTests
         // Assert
         result.IsSuccess.ShouldBeTrue();
         result.Value.UserId.ShouldBe(userId);
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_WithValidDisplayName_UpdatesDisplayName()
-    {
-        // Arrange
-        var userId = UserId.Create();
-        User user = CreateUser(userId, "Old Name");
-        var command = new UpdateUserCommand(userId, "New Name", "admin-1");
-
-        this._userRepository.GetByIdAsync(userId, Arg.Any<CancellationToken>())
-            .Returns(user);
-
-        // Act
-        await this._sut.ExecuteAsync(command);
-
-        // Assert
         user.DisplayName.ShouldBe("New Name");
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_WithValidDisplayName_SavesChanges()
-    {
-        // Arrange
-        var userId = UserId.Create();
-        User user = CreateUser(userId, "Old Name");
-        var command = new UpdateUserCommand(userId, "New Name", "admin-1");
-
-        this._userRepository.GetByIdAsync(userId, Arg.Any<CancellationToken>())
-            .Returns(user);
-
-        // Act
-        await this._sut.ExecuteAsync(command);
-
-        // Assert
         await this._userRepository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_ReturnsUpdatedAtFromDateTimeProvider()
-    {
-        // Arrange
-        var userId = UserId.Create();
-        User user = CreateUser(userId, "Old Name");
-        var command = new UpdateUserCommand(userId, "New Name", "admin-1");
-
-        this._userRepository.GetByIdAsync(userId, Arg.Any<CancellationToken>())
-            .Returns(user);
-
-        // Act
-        Result<UpdateUserResult> result = await this._sut.ExecuteAsync(command);
-
-        // Assert
-        result.IsSuccess.ShouldBeTrue();
         result.Value.UpdatedAt.ShouldBe(this._now);
     }
 
@@ -154,22 +101,6 @@ public sealed class UpdateUserUseCaseTests
         // Assert
         result.IsFailure.ShouldBeTrue();
         result.Error.Code.ShouldBe("NotFound.User.NotFound");
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_WithNonExistentUser_DoesNotSaveChanges()
-    {
-        // Arrange
-        var userId = UserId.Create();
-        var command = new UpdateUserCommand(userId, "New Name", "admin-1");
-
-        this._userRepository.GetByIdAsync(userId, Arg.Any<CancellationToken>())
-            .Returns((User?)null);
-
-        // Act
-        await this._sut.ExecuteAsync(command);
-
-        // Assert
         await this._userRepository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 

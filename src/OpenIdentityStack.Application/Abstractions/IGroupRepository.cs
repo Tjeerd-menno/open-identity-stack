@@ -1,6 +1,5 @@
 using OpenIdentityStack.Domain.Groups;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Abstractions;
 
 /// <summary>
@@ -12,11 +11,6 @@ internal interface IGroupRepository
     /// Gets a group by its unique identifier.
     /// </summary>
     Task<Group?> GetByIdAsync(GroupId id, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Gets a group by its name (case-sensitive or insensitive depends on impl, usually exact match unique).
-    /// </summary>
-    Task<Group?> GetByNameAsync(string name, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets all groups that a user is a member of.

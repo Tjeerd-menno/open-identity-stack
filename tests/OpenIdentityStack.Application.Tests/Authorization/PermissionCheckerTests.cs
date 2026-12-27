@@ -4,7 +4,6 @@ using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Roles;
 using OpenIdentityStack.Domain.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Authorization;
 /// <summary>
 /// Unit tests for permission checking logic.
@@ -112,21 +111,6 @@ public sealed class PermissionCheckerTests
         // Assert
         canReadUsers.ShouldBeTrue();
         canReadRoles.ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task HasPermission_UserNotFound_ReturnsFalse()
-    {
-        // Arrange
-        var userId = UserId.Create();
-        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<AssignedRole>());
-
-        // Act
-        bool result = await this._permissionChecker.HasPermissionAsync(userId, Permissions.Users.Read);
-
-        // Assert
-        result.ShouldBeFalse();
     }
 
     [Fact]

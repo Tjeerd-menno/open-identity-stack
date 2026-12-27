@@ -2,7 +2,6 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Roles;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Roles.Queries;
 /// <summary>
 /// Use case interface for listing roles.
@@ -54,14 +53,7 @@ public sealed class ListRolesQueryHandler : IListRolesQueryHandler
             ? roles.Count
             : await this.roleRepository.GetCountAsync(query.IncludeInactive, query.Search, cancellationToken);
 
-        var items = roles.Select(r => new RoleDto(
-            r.Id.Value,
-            r.Name,
-            r.DisplayName,
-            r.Description,
-            r.IsSystemRole,
-            r.IsActive,
-            r.Permissions)).ToList();
+        var items = roles.Select(RoleDtoMapper.ToDto).ToList();
 
         return new ListRolesResponse(items, totalCount, page, pageSize);
     }

@@ -4,7 +4,6 @@ using OpenIdentityStack.Api.Common;
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Authorization;
 using OpenIdentityStack.Infrastructure.Identity;
-using SharedKernel;
 
 namespace OpenIdentityStack.Api.Settings;
 

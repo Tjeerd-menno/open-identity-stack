@@ -420,12 +420,6 @@ public sealed partial class RegisteredApplication : AggregateRoot<RegisteredAppl
         return Result.Success();
     }
 
-    public bool CanBeManagedBy(string actorId)
-    {
-        return string.Equals(this.OwnerId, actorId, StringComparison.OrdinalIgnoreCase)
-            || this.maintainers.Any(m => string.Equals(m.PrincipalId, actorId, StringComparison.OrdinalIgnoreCase));
-    }
-
     private void Touch(string updatedBy, IDateTimeProvider dateTimeProvider)
     {
         this.UpdatedBy = updatedBy;

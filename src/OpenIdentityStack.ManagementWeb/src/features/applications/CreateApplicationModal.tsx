@@ -7,15 +7,7 @@ import type { ApplicationProfile } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
 import { UriList } from '@/components/UriList';
 import { api, getApiErrorMessage } from '@/lib/api';
-
-const PROFILE_LABELS: Record<string, string> = {
-  Web: 'Web',
-  SinglePage: 'Single page',
-  Native: 'Native',
-  MachineToMachine: 'Machine-to-machine',
-  Device: 'Device',
-  Custom: 'Custom',
-};
+import { PROFILE_LABELS } from './profile-labels';
 
 export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();

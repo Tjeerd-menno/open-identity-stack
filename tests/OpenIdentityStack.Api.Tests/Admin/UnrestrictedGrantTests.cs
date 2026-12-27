@@ -49,7 +49,7 @@ public sealed class UnrestrictedGrantTests(AppHostFixture fixture)
             db.RoleAssignments.Add(RoleAssignment.Create(new UserId(userId), new RoleId(roleId), DateTimeOffset.UtcNow).Value);
             await db.SaveChangesAsync();
         });
-        using HttpClient client = await this.SignInHumanAsync(email, password);
+        using HttpClient client = (await HumanAdministrativeSession.SignInAsync(fixture, email, password, ["*"])).Client;
         Guid protectedId = await fixture.CreateTestUserAsync($"restored-{Guid.NewGuid():N}@example.com", "Protected Operator", password);
         await fixture.ExecuteDbContextAsync(async db =>
         {
@@ -83,8 +83,6 @@ public sealed class UnrestrictedGrantTests(AppHostFixture fixture)
         (await denied.Content.ReadAsStringAsync()).ShouldContain("AdministrativeApproval.AuthorityRequired");
     }
 
-    internal async Task<HttpClient> SignInHumanAsync(string email, string password) =>
-        (await HumanAdministrativeSession.SignInAsync(fixture, email, password, ["*"])).Client;
     [Fact]
     public async Task MachineCannotCreateUnrestrictedRoleEvenWhenAcknowledged()
     {

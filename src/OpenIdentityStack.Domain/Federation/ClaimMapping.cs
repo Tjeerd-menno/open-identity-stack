@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 
 using OpenIdentityStack.Domain.Common;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Federation;
 /// <summary>
 /// Represents a mapping from an upstream claim to a local claim.

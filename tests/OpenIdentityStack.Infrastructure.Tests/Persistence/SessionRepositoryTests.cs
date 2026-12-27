@@ -9,7 +9,6 @@ using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Persistence.Sessions;
 using OpenIdentityStack.Infrastructure.Tests.Common;
 
-using SharedKernel;
 #pragma warning disable IDE0007 // Use var instead of explicit type
 #pragma warning disable IDE0008 // Use explicit type instead of var
 
@@ -60,19 +59,6 @@ public sealed class SessionRepositoryTests : IClassFixture<SqliteTestFixture>, I
         UserSession? result = await this._repository.GetByIdAsync(SessionId.Create());
 
         result.ShouldBeNull();
-    }
-
-    [Fact]
-    public async Task GetByUserIdAsync_ReturnsSessions()
-    {
-        var userId = UserId.Create();
-        await this.SeedAsync(userId);
-        await this.SeedAsync(userId);
-        await this.SeedAsync(UserId.Create()); // Different user
-
-        var result = await this._repository.GetByUserIdAsync(userId);
-
-        result.Count.ShouldBe(2);
     }
 
     [Fact]

@@ -8,7 +8,6 @@ using OpenIdentityStack.Application.ApplicationPermissions.Queries;
 using OpenIdentityStack.Application.ApplicationPermissions.Validators;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.ApplicationPermissions;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Tests.ApplicationPermissions;
 
@@ -23,7 +22,7 @@ public sealed class ApplicationPermissionRegistryWorkflowTests
     private readonly IPermissionAssignmentStore permissionAssignmentStore;
     private readonly IPermissionDiagnosticsReader diagnosticsReader;
     private readonly IDateTimeProvider dateTimeProvider;
-    private readonly ApplicationPermissionRegistryWorkflow workflow;
+    private readonly IApplicationPermissionRegistryWorkflow workflow;
 
     public ApplicationPermissionRegistryWorkflowTests()
     {
@@ -166,15 +165,6 @@ public sealed class ApplicationPermissionRegistryWorkflowTests
     public void AddApplication_RegistersWorkflowDependency()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(this.repository);
-        services.AddSingleton(this.authorizationService);
-        services.AddSingleton(this.auditWriter);
-        services.AddSingleton(this.dependencyReader);
-        services.AddSingleton(this.permissionAssignmentStore);
-        services.AddSingleton<IApplicationPermissionTransactionRunner, PassthroughTransactionRunner>();
-        services.AddSingleton(this.diagnosticsReader);
-        services.AddSingleton(this.dateTimeProvider);
-
         services.AddApplication();
 
         ServiceDescriptor descriptor = services.Single(service => service.ServiceType == typeof(IApplicationPermissionRegistryWorkflow));

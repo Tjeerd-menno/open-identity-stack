@@ -1,5 +1,3 @@
-using SharedKernel;
-
 namespace OpenIdentityStack.Application.Resources;
 
 public sealed record ResourceTokenRequest(

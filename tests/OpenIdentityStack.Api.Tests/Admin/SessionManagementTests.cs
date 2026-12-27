@@ -50,7 +50,8 @@ public sealed class SessionManagementTests
         // Arrange
         HttpClient client = await this.CreateAuthenticatedClientAsync();
         Guid userId = await this.CreateUserAsync();
-        await this._fixture.CreateSessionAsync(userId);
+        Guid sessionId = await this._fixture.CreateSessionAsync(userId);
+        await this._fixture.CreateSessionAsync(await this.CreateUserAsync());
 
         // Act
         HttpResponseMessage response = await client.GetAsync($"/api/admin/sessions?userId={userId}");
@@ -59,7 +60,9 @@ public sealed class SessionManagementTests
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         JsonNode? json = await response.Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonNode>();
         json.ShouldNotBeNull();
-        json["items"]?.AsArray().All(i => i?["userId"]?.GetValue<Guid>() == userId).ShouldBeTrue();
+        JsonNode session = json["items"]!.AsArray().Single()!;
+        session["id"]!.GetValue<Guid>().ShouldBe(sessionId);
+        session["userId"]!.GetValue<Guid>().ShouldBe(userId);
     }
 
     [Fact]
@@ -145,7 +148,7 @@ public sealed class SessionManagementTests
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         JsonNode? json = await response.Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonNode>();
-        json?["revokedCount"]?.GetValue<int>().ShouldBeGreaterThan(0);
+        json!["revokedCount"]!.GetValue<int>().ShouldBe(2);
     }
 
     [Fact]

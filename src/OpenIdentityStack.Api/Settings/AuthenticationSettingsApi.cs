@@ -7,7 +7,6 @@ using OpenIdentityStack.Application.Settings.Queries;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Settings;
 
-using SharedKernel;
 namespace OpenIdentityStack.Api.Settings;
 
 /// <summary>
@@ -134,23 +133,7 @@ internal static class AuthenticationSettingsApi
             return TypedResults.BadRequest(new { error = result.Error.Description });
         }
 
-        // Get updated settings
-        Result<AuthenticationSettingsDto> settingsResult = await queryHandler.HandleAsync(
-            new GetAuthenticationSettingsQuery(),
-            cancellationToken);
-
-        if (settingsResult.IsFailure)
-        {
-            return TypedResults.BadRequest(new { error = settingsResult.Error.Description });
-        }
-
-        return TypedResults.Ok(new AuthenticationSettingsResponse
-        {
-            DefaultProviderId = settingsResult.Value.DefaultProviderId,
-            IsLocalDefault = settingsResult.Value.IsLocalDefault,
-            LocalFallbackEnabled = settingsResult.Value.LocalFallbackEnabled,
-            UpdatedAt = settingsResult.Value.UpdatedAt
-        });
+        return await GetSettings(queryHandler, cancellationToken);
     }
 
     private static async Task<IResult> SetLocalFallback(
@@ -167,22 +150,6 @@ internal static class AuthenticationSettingsApi
             return TypedResults.BadRequest(new { error = result.Error.Description });
         }
 
-        // Get updated settings
-        Result<AuthenticationSettingsDto> settingsResult = await queryHandler.HandleAsync(
-            new GetAuthenticationSettingsQuery(),
-            cancellationToken);
-
-        if (settingsResult.IsFailure)
-        {
-            return TypedResults.BadRequest(new { error = settingsResult.Error.Description });
-        }
-
-        return TypedResults.Ok(new AuthenticationSettingsResponse
-        {
-            DefaultProviderId = settingsResult.Value.DefaultProviderId,
-            IsLocalDefault = settingsResult.Value.IsLocalDefault,
-            LocalFallbackEnabled = settingsResult.Value.LocalFallbackEnabled,
-            UpdatedAt = settingsResult.Value.UpdatedAt
-        });
+        return await GetSettings(queryHandler, cancellationToken);
     }
 }

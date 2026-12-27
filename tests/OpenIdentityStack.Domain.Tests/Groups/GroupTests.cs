@@ -1,7 +1,6 @@
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Groups;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Groups;
 
 public class GroupTests
@@ -39,15 +38,6 @@ public class GroupTests
     public void Create_ShouldFail_WhenNameIsEmpty(string? invalidName)
     {
         // Act
-        // We know string.IsNullOrWhiteSpace covers null, but C# compiler might complain about passing null to non-nullable if we call Create directly if definition assumes non-null.
-        // Group.Create signature is (string name, ...).
-        // If I pass null to it, it might warn if NRT enabled.
-        // But for test purposes, I'll pass it as string! (using null forgiving) or change helper variable.
-        string name = invalidName ?? string.Empty;
-        // Wait, if I pass string.Empty it fails for empty.
-        // If I pass null, it's captured by IsNullOrWhiteSpace?
-        // Let's just suppress the warning or allow nullable.
-
         Result<Group> result = Group.Create(invalidName!, "desc", this._dateTimeProvider);
 
         // Assert
@@ -170,11 +160,15 @@ public class GroupTests
         var assignedBy = UserId.Create();
 
         // Act
-        group.AddMember(userId, assignedBy, this._dateTimeProvider);
+        Result result = group.AddMember(userId, assignedBy, this._dateTimeProvider);
 
         // Assert
-        group.Memberships.Count.ShouldBe(1);
-        group.Memberships.ShouldContain(m => m.UserId == userId && m.AssignedBy == assignedBy);
+        result.IsSuccess.ShouldBeTrue();
+        GroupMembership membership = group.Memberships.Single();
+        membership.GroupId.ShouldBe(group.Id);
+        membership.UserId.ShouldBe(userId);
+        membership.AssignedBy.ShouldBe(assignedBy);
+        membership.AssignedAt.ShouldBe(this._dateTimeProvider.UtcNow);
     }
 
     [Fact]

@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Sessions;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Persistence.Sessions;
 
 /// <summary>
@@ -52,18 +51,6 @@ public sealed class SessionRepository : ISessionRepository
         return row is null
             ? null
             : new SessionValidationSnapshot(row.UserId, row.Status, row.ExpiresAt, row.UserSecurityVersion);
-    }
-
-    /// <inheritdoc/>
-    public async Task<IReadOnlyList<UserSession>> GetByUserIdAsync(
-        UserId userId,
-        CancellationToken cancellationToken = default)
-    {
-        return await this.context.UserSessions
-            .Include(s => s.ClientSessions)
-            .Where(s => s.UserId == userId)
-            .OrderByDescending(s => s.CreatedAt)
-            .ToListAsync(cancellationToken);
     }
 
     /// <inheritdoc/>

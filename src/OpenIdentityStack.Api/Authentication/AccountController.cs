@@ -21,7 +21,6 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 using OpenIdentityStack.Infrastructure.Identity;
 using OpenIdentityStack.Api.Authorization;
 
-using SharedKernel;
 namespace OpenIdentityStack.Api.Authentication;
 
 /// <summary>
@@ -514,34 +513,16 @@ public partial class AccountController : Controller
     [EnableRateLimiting("InteractiveLogin")]
     public async Task<IActionResult> CanAccessLocalLogin([FromBody] CanAccessLocalLoginRequest? request)
     {
-        if (!this.ModelState.IsValid)
-        {
-            return this.Json(new { canAccess = false });
-        }
-
-        // If no email provided, we can't determine admin status
-        if (request is null || string.IsNullOrWhiteSpace(request.Email))
+        if (!this.ModelState.IsValid || string.IsNullOrWhiteSpace(request?.Email))
         {
             return this.Json(new { canAccess = false });
         }
 
         AuthenticationSettingsDto settings = await this.GetAuthenticationSettingsAsync();
 
-        // If local is default, anyone can access local login
-        if (settings.IsLocalDefault)
-        {
-            return this.Json(new { canAccess = true });
-        }
-
-        // If local fallback is disabled, no one can access
-        if (!settings.LocalFallbackEnabled)
-        {
-            return this.Json(new { canAccess = false });
-        }
-
         // The form is available to anyone when fallback is enabled. Eligibility is
         // checked only after credential verification, never for an anonymous email.
-        return this.Json(new { canAccess = true });
+        return this.Json(new { canAccess = settings.IsLocalDefault || settings.LocalFallbackEnabled });
     }
 
     /// <summary>

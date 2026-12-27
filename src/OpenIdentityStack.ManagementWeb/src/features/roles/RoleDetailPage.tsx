@@ -23,7 +23,8 @@ type PermissionEntry = { action: string; key: string };
 function groupPermissions(permissions: string[]): Array<{ family: string; items: PermissionEntry[] }> {
   const byFamily = new Map<string, PermissionEntry[]>();
   for (const permission of permissions) {
-    const [family, action = '*'] = permission.split(':');
+    const [family, ...parts] = permission.split(':');
+    const action = parts.length ? parts.join(':') : '*';
     byFamily.set(family, [...(byFamily.get(family) ?? []), { action, key: permission }]);
   }
   return [...byFamily.entries()].map(([family, items]) => ({ family, items }));

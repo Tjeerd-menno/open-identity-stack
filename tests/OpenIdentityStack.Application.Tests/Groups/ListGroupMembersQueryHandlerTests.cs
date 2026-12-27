@@ -5,7 +5,6 @@ using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Domain.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Groups;
 /// <summary>
 /// Unit tests for ListGroupMembersQueryHandler.
@@ -73,97 +72,37 @@ public sealed class ListGroupMembersQueryHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_GroupWithMembers_ReturnsUserListItems()
+    public async Task HandleAsync_Pagination_RespectsDefaultAndCustomPageSizesInDescendingOrder()
     {
-        // Arrange
-        Group group = this.CreateGroup("test-group", "Test");
-
-        Result<User> userResult = User.CreateLocal("user@test.com", "Test User", "hash", this._dateTimeProvider);
-        userResult.IsSuccess.ShouldBeTrue();
-        User user = userResult.Value;
-
-        group.AddMember(user.Id, AdminUserId, this._dateTimeProvider);
-
-        this._groupRepository
-            .GetByIdAsync(group.Id, Arg.Any<CancellationToken>())
-            .Returns(group);
-
-        this._userRepository
-            .GetByIdsAsync(Arg.Any<IEnumerable<UserId>>(), Arg.Any<CancellationToken>())
-            .Returns(new List<User> { user });
-
-        // Act
-        Result<UserListResponse> result = await this._handler.HandleAsync(group.Id);
-
-        // Assert
-        result.IsSuccess.ShouldBeTrue();
-        result.Value.Items.Count().ShouldBe(1);
-    }
-
-    [Fact]
-    public async Task HandleAsync_PaginatesResults_FirstPage()
-    {
-        // Arrange
         Group group = this.CreateGroup("paginated-group", "Paginated");
-
-        // Add 5 members
         var users = new List<User>();
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 21; i++)
         {
+            this._dateTimeProvider.UtcNow.Returns(TestTime.AddMinutes(i));
             Result<User> userResult = User.CreateLocal($"user{i}@test.com", $"User {i}", "hash", this._dateTimeProvider);
             userResult.IsSuccess.ShouldBeTrue();
             User user = userResult.Value;
             users.Add(user);
-            group.AddMember(user.Id, AdminUserId, this._dateTimeProvider);
+            group.AddMember(user.Id, AdminUserId, this._dateTimeProvider).IsSuccess.ShouldBeTrue();
         }
 
         this._groupRepository
             .GetByIdAsync(group.Id, Arg.Any<CancellationToken>())
             .Returns(group);
-
         this._userRepository
             .GetByIdsAsync(Arg.Any<IEnumerable<UserId>>(), Arg.Any<CancellationToken>())
             .Returns(users);
 
-        // Act - request page 1 with size 2
-        Result<UserListResponse> result = await this._handler.HandleAsync(group.Id, page: 1, pageSize: 2);
+        Result<UserListResponse> first = await this._handler.HandleAsync(group.Id);
+        Result<UserListResponse> second = await this._handler.HandleAsync(group.Id, page: 2);
+        Result<UserListResponse> smallPage = await this._handler.HandleAsync(group.Id, page: 2, pageSize: 2);
 
-        // Assert
-        result.IsSuccess.ShouldBeTrue();
-        result.Value.Items.Count().ShouldBe(2);
-    }
-
-    [Fact]
-    public async Task HandleAsync_PaginatesResults_SecondPage()
-    {
-        // Arrange
-        Group group = this.CreateGroup("paginated-group", "Paginated");
-
-        // Add 5 members
-        var users = new List<User>();
-        for (int i = 0; i < 5; i++)
-        {
-            Result<User> userResult = User.CreateLocal($"user{i}@test.com", $"User {i}", "hash", this._dateTimeProvider);
-            userResult.IsSuccess.ShouldBeTrue();
-            User user = userResult.Value;
-            users.Add(user);
-            group.AddMember(user.Id, AdminUserId, this._dateTimeProvider);
-        }
-
-        this._groupRepository
-            .GetByIdAsync(group.Id, Arg.Any<CancellationToken>())
-            .Returns(group);
-
-        this._userRepository
-            .GetByIdsAsync(Arg.Any<IEnumerable<UserId>>(), Arg.Any<CancellationToken>())
-            .Returns(users);
-
-        // Act - request page 2 with size 2
-        Result<UserListResponse> result = await this._handler.HandleAsync(group.Id, page: 2, pageSize: 2);
-
-        // Assert
-        result.IsSuccess.ShouldBeTrue();
-        result.Value.Items.Count().ShouldBe(2);
+        first.IsSuccess.ShouldBeTrue();
+        second.IsSuccess.ShouldBeTrue();
+        first.Value.Items.Select(item => item.Id).ShouldBe(users.Skip(1).Reverse().Select(user => user.Id));
+        second.Value.Items.Single().Id.ShouldBe(users[0].Id);
+        smallPage.IsSuccess.ShouldBeTrue();
+        smallPage.Value.Items.Select(item => item.Id).ShouldBe(new[] { users[18].Id, users[17].Id });
     }
 
     [Fact]
@@ -216,7 +155,7 @@ public sealed class ListGroupMembersQueryHandlerTests
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
-        UserListItem item = result.Value.Items.First();
+        UserListItem item = result.Value.Items.Single();
         item.Email.ShouldBe("detail@test.com");
         item.DisplayName.ShouldBe("Detailed User");
         item.Id.ShouldBe(user.Id);
@@ -291,28 +230,5 @@ public sealed class ListGroupMembersQueryHandlerTests
         var items = result.Value.Items.ToList();
         items.Count.ShouldBe(1);
         items[0].Id.ShouldBe(second.Id);
-    }
-
-    [Fact]
-    public async Task HandleAsync_DefaultPagination_Uses20PageSize()
-    {
-        // Arrange
-        Group group = this.CreateGroup("default-page-group", "Default Page");
-
-        this._groupRepository
-            .GetByIdAsync(group.Id, Arg.Any<CancellationToken>())
-            .Returns(group);
-
-        this._userRepository
-            .GetByIdsAsync(Arg.Any<IEnumerable<UserId>>(), Arg.Any<CancellationToken>())
-            .Returns(new List<User>());
-
-        // Act - use defaults
-        Result<UserListResponse> result = await this._handler.HandleAsync(group.Id);
-
-        // Assert
-        result.IsSuccess.ShouldBeTrue();
-        // No assertion on exact page size behavior since group has no members,
-        // but verifies the method accepts default parameters
     }
 }

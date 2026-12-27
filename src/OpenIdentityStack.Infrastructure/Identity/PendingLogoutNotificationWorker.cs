@@ -3,7 +3,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Sessions;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Identity;
 

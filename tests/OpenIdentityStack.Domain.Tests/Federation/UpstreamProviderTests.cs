@@ -2,7 +2,6 @@
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Federation;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Federation;
 /// <summary>
 /// Unit tests for the UpstreamProvider aggregate root.
@@ -115,6 +114,21 @@ public sealed class UpstreamProviderTests
         // Assert
         result.IsFailure.ShouldBeTrue();
         result.Error.Code.ShouldContain("AuthorityInvalidUrl");
+    }
+
+    [Fact]
+    public void HttpAuthority_RequiresExplicitOptInOnCreateAndUpdate()
+    {
+        const string authority = "http://localhost:5000";
+        UpstreamProvider provider = CreateValidProvider();
+
+        UpstreamProvider.Create(ValidName, ValidDisplayName, authority, ValidClientId).Error.ShouldBe(UpstreamProviderErrors.HttpNotAllowed);
+        provider.UpdateAuthority(authority).Error.ShouldBe(UpstreamProviderErrors.HttpNotAllowed);
+        provider.Authority.ShouldBe(ValidAuthority);
+
+        UpstreamProvider.Create(ValidName, ValidDisplayName, authority, ValidClientId, allowInsecureHttp: true).IsSuccess.ShouldBeTrue();
+        provider.UpdateAuthority(authority, allowInsecureHttp: true).IsSuccess.ShouldBeTrue();
+        provider.Authority.ShouldBe(authority);
     }
 
     [Fact]

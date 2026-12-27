@@ -1,9 +1,7 @@
-using System.Reflection;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using OpenIdentityStack.Domain.Users;
-using OpenIdentityStack.Infrastructure.Persistence;
+using OpenIdentityStack.Infrastructure.Persistence.Migrations;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Persistence;
 
@@ -12,15 +10,7 @@ public sealed class EmailVerificationEvidenceMigrationTests
     [Fact]
     public void BackfillsIndependentEvidenceOnlyForPreviouslyVerifiedLocalUsers()
     {
-        Type migrationType = typeof(OpenIdentityStackDbContext).Assembly.GetType(
-            "OpenIdentityStack.Infrastructure.Persistence.Migrations.RecordIndependentEmailVerificationEvidence")!;
-        var migration = (Migration)Activator.CreateInstance(migrationType)!;
-        var builder = new MigrationBuilder("Npgsql.EntityFrameworkCore.PostgreSQL");
-        MethodInfo up = typeof(Migration).GetMethod("Up", BindingFlags.Instance | BindingFlags.NonPublic)!;
-
-        up.Invoke(migration, [builder]);
-
-        string sql = builder.Operations.OfType<SqlOperation>().Single().Sql;
+        string sql = new RecordIndependentEmailVerificationEvidence().UpOperations.OfType<SqlOperation>().Single().Sql;
         sql.ShouldContain("INSERT INTO \"UserEmailVerificationEvidence\"");
         sql.ShouldContain("\"Status\" <> 0");
         sql.ShouldContain("\"PasswordHash\" IS NOT NULL");
@@ -30,7 +20,7 @@ public sealed class EmailVerificationEvidenceMigrationTests
     [Fact]
     public void SubsequentMigrationRetainsIndependentEmailVerificationEvidenceMapping()
     {
-        var migration = new OpenIdentityStack.Infrastructure.Persistence.Migrations.BindFederationIssuers();
+        var migration = new BindFederationIssuers();
 
         Microsoft.EntityFrameworkCore.Metadata.IEntityType? evidence = migration.TargetModel
             .GetEntityTypes()

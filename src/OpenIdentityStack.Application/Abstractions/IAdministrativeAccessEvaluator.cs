@@ -1,5 +1,3 @@
-using SharedKernel;
-
 namespace OpenIdentityStack.Application.Abstractions;
 
 public sealed record AdministrativeAccessRequest(string ClientId, UserId? UserId, IReadOnlyList<string> TokenPermissions);

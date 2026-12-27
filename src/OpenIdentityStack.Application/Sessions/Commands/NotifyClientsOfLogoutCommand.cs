@@ -1,6 +1,5 @@
 using OpenIdentityStack.Application.Abstractions;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Sessions.Commands;
 
 /// <summary>

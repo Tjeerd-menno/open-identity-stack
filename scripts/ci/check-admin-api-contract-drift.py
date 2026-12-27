@@ -76,15 +76,14 @@ def shape(schema, doc, depth=0, seen=frozenset()):
         if name in seen or depth > 6:
             return 'ref'
         return shape(resolve(schema, doc), doc, depth + 1, seen | {name})
-    for key in ('allOf',):
-        if key in schema:
-            merged = {'properties': {}, 'required': []}
-            for part in schema[key]:
-                s = shape(part, doc, depth, seen)
-                if isinstance(s, dict):
-                    merged['properties'].update(s.get('properties', {}))
-                    merged['required'] += s.get('required', [])
-            return {'type': 'object', 'properties': dict(sorted(merged['properties'].items())), 'required': sorted(set(merged['required']))}
+    if 'allOf' in schema:
+        merged = {'properties': {}, 'required': []}
+        for part in schema['allOf']:
+            s = shape(part, doc, depth, seen)
+            if isinstance(s, dict):
+                merged['properties'].update(s.get('properties', {}))
+                merged['required'] += s.get('required', [])
+        return {'type': 'object', 'properties': dict(sorted(merged['properties'].items())), 'required': sorted(set(merged['required']))}
     out = {}
     t = schema.get('type')
     if isinstance(t, list):
@@ -103,7 +102,6 @@ def shape(schema, doc, depth=0, seen=frozenset()):
     if 'properties' in schema:
         out['type'] = 'object'
         out['properties'] = {k: shape(v, doc, depth, seen) for k, v in sorted(schema['properties'].items())}
-        pass
     if 'items' in schema:
         out['type'] = 'array'
         out['items'] = shape(schema['items'], doc, depth, seen)
@@ -155,7 +153,6 @@ def client_calls(root):
             continue
         s = open(f, encoding='utf-8').read()
         consts = dict(re.findall(r"(?:const|let)\s+(\w+)\s*=\s*['\"]([^'\"]+)['\"]", s))
-        consts.update(dict(re.findall(r"export\s+const\s+(\w+)\s*=\s*['\"]([^'\"]+)['\"]", s)))
         for m in re.finditer(r"\.(get|post|put|patch|delete)\s*(?:<|\(\s*[`'\"])", s):
             j = m.end() - 1
             if s[j] == '<':
@@ -231,12 +228,10 @@ def main():
                 problems.append(f'{label} {code} response schema differs from the server.\n    yaml:   {json.dumps(a_, sort_keys=True)}\n    server: {json.dumps(b_, sort_keys=True)}')
 
     if not a.skip_client:
-        gpaths = {k for k in gops}
-        ypaths = set(yops)
         for method, path, where in client_calls(a.repo):
             if not path.startswith('/api/admin'):
                 continue
-            if (method, path) not in gpaths:
+            if (method, path) not in gops:
                 problems.append(f'{where}: client calls {method} {path}, which the server does not serve.')
 
     for p in problems:

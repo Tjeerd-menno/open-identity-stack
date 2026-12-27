@@ -1,6 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 
-using SharedKernel;
 namespace SharedKernel;
 
 /// <summary>

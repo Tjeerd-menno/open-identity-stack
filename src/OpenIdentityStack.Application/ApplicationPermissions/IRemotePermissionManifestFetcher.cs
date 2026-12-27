@@ -1,5 +1,4 @@
 using OpenIdentityStack.Application.ApplicationPermissions.Validators;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.ApplicationPermissions;
 

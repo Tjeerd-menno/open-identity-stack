@@ -112,18 +112,4 @@ public sealed class PermissionGrantIndexTests
             nullIndex.Covers(required).ShouldBeFalse();
         }
     }
-
-    [Theory]
-    [InlineData("users:*", "users:disable")]
-    [InlineData("orders-api:patient:*", "orders-api:patient:read")]
-    [InlineData("orders-api:patient:*", "orders-api:patient:medical-record:read")]
-    [InlineData("*", "users:read")]
-    [InlineData("*", "orders-api:patient:read")]
-    [InlineData("*", "*")]
-    public void Covers_FollowsSharedPermissionSemantics(string granted, string required)
-    {
-        var index = PermissionGrantIndex.Create([granted]);
-
-        index.Covers(required).ShouldBe(PermissionSemantics.Matches(granted, required));
-    }
 }

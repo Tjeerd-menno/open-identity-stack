@@ -101,16 +101,3 @@ public sealed record AddPermissionRequest
     /// </summary>
     public bool AcknowledgeWildcardGrant { get; init; }
 }
-
-/// <summary>
-/// Request to remove a permission from a role.
-/// </summary>
-public sealed record RemovePermissionRequest
-{
-    /// <summary>
-    /// Gets or sets the permission to remove.
-    /// </summary>
-    [Required]
-    [StringLength(100, MinimumLength = 1)]
-    public required string Permission { get; init; }
-}

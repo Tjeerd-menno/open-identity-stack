@@ -67,6 +67,27 @@ public sealed partial class S2699ReplayTests
         MissingAssertions("sample.cs", source).ShouldBeEmpty();
     }
 
+    [Fact]
+    public void TestMethods_PreservesOffsetsAndIgnoresAssertionsInsideComments()
+    {
+        const string source = """
+            class Sample
+            {
+                /// [Fact] public void Fake() { Assert.Fail(); }
+                [Theory]
+                public void Example() => Call("https://example.test/"); // Assert.Fail();
+            }
+            """;
+
+        SourceText.TestMethod method = SourceText.TestMethods(source).ShouldHaveSingleItem();
+        method.Name.ShouldBe("Example");
+        method.Line.ShouldBe(5);
+        method.Body.ShouldBe("Call(\"https://example.test/\")");
+        string stripped = SourceText.StripComments(source);
+        stripped.ShouldNotContain("Assert.Fail");
+        stripped.IndexOf("Example", StringComparison.Ordinal).ShouldBe(source.IndexOf("Example", StringComparison.Ordinal));
+    }
+
     internal static List<string> MissingAssertions(string relativePath, string source)
     {
         var problems = new List<string>();

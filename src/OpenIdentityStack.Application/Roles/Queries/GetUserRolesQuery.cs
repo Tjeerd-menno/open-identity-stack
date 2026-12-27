@@ -1,4 +1,3 @@
-using SharedKernel;
 namespace OpenIdentityStack.Application.Roles.Queries;
 /// <summary>
 /// Response containing user's roles.

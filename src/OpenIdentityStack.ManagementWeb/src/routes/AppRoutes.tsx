@@ -32,22 +32,15 @@ const ProviderDetailPage = lazy(() => import('@/features/providers/ProviderDetai
 const AuthenticationSettingsPage = lazy(() => import('@/features/providers/AuthenticationSettingsPage').then((m) => ({ default: m.AuthenticationSettingsPage })));
 const AuditPage = lazy(() => import('@/features/audit/AuditPage').then((m) => ({ default: m.AuditPage })));
 
-function BrandLockup({ size = 'lg' }: { size?: 'lg' | 'sm' }) {
-  const dim = size === 'lg' ? 36 : 30;
-  return (
-    <ThemeIcon color="blue" radius="md" size={dim} variant="filled">
-      <Icon name="shield-check" size={size === 'lg' ? 21 : 18} stroke={2.2} />
-    </ThemeIcon>
-  );
-}
-
 function LoginScreen() {
   const auth = useAuth();
   return (
     <Center mih="100vh" p="md" style={{ background: 'var(--mw-surface-sunken)' }}>
       <Box w={400} maw="100%">
         <Stack align="center" gap="xs" mb="lg">
-          <BrandLockup />
+          <ThemeIcon color="blue" radius="md" size={36} variant="filled">
+            <Icon name="shield-check" size={21} stroke={2.2} />
+          </ThemeIcon>
           <Text fw={700} size="xl" style={{ letterSpacing: '-0.3px' }}>
             OpenIdentity
             <Text c="blue" component="span" fw={700} inherit>

@@ -1,5 +1,4 @@
 using OpenIdentityStack.Domain.Common;
-using SharedKernel;
 
 namespace OpenIdentityStack.Domain.Roles;
 

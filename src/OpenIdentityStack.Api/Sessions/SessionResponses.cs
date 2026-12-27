@@ -1,4 +1,3 @@
-using SharedKernel;
 namespace OpenIdentityStack.Api.Sessions;
 
 /// <summary>
@@ -38,15 +37,6 @@ public sealed record SessionListResponse(
     int Page,
     int PageSize,
     int TotalPages);
-
-/// <summary>
-/// Response for session revocation.
-/// </summary>
-/// <param name="SessionId">The revoked session ID.</param>
-/// <param name="RevokedAt">When the session was revoked.</param>
-public sealed record RevokeSessionResponse(
-    Guid SessionId,
-    DateTimeOffset RevokedAt);
 
 /// <summary>
 /// Response for revoking all user sessions.

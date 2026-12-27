@@ -1,6 +1,5 @@
 using OpenIdentityStack.Domain.Sessions;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Abstractions;
 
 /// <summary>
@@ -17,13 +16,6 @@ internal interface ISessionRepository
     /// Reads the fields needed to validate a credential without tracking the session or its clients.
     /// </summary>
     Task<SessionValidationSnapshot?> GetValidationSnapshotAsync(SessionId id, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Gets all sessions for a user.
-    /// </summary>
-    Task<IReadOnlyList<UserSession>> GetByUserIdAsync(
-        UserId userId,
-        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets active sessions for a user.

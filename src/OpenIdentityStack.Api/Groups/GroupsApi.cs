@@ -9,7 +9,6 @@ using OpenIdentityStack.Application.Groups.Queries;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Groups;
 
-using SharedKernel;
 namespace OpenIdentityStack.Api.Groups;
 
 /// <summary>
@@ -185,20 +184,7 @@ internal static class GroupsApi
             return MapFailure(result.Error);
         }
 
-        Group? group = await getGroupQueryHandler.HandleAsync(new GroupId(id));
-        if (group is null)
-        {
-            return TypedResults.NotFound();
-        }
-
-        var response = new GroupResponse(
-            group.Id.Value,
-            group.Name,
-            group.Description,
-            group.ParentGroupId?.Value,
-            group.CreatedAt.UtcDateTime);
-
-        return TypedResults.Ok(response);
+        return await GetGroup(getGroupQueryHandler, id);
     }
 
     private static async Task<IResult> DeleteGroup(
@@ -330,7 +316,6 @@ internal static class GroupsApi
 
     /// <summary>
     /// Frontend-compatible request for adding a group mapping.
-    /// Maps to the internal CreateGroupMappingRequest format.
     /// </summary>
     private sealed record AddMappingRequest(
         string Type,

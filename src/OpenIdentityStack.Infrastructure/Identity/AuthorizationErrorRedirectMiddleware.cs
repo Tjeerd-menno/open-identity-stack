@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
@@ -128,19 +127,6 @@ public sealed class AuthorizationErrorRedirectMiddleware(RequestDelegate next)
             .Append("</p></body></html>")
             .ToString();
     }
-}
-
-/// <summary>
-/// Extension methods for registering the authorization error redirect middleware.
-/// </summary>
-public static class AuthorizationErrorRedirectMiddlewareExtensions
-{
-    /// <summary>
-    /// Rewrites authorization endpoint protocol errors into a response delivered to the
-    /// registered redirect URI when client_id and redirect_uri are valid, per OIDC Core §3.1.2.6.
-    /// </summary>
-    public static IApplicationBuilder UseAuthorizationErrorRedirects(this IApplicationBuilder app) =>
-        app.UseMiddleware<AuthorizationErrorRedirectMiddleware>();
 }
 
 /// <summary>
@@ -303,7 +289,6 @@ internal static class AuthorizationErrorRedirectHelper
 
     private static string Describe(string error) => error switch
     {
-        Errors.InvalidRequest => "The authorization request is invalid.",
         Errors.InvalidClient => unknownClient,
         Errors.UnauthorizedClient => "The client is not allowed to use this request.",
         Errors.AccessDenied => "Access was denied.",

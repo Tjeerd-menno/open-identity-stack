@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using OpenIdentityStack.Application.Abstractions;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Identity;
 
 /// <summary>

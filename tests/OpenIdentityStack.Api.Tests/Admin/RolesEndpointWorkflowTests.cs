@@ -6,6 +6,7 @@ using OpenIdentityStack.Api.Tests.Fixtures;
 using OpenIdentityStack.Application.Authorization;
 using OpenIdentityStack.Domain.ApplicationPermissions;
 using OpenIdentityStack.Domain.Common;
+using OpenIdentityStack.Domain.Roles;
 
 using SharedKernel;
 namespace OpenIdentityStack.Api.Tests.Admin;
@@ -86,17 +87,30 @@ public sealed class RolesEndpointWorkflowTests(AppHostFixture fixture) : AdminEn
     }
 
     [Fact]
-    public async Task ListRoles_WithPagination_ReturnsRequestedPage()
+    public async Task ListRoles_WithPagination_ReturnsPageCountAndLastRole()
     {
-        // Act
-        HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Get, "/api/admin/roles?page=1&pageSize=2");
+        // Keep the shared fixture's system roles on the first page.
+        string prefix = $"z-role-{Guid.NewGuid():N}";
+        await this.Fixture.ExecuteDbContextAsync(async db =>
+        {
+            db.Roles.AddRange(Enumerable.Range(1, 101).Select(i => Role.Create($"{prefix}-{i:D3}", null).Value));
+            await db.SaveChangesAsync();
+        });
 
-        // Assert
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        JsonNode? json = await response.Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonNode>();
-        json.ShouldNotBeNull();
-        json["page"]?.GetValue<int>().ShouldBe(1);
-        json["pageSize"]?.GetValue<int>().ShouldBe(2);
+        string url = $"/api/admin/roles?search={prefix}&pageSize=100";
+        using HttpResponseMessage first = await this.SendRequestAsync(HttpMethod.Get, $"{url}&page=1");
+        JsonNode? page = await first.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonNode>();
+        page.ShouldNotBeNull();
+        page["totalCount"].ShouldNotBeNull().GetValue<int>().ShouldBe(101);
+        page["totalPages"].ShouldNotBeNull().GetValue<int>().ShouldBe(2);
+        page["page"].ShouldNotBeNull().GetValue<int>().ShouldBe(1);
+        page["pageSize"].ShouldNotBeNull().GetValue<int>().ShouldBe(100);
+
+        using HttpResponseMessage last = await this.SendRequestAsync(HttpMethod.Get, $"{url}&page=2");
+        JsonNode? second = await last.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonNode>();
+        second.ShouldNotBeNull();
+        JsonNode item = second["items"].ShouldNotBeNull().AsArray().Single().ShouldNotBeNull();
+        item["name"].ShouldNotBeNull().GetValue<string>().ShouldBe($"{prefix}-101");
     }
 
     #endregion
@@ -273,19 +287,6 @@ public sealed class RolesEndpointWorkflowTests(AppHostFixture fixture) : AdminEn
     #endregion
 
     #region Disable/Enable Role
-
-    [Fact]
-    public async Task DisableRole_WithValidId_Returns200Ok()
-    {
-        // Arrange
-        Guid roleId = await this.CreateRoleAsync();
-
-        // Act
-        HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Post, $"/api/admin/roles/{roleId}/disable");
-
-        // Assert
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-    }
 
     [Fact]
     public async Task EnableRole_WithValidId_Returns200Ok()

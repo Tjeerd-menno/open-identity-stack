@@ -1,4 +1,3 @@
-using SharedKernel;
 namespace OpenIdentityStack.Api.Admin.Responses;
 
 /// <summary>
@@ -67,6 +66,8 @@ public sealed record RolesListResponse
     /// Gets or sets the page size.
     /// </summary>
     public int PageSize { get; init; }
+
+    public int TotalPages => this.PageSize > 0 ? (int)Math.Ceiling((double)this.TotalCount / this.PageSize) : 0;
 }
 
 /// <summary>

@@ -5,7 +5,6 @@ using OpenIdentityStack.Application.Applications.Commands;
 using OpenIdentityStack.Application.Applications.Queries;
 using OpenIdentityStack.Application.Common;
 using OpenIdentityStack.Domain.Applications;
-using SharedKernel;
 using DomainApplication = OpenIdentityStack.Domain.Applications.Application;
 using DomainApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
 
@@ -21,7 +20,7 @@ public sealed class ApplicationsAdminWorkflowTests
     private readonly IPasswordHasher passwordHasher;
     private readonly IDateTimeProvider dateTimeProvider;
     private readonly IAuditLog auditLog;
-    private readonly ApplicationsAdminWorkflow workflow;
+    private readonly IApplicationsAdminWorkflow workflow;
     private readonly DateTimeOffset now = new(2026, 6, 8, 12, 0, 0, TimeSpan.Zero);
 
     public ApplicationsAdminWorkflowTests()
@@ -76,11 +75,6 @@ public sealed class ApplicationsAdminWorkflowTests
             PostLogoutRedirectUris: ["https://orders.example.com/signout-callback"],
             RequirePkce: false,
             RequireConsent: true);
-
-        DomainApplication? addedApplication = null;
-        this.repository
-            .AddAsync(Arg.Do<DomainApplication>(application => addedApplication = application), cts.Token)
-            .Returns(Task.CompletedTask);
 
         Result<ApplicationCreateOperationResult> result = await this.workflow.CreateAsync(request, cts.Token);
 

@@ -8,7 +8,6 @@ using OpenIdentityStack.Application.Sessions.Queries;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Sessions;
 
-using SharedKernel;
 namespace OpenIdentityStack.Api.Sessions;
 
 /// <summary>

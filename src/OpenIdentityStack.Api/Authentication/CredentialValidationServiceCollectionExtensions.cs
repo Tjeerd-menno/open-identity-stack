@@ -9,7 +9,6 @@ using OpenIddict.Server;
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Sessions;
 using OpenIdentityStack.Domain.Common;
-using SharedKernel;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace OpenIdentityStack.Api.Authentication;

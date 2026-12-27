@@ -5,7 +5,6 @@ using OpenIdentityStack.Application.ApplicationPermissions.Dtos;
 using OpenIdentityStack.Application.ApplicationPermissions.Queries;
 using OpenIdentityStack.Application.ApplicationPermissions.Validators;
 using OpenIdentityStack.Domain.ApplicationPermissions;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Tests.ApplicationPermissions;
 
@@ -322,6 +321,33 @@ public sealed class ApplicationPermissionManifestUseCaseTests
             "actor-1",
             Arg.Any<CancellationToken>());
         await this.repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ManifestChanges_ReplacingLastActionOnResource_PreservesWildcardAssignment()
+    {
+        RegisteredApplication application = CreateApplication("1.0.0");
+        this.repository.GetByIdAsync(application.Id, Arg.Any<CancellationToken>()).Returns(application);
+        this.authorizationService.CanAdministerRegistryAsync("actor-1", Arg.Any<CancellationToken>()).Returns(true);
+        this.permissionAssignmentStore.RemoveAssignmentsAsync(
+                Arg.Any<PermissionAssignmentRemovalPlan>(), "actor-1", Arg.Any<CancellationToken>())
+            .Returns((Result<IReadOnlyList<PermissionAssignmentImpactDto>>)Array.Empty<PermissionAssignmentImpactDto>());
+        PermissionManifestDocument manifest = ValidManifest("1.1.0") with
+        {
+            Permissions = [new PermissionManifestPermissionDeclaration("order:cancel", "Cancel order", null, "Orders")],
+        };
+        var command = new ApplyApplicationPermissionManifestCommand(application.Id.Value, manifest, "actor-1", application.ConcurrencyToken);
+
+        (await this.useCases.PreviewChangesAsync(command)).IsSuccess.ShouldBeTrue();
+        (await this.useCases.ApplyChangesAsync(command)).IsSuccess.ShouldBeTrue();
+
+        await this.permissionAssignmentStore.Received(1).PreviewRemovalImpactAsync(
+            Arg.Is<PermissionAssignmentRemovalPlan>(plan => plan!.WildcardPermissionsToRemove.Count == 0),
+            Arg.Any<CancellationToken>());
+        await this.permissionAssignmentStore.Received(1).RemoveAssignmentsAsync(
+            Arg.Is<PermissionAssignmentRemovalPlan>(plan =>
+                plan!.ExactPermissions.SequenceEqual(readExactPermission) && plan.WildcardPermissionsToRemove.Count == 0),
+            "actor-1", Arg.Any<CancellationToken>());
     }
 
     [Fact]

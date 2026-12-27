@@ -1,7 +1,5 @@
-using System.Reflection;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
-using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Persistence.Migrations;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Persistence.Applications;
@@ -13,9 +11,10 @@ public sealed class ApplicationMigrationSqlTests
     [InlineData(typeof(BackfillServiceAccountsToApplications))]
     public void BackfillMigrations_GenerateNewApplicationIds(Type migrationType)
     {
+        var migration = (Migration)Activator.CreateInstance(migrationType)!;
         string sql = string.Join(
             Environment.NewLine,
-            GetUpOperations(migrationType).OfType<SqlOperation>().Select(operation => operation.Sql));
+            migration.UpOperations.OfType<SqlOperation>().Select(operation => operation.Sql));
 
         sql.ShouldContain("gen_random_uuid()");
         sql.ShouldNotContain("c.\"Id\",");
@@ -25,11 +24,7 @@ public sealed class ApplicationMigrationSqlTests
     [Fact]
     public void CleanupMigration_DropsLegacyApplicationTablesInDependencyOrder()
     {
-        Type? migrationType = typeof(OpenIdentityStackDbContext).Assembly.GetType(
-            "OpenIdentityStack.Infrastructure.Persistence.Migrations.DropLegacyApplicationTables");
-        migrationType.ShouldNotBeNull();
-
-        string[] droppedTables = GetUpOperations(migrationType!)
+        string[] droppedTables = new DropLegacyApplicationTables().UpOperations
             .OfType<DropTableOperation>()
             .Select(operation => operation.Name)
             .ToArray();
@@ -46,7 +41,7 @@ public sealed class ApplicationMigrationSqlTests
     [Fact]
     public void AddUnifiedApplications_CreatesProfileColumnAndIndex()
     {
-        IReadOnlyList<MigrationOperation> operations = GetUpOperations(typeof(AddUnifiedApplications));
+        IReadOnlyList<MigrationOperation> operations = new AddUnifiedApplications().UpOperations;
 
         CreateTableOperation applications = operations
             .OfType<CreateTableOperation>()
@@ -63,11 +58,7 @@ public sealed class ApplicationMigrationSqlTests
     [Fact]
     public void RenameOpenIddictApplicationType_Migration_GuardsLegacyColumnRename()
     {
-        Type? migrationType = typeof(OpenIdentityStackDbContext).Assembly.GetType(
-            "OpenIdentityStack.Infrastructure.Persistence.Migrations.RenameOpenIddictApplicationType");
-        migrationType.ShouldNotBeNull();
-
-        IReadOnlyList<MigrationOperation> operations = GetUpOperations(migrationType!);
+        IReadOnlyList<MigrationOperation> operations = new RenameOpenIddictApplicationType().UpOperations;
         operations.OfType<RenameColumnOperation>().ShouldBeEmpty();
 
         SqlOperation guardedRename = operations
@@ -83,7 +74,7 @@ public sealed class ApplicationMigrationSqlTests
     [Fact]
     public void AddExplicitResourceAccess_PreservesExistingMigrationProvenance()
     {
-        string sql = GetUpOperations(typeof(AddExplicitResourceAccess))
+        string sql = new AddExplicitResourceAccess().UpOperations
             .OfType<SqlOperation>()
             .Single()
             .Sql;
@@ -91,15 +82,5 @@ public sealed class ApplicationMigrationSqlTests
         sql.ShouldContain("CASE");
         sql.ShouldContain("WHEN \"RequiresMigrationReview\" THEN \"MigrationSource\"");
         sql.ShouldContain("ELSE 'resource-access-boundary-v1'");
-    }
-
-    private static IReadOnlyList<MigrationOperation> GetUpOperations(Type migrationType)
-    {
-        var migration = (Migration)Activator.CreateInstance(migrationType)!;
-        var migrationBuilder = new MigrationBuilder("Npgsql.EntityFrameworkCore.PostgreSQL");
-        MethodInfo upMethod = typeof(Migration).GetMethod("Up", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Migration Up method could not be resolved.");
-        upMethod.Invoke(migration, [migrationBuilder]);
-        return migrationBuilder.Operations;
     }
 }

@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.Groups;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Groups;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Groups;
 
 public sealed class RequestScopedUserGroupsProviderTests

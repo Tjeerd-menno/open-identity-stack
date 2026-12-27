@@ -26,37 +26,34 @@ type NavItem = {
   label: string;
   to: string;
   icon: IconName;
-  match: string[];
   permissions?: string[];
   requireAll?: boolean;
 };
 
 const NAV: NavItem[] = [
-  { label: 'Overview', to: '/', icon: 'layout-dashboard', match: ['/'] },
-  { label: 'Users', to: '/users', icon: 'users', match: ['/users'], permissions: [crudRoutePolicies.users] },
-  { label: 'Access requests', to: '/access-requests', icon: 'list-checks', match: ['/access-requests'], permissions: accessRequestPermissions, requireAll: true },
-  { label: 'Groups', to: '/groups', icon: 'users-round', match: ['/groups'], permissions: [crudRoutePolicies.groups] },
-  { label: 'Roles', to: '/roles', icon: 'shield', match: ['/roles'], permissions: [crudRoutePolicies.roles] },
+  { label: 'Overview', to: '/', icon: 'layout-dashboard' },
+  { label: 'Users', to: '/users', icon: 'users', permissions: [crudRoutePolicies.users] },
+  { label: 'Access requests', to: '/access-requests', icon: 'list-checks', permissions: accessRequestPermissions, requireAll: true },
+  { label: 'Groups', to: '/groups', icon: 'users-round', permissions: [crudRoutePolicies.groups] },
+  { label: 'Roles', to: '/roles', icon: 'shield', permissions: [crudRoutePolicies.roles] },
   {
     label: 'Permissions',
     to: '/application-permissions',
     icon: 'list-checks',
-    match: ['/application-permissions'],
     permissions: [crudRoutePolicies.applicationPermissions],
   },
-  { label: 'Applications', to: '/applications', icon: 'app-window', match: ['/applications'], permissions: [crudRoutePolicies.applications] },
-  { label: 'Sessions', to: '/sessions', icon: 'activity', match: ['/sessions'], permissions: [crudRoutePolicies.sessions] },
-  { label: 'Identity providers', to: '/providers', icon: 'globe', match: ['/providers'], permissions: [crudRoutePolicies.providers] },
+  { label: 'Applications', to: '/applications', icon: 'app-window', permissions: [crudRoutePolicies.applications] },
+  { label: 'Sessions', to: '/sessions', icon: 'activity', permissions: [crudRoutePolicies.sessions] },
+  { label: 'Identity providers', to: '/providers', icon: 'globe', permissions: [crudRoutePolicies.providers] },
   {
     label: 'Authentication settings',
     to: '/providers/settings',
     icon: 'settings',
-    match: ['/providers/settings'],
     permissions: [crudRoutePolicies.authenticationSettings],
   },
-  { label: 'Email notifications', to: '/settings/email', icon: 'settings', match: ['/settings/email'], permissions: [crudRoutePolicies.emailSettings] },
-  { label: 'Identity Health Center', to: '/identity-health', icon: 'shield-check', match: ['/identity-health'], permissions: [crudRoutePolicies.identityHealth] },
-  { label: 'Audit', to: '/audit-entries', icon: 'scroll-text', match: ['/audit-entries'], permissions: [crudRoutePolicies.auditEntries] },
+  { label: 'Email notifications', to: '/settings/email', icon: 'settings', permissions: [crudRoutePolicies.emailSettings] },
+  { label: 'Identity Health Center', to: '/identity-health', icon: 'shield-check', permissions: [crudRoutePolicies.identityHealth] },
+  { label: 'Audit', to: '/audit-entries', icon: 'scroll-text', permissions: [crudRoutePolicies.auditEntries] },
 ];
 
 function isActive(pathname: string, item: NavItem): boolean {
@@ -66,7 +63,7 @@ function isActive(pathname: string, item: NavItem): boolean {
   if (item.to === '/') {
     return pathname === '/';
   }
-  return item.match.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+  return pathname === item.to || pathname.startsWith(`${item.to}/`);
 }
 
 export function AppShell() {

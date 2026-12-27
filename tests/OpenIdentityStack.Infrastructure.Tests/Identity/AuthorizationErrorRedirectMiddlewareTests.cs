@@ -313,14 +313,7 @@ public sealed class AuthorizationErrorRedirectMiddlewareTests
         await InvokeAsync(context);
 
         // Assert
-        context.Response.StatusCode.ShouldBe(StatusCodes.Status200OK);
-        context.Response.ContentType.ShouldBe("text/html;charset=UTF-8");
-        context.Response.Headers.Location.ToString().ShouldBeEmpty();
-
-        string body = ReadBody(context);
-        body.ShouldContain($"""<form method="post" action="{RedirectUri}">""");
-        body.ShouldContain("""<input type="hidden" name="error" value="invalid_request"/>""");
-        body.ShouldContain("""<input type="hidden" name="state" value="state-form-post"/>""");
+        AssertFormPost(context, Errors.InvalidRequest, "state-form-post");
     }
 
     [Fact]

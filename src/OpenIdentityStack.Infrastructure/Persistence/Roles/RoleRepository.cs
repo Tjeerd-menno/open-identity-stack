@@ -5,7 +5,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Roles;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Persistence.Roles;
 /// <summary>
 /// EF Core implementation of the role repository.

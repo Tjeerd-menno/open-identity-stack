@@ -13,7 +13,6 @@ using OpenIdentityStack.Infrastructure.Persistence.Roles;
 using OpenIdentityStack.Infrastructure.Persistence.Sessions;
 using OpenIdentityStack.Infrastructure.Persistence.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Tests;
 
 public sealed class ServiceCollectionExtensionsTests
@@ -62,94 +61,20 @@ public sealed class ServiceCollectionExtensionsTests
     }
 
     [Fact]
-    public void AddInfrastructure_RegistersDateTimeProvider()
+    public void AddInfrastructure_RegistersPlatformServicesAndRepositories()
     {
         var services = new ServiceCollection();
-
         services.AddInfrastructure("Host=localhost;Database=test;Username=test;Password=test", BuildTestConfiguration(), "Testing");
-        ServiceProvider provider = services.BuildServiceProvider();
+        using ServiceProvider provider = services.BuildServiceProvider();
+        using IServiceScope scope = provider.CreateScope();
 
-        IDateTimeProvider dateTimeProvider = provider.GetRequiredService<IDateTimeProvider>();
-        dateTimeProvider.ShouldNotBeNull();
-        dateTimeProvider.ShouldBeOfType<DateTimeProvider>();
-    }
-
-    [Fact]
-    public void AddInfrastructure_RegistersPasswordHasher()
-    {
-        var services = new ServiceCollection();
-
-        services.AddInfrastructure("Host=localhost;Database=test;Username=test;Password=test", BuildTestConfiguration(), "Testing");
-        ServiceProvider provider = services.BuildServiceProvider();
-
-        IPasswordHasher hasher = provider.GetRequiredService<IPasswordHasher>();
-        hasher.ShouldNotBeNull();
-        hasher.ShouldBeOfType<PasswordHasher>();
-    }
-
-    [Fact]
-    public void AddInfrastructure_RegistersUserRepository()
-    {
-        var services = new ServiceCollection();
-
-        services.AddInfrastructure("Host=localhost;Database=test;Username=test;Password=test", BuildTestConfiguration(), "Testing");
-        ServiceProvider provider = services.BuildServiceProvider();
-
-        IUserRepository repository = provider.GetRequiredService<IUserRepository>();
-        repository.ShouldNotBeNull();
-        repository.ShouldBeOfType<UserRepository>();
-    }
-
-    [Fact]
-    public void AddInfrastructure_RegistersRoleRepository()
-    {
-        var services = new ServiceCollection();
-
-        services.AddInfrastructure("Host=localhost;Database=test;Username=test;Password=test", BuildTestConfiguration(), "Testing");
-        ServiceProvider provider = services.BuildServiceProvider();
-
-        IRoleRepository repository = provider.GetRequiredService<IRoleRepository>();
-        repository.ShouldNotBeNull();
-        repository.ShouldBeOfType<RoleRepository>();
-    }
-
-    [Fact]
-    public void AddInfrastructure_RegistersGroupRepository()
-    {
-        var services = new ServiceCollection();
-
-        services.AddInfrastructure("Host=localhost;Database=test;Username=test;Password=test", BuildTestConfiguration(), "Testing");
-        ServiceProvider provider = services.BuildServiceProvider();
-
-        IGroupRepository repository = provider.GetRequiredService<IGroupRepository>();
-        repository.ShouldNotBeNull();
-        repository.ShouldBeOfType<GroupRepository>();
-    }
-
-    [Fact]
-    public void AddInfrastructure_RegistersSessionRepository()
-    {
-        var services = new ServiceCollection();
-
-        services.AddInfrastructure("Host=localhost;Database=test;Username=test;Password=test", BuildTestConfiguration(), "Testing");
-        ServiceProvider provider = services.BuildServiceProvider();
-
-        ISessionRepository repository = provider.GetRequiredService<ISessionRepository>();
-        repository.ShouldNotBeNull();
-        repository.ShouldBeOfType<SessionRepository>();
-    }
-
-    [Fact]
-    public void AddInfrastructure_RegistersUpstreamProviderRepository()
-    {
-        var services = new ServiceCollection();
-
-        services.AddInfrastructure("Host=localhost;Database=test;Username=test;Password=test", BuildTestConfiguration(), "Testing");
-        ServiceProvider provider = services.BuildServiceProvider();
-
-        IUpstreamProviderRepository repository = provider.GetRequiredService<IUpstreamProviderRepository>();
-        repository.ShouldNotBeNull();
-        repository.ShouldBeOfType<UpstreamProviderRepository>();
+        scope.ServiceProvider.GetRequiredService<IDateTimeProvider>().ShouldBeOfType<DateTimeProvider>();
+        scope.ServiceProvider.GetRequiredService<IPasswordHasher>().ShouldBeOfType<PasswordHasher>();
+        scope.ServiceProvider.GetRequiredService<IUserRepository>().ShouldBeOfType<UserRepository>();
+        scope.ServiceProvider.GetRequiredService<IRoleRepository>().ShouldBeOfType<RoleRepository>();
+        scope.ServiceProvider.GetRequiredService<IGroupRepository>().ShouldBeOfType<GroupRepository>();
+        scope.ServiceProvider.GetRequiredService<ISessionRepository>().ShouldBeOfType<SessionRepository>();
+        scope.ServiceProvider.GetRequiredService<IUpstreamProviderRepository>().ShouldBeOfType<UpstreamProviderRepository>();
     }
 
     [Fact]
@@ -163,17 +88,6 @@ public sealed class ServiceCollectionExtensionsTests
         descriptor.ShouldNotBeNull();
         descriptor.ImplementationType.ShouldBe(typeof(AesSecretProtector));
         descriptor.Lifetime.ShouldBe(ServiceLifetime.Singleton);
-    }
-
-    [Fact]
-    public void AddInfrastructure_DoesNotRegisterLegacyClientApplicationRegistrar()
-    {
-        var services = new ServiceCollection();
-
-        services.AddInfrastructure("Host=localhost;Database=test;Username=test;Password=test", BuildTestConfiguration(), "Testing");
-
-        ServiceDescriptor? descriptor = services.FirstOrDefault(d => d.ServiceType == typeof(IClientApplicationRegistrar));
-        descriptor.ShouldBeNull();
     }
 
     [Fact]

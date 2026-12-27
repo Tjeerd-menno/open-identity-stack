@@ -2,7 +2,6 @@
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Federation;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Users;
 /// <summary>
 /// Represents a linked identity from an upstream provider.

@@ -29,8 +29,6 @@ public class ManagementWebAppHostFixture : IAsyncLifetime
 {
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
-    private const string DefaultAdminPasswordParameter = "Parameters__default-admin-password";
-    private const string DefaultAdminPassword = "Test1234@Test1234";
 
     // The admin operator the browser signs in as via the real OIDC login flow.
     public const string AdminEmail = "admin@test.com";
@@ -39,7 +37,7 @@ public class ManagementWebAppHostFixture : IAsyncLifetime
 
     public IDistributedApplicationTestingBuilder? Builder { get; private set; }
     public DistributedApplication? App { get; private set; }
-    public HttpClient? ApiClient { get; private set; }
+    public Guid AdminUserId { get; private set; }
     public string? ManagementWebUrl { get; private set; }
     private IPlaywright? Playwright { get; set; }
     private IBrowser? Browser { get; set; }
@@ -47,11 +45,6 @@ public class ManagementWebAppHostFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        EnsureRequiredAspireParameters();
-
-        // Reference the AppHost project type to ensure it's loaded
-        _ = typeof(AppHostProject::Projects.OpenIdentityStack_AppHost);
-
         Builder = await AspireTestApplication.CreateBuilderAsync<AppHostProject::Projects.OpenIdentityStack_AppHost>(includeManagementWeb: true);
             
         App = await Builder.BuildAsync();
@@ -63,11 +56,10 @@ public class ManagementWebAppHostFixture : IAsyncLifetime
         await App.ResourceNotifications.WaitForResourceHealthyAsync("postgres", cts.Token);
         await App.ResourceNotifications.WaitForResourceHealthyAsync("api", cts.Token);
 
-        ApiClient = App.CreateHttpClient("api");
-        ApiClient.Timeout = RequestTimeout;
-        ManagementWebUrl = await GetManagementWebUrlAsync();
+        using HttpClient managementWeb = App.CreateHttpClient("managementweb");
+        ManagementWebUrl = managementWeb.BaseAddress?.ToString() ?? throw new InvalidOperationException("ManagementWeb URL not found");
         await AspireTestApplication.WaitForHttpReadyAsync(
-            App.CreateHttpClient("managementweb"),
+            managementWeb,
             DefaultTimeout,
             "/@vite/client",
             cts.Token);
@@ -112,18 +104,6 @@ public class ManagementWebAppHostFixture : IAsyncLifetime
             "window.$RefreshSig$ = window.$RefreshSig$ || (() => (type) => type);");
     }
 
-    private async Task<string> GetManagementWebUrlAsync()
-    {
-        if (App is null)
-        {
-            throw new InvalidOperationException("App is not initialized.");
-        }
-
-        // Get the managementweb resource and its endpoint
-        HttpClient client = App.CreateHttpClient("managementweb");
-        return client.BaseAddress?.ToString() ?? throw new InvalidOperationException("ManagementWeb URL not found");
-    }
-
     /// <summary>
     /// Seeds test user and OAuth client for authentication tests.
     /// </summary>
@@ -136,8 +116,8 @@ public class ManagementWebAppHostFixture : IAsyncLifetime
 
         // Bootstrap explicit local human authority only in this isolated fixture database.
         // Runtime mutation paths still require fresh human approval and acknowledgement.
-        Guid userId = await TestSeeder.CreateTestUserAsync(AdminEmail, "E2E Admin", AdminPassword);
-        await TestSeeder.BootstrapHumanAdministratorFixtureAsync(userId);
+        AdminUserId = await TestSeeder.CreateTestUserAsync(AdminEmail, "E2E Admin", AdminPassword);
+        await TestSeeder.BootstrapHumanAdministratorFixtureAsync(AdminUserId);
 
         // Public OAuth client the SPA uses for the authorization-code + PKCE login flow.
         string baseUrl = ManagementWebUrl.TrimEnd('/');
@@ -253,9 +233,6 @@ public class ManagementWebAppHostFixture : IAsyncLifetime
         return id;
     }
 
-    public Task<Guid> SeedRoleAsync(string name, string? description = null, IReadOnlyList<string>? permissions = null) =>
-        SeederOrThrow.CreateTestRoleAsync(name, description, permissions);
-
     public Task AssignRoleAsync(Guid userId, Guid roleId) =>
         SeederOrThrow.AssignRoleToUserAsync(userId, roleId);
 
@@ -281,7 +258,6 @@ public class ManagementWebAppHostFixture : IAsyncLifetime
             await Browser.DisposeAsync();
         }
         Playwright?.Dispose();
-        ApiClient?.Dispose();
         if (TestSeeder is not null)
         {
             await TestSeeder.DisposeAsync();
@@ -307,14 +283,6 @@ public class ManagementWebAppHostFixture : IAsyncLifetime
         }
 
         return connectionString;
-    }
-
-    private static void EnsureRequiredAspireParameters()
-    {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(DefaultAdminPasswordParameter)))
-        {
-            Environment.SetEnvironmentVariable(DefaultAdminPasswordParameter, DefaultAdminPassword);
-        }
     }
 
     private static void EnsureChromiumRuntimeIsAvailable(IPlaywright playwright)

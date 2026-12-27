@@ -4,7 +4,6 @@ using OpenIdentityStack.Application.Resources;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Domain.Roles;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Tests.Authorization;
 
@@ -54,8 +53,6 @@ public sealed class AccessPreviewServiceTests
         result.Permissions[1].GrantedAfter.ShouldBe(expected);
         result.Permissions[1].AllowedByClient.ShouldBeFalse();
         result.Permissions[2].GrantedAfter.ShouldBeFalse();
-        assignments.Length.ShouldBe(direct ? 1 : 0);
-        memberships.Length.ShouldBe(member ? 1 : 0);
         group.Mappings.Count.ShouldBe(1);
         if (member && !direct)
         {

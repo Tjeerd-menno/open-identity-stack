@@ -91,11 +91,6 @@ public sealed class StringComparisonAnalyzer : DiagnosticAnalyzer
 
     private static string DescribeParameters(IMethodSymbol target)
     {
-        if (target.Parameters.Length == 0)
-        {
-            return string.Empty;
-        }
-
         string[] names = new string[target.Parameters.Length];
         for (int index = 0; index < target.Parameters.Length; index++)
         {

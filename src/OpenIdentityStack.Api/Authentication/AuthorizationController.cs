@@ -28,7 +28,6 @@ using OpenIdentityStack.Application.Roles.Queries;
 using OpenIdentityStack.Application.Resources;
 using OpenIdentityStack.Application.Users.Queries;
 
-using SharedKernel;
 namespace OpenIdentityStack.Api.Authentication;
 
 /// <summary>
@@ -114,7 +113,7 @@ public class AuthorizationController : Controller
             ? cookieAuthentication.Principal
             : this.User.Identity?.IsAuthenticated == true ? this.User : null;
 
-        DateTimeOffset? authenticationTime = GetAuthenticationTime(cookieAuthentication.Properties, authenticatedUser);
+        DateTimeOffset? authenticationTime = GetAuthenticationTime(authenticatedUser);
         bool isAuthenticated = authenticatedUser?.Identity?.IsAuthenticated == true;
 
         // Check if prompt=login was requested - this forces re-authentication
@@ -227,26 +226,17 @@ public class AuthorizationController : Controller
 
         IReadOnlyList<GroupClaimDto> groupClaims = [];
 
-        // Add role claims (direct + group mapped)
-        if (userId is { } resolvedUserId)
+        Result<TokenPermissionSnapshotResult> rolesResult = await this.tokenPermissionSnapshot.GetAsync(userId.Value);
+        if (rolesResult.IsSuccess)
         {
-            Result<TokenPermissionSnapshotResult> rolesResult = await this.tokenPermissionSnapshot.GetAsync(resolvedUserId);
-            if (rolesResult.IsSuccess)
-            {
-                foreach (RoleDto role in rolesResult.Value.Roles)
-                {
-                    roleNames.Add(role.Name);
-                }
+            roleNames.AddRange(rolesResult.Value.Roles.Select(role => role.Name));
+            userPermissions = rolesResult.Value.Permissions;
+        }
 
-                userPermissions = rolesResult.Value.Permissions;
-            }
-
-            // 2. Group Claims
-            Result<IReadOnlyList<GroupClaimDto>> groupClaimsResult = await this.getGroupClaimsForUserQueryHandler.HandleAsync(resolvedUserId);
-             if (groupClaimsResult.IsSuccess)
-             {
-                 groupClaims = groupClaimsResult.Value;
-             }
+        Result<IReadOnlyList<GroupClaimDto>> groupClaimsResult = await this.getGroupClaimsForUserQueryHandler.HandleAsync(userId.Value);
+        if (groupClaimsResult.IsSuccess)
+        {
+            groupClaims = groupClaimsResult.Value;
         }
 
         Result<ResourceTokenProjection> resourceAccess = await this.ProjectResourcesAsync(request, request.GetScopes(), userId, userPermissions: userPermissions);
@@ -354,23 +344,12 @@ public class AuthorizationController : Controller
         string clientName = await this.applicationManager.GetDisplayNameAsync(client, this.HttpContext.RequestAborted)
             ?? request.ClientId!;
         var parameters = new List<KeyValuePair<string, string>>();
-        foreach (KeyValuePair<string, Microsoft.Extensions.Primitives.StringValues> item in this.Request.Query)
+        foreach (KeyValuePair<string, StringValues> item in form is null ? this.Request.Query : this.Request.Query.Concat(form))
         {
             if (item.Key is consentActionField or consentTicketField or "__RequestVerificationToken") { continue; }
             foreach (string? value in item.Value)
             {
                 parameters.Add(new KeyValuePair<string, string>(item.Key, value ?? string.Empty));
-            }
-        }
-        if (form is not null)
-        {
-            foreach (KeyValuePair<string, Microsoft.Extensions.Primitives.StringValues> item in form)
-            {
-                if (item.Key is consentActionField or consentTicketField or "__RequestVerificationToken") { continue; }
-                foreach (string? value in item.Value)
-                {
-                    parameters.Add(new KeyValuePair<string, string>(item.Key, value ?? string.Empty));
-                }
             }
         }
         return this.View("~/Authentication/Views/Consent.cshtml", new ConsentViewModel(
@@ -599,7 +578,7 @@ public class AuthorizationController : Controller
                     }));
             }
 
-            DateTimeOffset? authenticationTime = GetAuthenticationTime(result.Properties, result.Principal!);
+            DateTimeOffset? authenticationTime = GetAuthenticationTime(result.Principal);
             ImmutableArray<string> scopes = request.GetScopes().IsEmpty ? result.Principal!.GetScopes() : request.GetScopes();
             if (scopes.Any(scope => !result.Principal!.HasScope(scope)))
             {
@@ -903,14 +882,9 @@ public class AuthorizationController : Controller
         }
     }
 
-    private static DateTimeOffset? GetAuthenticationTime(AuthenticationProperties? properties, ClaimsPrincipal? principal)
+    private static DateTimeOffset? GetAuthenticationTime(ClaimsPrincipal? principal)
     {
-        return principal is null ? null : GetAuthenticationTime(principal);
-    }
-
-    private static DateTimeOffset? GetAuthenticationTime(ClaimsPrincipal principal)
-    {
-        string? rawValue = principal.FindFirstValue(Claims.AuthenticationTime);
+        string? rawValue = principal?.FindFirstValue(Claims.AuthenticationTime);
         if (string.IsNullOrWhiteSpace(rawValue))
         {
             return null;

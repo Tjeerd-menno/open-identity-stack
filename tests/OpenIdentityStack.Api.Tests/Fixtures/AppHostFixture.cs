@@ -57,6 +57,8 @@ public class AppHostFixture : IAsyncLifetime
 
     public HttpClient? HttpClient { get; private set; }
     private OpenIdentityStackTestSeeder? TestSeeder { get; set; }
+    private OpenIdentityStackTestSeeder SeederOrThrow =>
+        this.TestSeeder ?? throw new InvalidOperationException("TestSeeder is not initialized.");
 
     public async ValueTask InitializeAsync()
     {
@@ -94,27 +96,20 @@ public class AppHostFixture : IAsyncLifetime
     /// <param name="allowedGrantTypes">Optional grant types (defaults to client_credentials).</param>
     /// <param name="redirectUris">Optional redirect URIs for authorization code flow.</param>
     /// <param name="postLogoutRedirectUris">Optional registered post-logout redirect URIs.</param>
-    public async Task CreateServiceAccountAsync(
+    public Task CreateServiceAccountAsync(
         string clientId,
         string clientSecret,
         IReadOnlyList<string>? allowedScopes = null,
         IReadOnlyList<string>? allowedGrantTypes = null,
         IReadOnlyList<string>? redirectUris = null,
-        IReadOnlyList<string>? postLogoutRedirectUris = null)
-    {
-        if (this.TestSeeder is null)
-        {
-            throw new InvalidOperationException("TestSeeder is not initialized.");
-        }
-
-        await this.TestSeeder.CreateServiceAccountAsync(
+        IReadOnlyList<string>? postLogoutRedirectUris = null) =>
+        this.SeederOrThrow.CreateServiceAccountAsync(
             clientId,
             clientSecret,
             allowedScopes,
             allowedGrantTypes,
             redirectUris,
             postLogoutRedirectUris);
-    }
 
     /// <summary>
     /// Obtains an access token for a service account using client credentials flow.
@@ -164,7 +159,7 @@ public class AppHostFixture : IAsyncLifetime
         IReadOnlyList<string>? administrativePermissions = null)
     {
         await this.CreateServiceAccountAsync(clientId, clientSecret, allowedScopes ?? [scope]);
-        if (scope == "ois.admin") { await this.TestSeeder!.GrantAdministrativeFixtureAccessAsync(clientId); }
+        if (scope == "ois.admin") { await this.SeederOrThrow.GrantAdministrativeFixtureAccessAsync(clientId); }
         if (administrativePermissions is not null)
         {
             await this.ExecuteDbContextAsync(async db =>
@@ -253,19 +248,12 @@ public class AppHostFixture : IAsyncLifetime
         return await provider.GetOpenApiDocumentAsync(TestContext.Current.CancellationToken);
     }
 
-    public async Task<Guid> CreateSessionAsync(
+    public Task<Guid> CreateSessionAsync(
         Guid userId,
         string? ipAddress = null,
         string? userAgent = null,
-        int? durationMinutes = null)
-    {
-        if (this.TestSeeder is null)
-        {
-            throw new InvalidOperationException("TestSeeder is not initialized.");
-        }
-
-        return await this.TestSeeder.CreateSessionAsync(userId, ipAddress, userAgent, durationMinutes);
-    }
+        int? durationMinutes = null) =>
+        this.SeederOrThrow.CreateSessionAsync(userId, ipAddress, userAgent, durationMinutes);
 
     public Task<string> CreateSessionMonitoringCookieAsync(Guid userId, Guid sessionId)
     {
@@ -282,97 +270,48 @@ public class AppHostFixture : IAsyncLifetime
             DateTimeOffset.UtcNow.AddHours(1)));
     }
 
-    public async Task ValidateUserCredentialsAsync(string email, string password)
-    {
-        if (this.TestSeeder is null)
-        {
-            throw new InvalidOperationException("TestSeeder is not initialized.");
-        }
-
-        await this.TestSeeder.ValidateUserCredentialsAsync(email, password);
-    }
+    public Task ValidateUserCredentialsAsync(string email, string password) =>
+        this.SeederOrThrow.ValidateUserCredentialsAsync(email, password);
 
     /// <summary>
     /// Creates a test user via the test seeding API.
     /// </summary>
-    internal Task CreatePlaygroundClientAsync() => this.TestSeeder!.CreatePublicClientAsync(
+    internal Task CreatePlaygroundClientAsync() => this.SeederOrThrow.CreatePublicClientAsync(
         "ois-playground", "Playground", ["https://issuer.example.com/playground/callback"], allowedScopes: ["openid", "profile"]);
 
-    public async Task<Guid> CreateTestUserAsync(
+    public Task<Guid> CreateTestUserAsync(
         string email,
         string displayName,
         string password,
-        OpenIdentityStack.Domain.Users.UserProfileData? profile = null)
-    {
-        if (this.TestSeeder is null)
-        {
-            throw new InvalidOperationException("TestSeeder is not initialized.");
-        }
+        OpenIdentityStack.Domain.Users.UserProfileData? profile = null) =>
+        this.SeederOrThrow.CreateTestUserAsync(email, displayName, password, profile);
 
-        return await this.TestSeeder.CreateTestUserAsync(email, displayName, password, profile);
-    }
-
-    public async Task DisableUserAsync(Guid userId, string reason = "Test disabled user")
-    {
-        if (this.TestSeeder is null)
-        {
-            throw new InvalidOperationException("TestSeeder is not initialized.");
-        }
-
-        await this.TestSeeder.DisableUserAsync(userId, reason);
-    }
+    public Task DisableUserAsync(Guid userId, string reason = "Test disabled user") =>
+        this.SeederOrThrow.DisableUserAsync(userId, reason);
 
     /// <summary>
     /// Creates a test role via the test seeding API.
     /// </summary>
-    public async Task<Guid> CreateTestRoleAsync(string name, string? description = null)
-    {
-        if (this.TestSeeder is null)
-        {
-            throw new InvalidOperationException("TestSeeder is not initialized.");
-        }
-
-        return await this.TestSeeder.CreateTestRoleAsync(name, description);
-    }
+    public Task<Guid> CreateTestRoleAsync(string name, string? description = null) =>
+        this.SeederOrThrow.CreateTestRoleAsync(name, description);
 
     /// <summary>
     /// Assigns a role to a user via the test seeding API.
     /// </summary>
-    public async Task AssignRoleToUserAsync(Guid userId, Guid roleId)
-    {
-        if (this.TestSeeder is null)
-        {
-            throw new InvalidOperationException("TestSeeder is not initialized.");
-        }
-
-        await this.TestSeeder.AssignRoleToUserAsync(userId, roleId);
-    }
+    public Task AssignRoleToUserAsync(Guid userId, Guid roleId) =>
+        this.SeederOrThrow.AssignRoleToUserAsync(userId, roleId);
 
     /// <summary>
     /// Gets the effective roles for a user via the test seeding API.
     /// </summary>
-    public async Task<IReadOnlyList<(Guid Id, string Name, string DisplayName)>> GetUserRolesAsync(Guid userId)
-    {
-        if (this.TestSeeder is null)
-        {
-            throw new InvalidOperationException("TestSeeder is not initialized.");
-        }
-
-        return await this.TestSeeder.GetUserRolesAsync(userId);
-    }
+    public Task<IReadOnlyList<(Guid Id, string Name, string DisplayName)>> GetUserRolesAsync(Guid userId) =>
+        this.SeederOrThrow.GetUserRolesAsync(userId);
 
     /// <summary>
     /// Verifies/activates a user via the test seeding API.
     /// </summary>
-    public async Task VerifyUserAsync(Guid userId)
-    {
-        if (this.TestSeeder is null)
-        {
-            throw new InvalidOperationException("TestSeeder is not initialized.");
-        }
-
-        await this.TestSeeder.VerifyUserAsync(userId);
-    }
+    public Task VerifyUserAsync(Guid userId) =>
+        this.SeederOrThrow.VerifyUserAsync(userId);
 
     public async ValueTask DisposeAsync()
     {

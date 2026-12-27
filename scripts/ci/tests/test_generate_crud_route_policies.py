@@ -2,13 +2,16 @@
 
 import importlib.util
 from pathlib import Path
+import sys
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "generate-crud-route-policies.py"
 SPEC = importlib.util.spec_from_file_location("generate_crud_route_policies", SCRIPT)
 GENERATOR = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(GENERATOR)
+with patch.object(sys, "path", [str(SCRIPT.parent), *sys.path]):
+    SPEC.loader.exec_module(GENERATOR)
 
 EXPORTS = {
     "Permissions.Users.Read": "usersRead",
@@ -44,6 +47,19 @@ def policy(source: str, group: str, template: str) -> str:
 
 
 class EndpointPolicyTests(unittest.TestCase):
+    def test_permission_exports_reject_empty_input_and_name_collisions(self):
+        with self.assertRaisesRegex(SystemExit, "No permission constants"):
+            GENERATOR.parse_constants("")
+        with self.assertRaisesRegex(SystemExit, "not unique"):
+            GENERATOR.parse_constants("""
+                public static class Permissions {
+                    public const string UsersRead = "first";
+                    public static class Users {
+                        public const string Read = "second";
+                    }
+                }
+            """)
+
     def test_endpoint_policy_without_leading_slash(self):
         self.assertEqual(policy(ENDPOINT_POLICY, "api/admin/users", ""), "usersRead")
 

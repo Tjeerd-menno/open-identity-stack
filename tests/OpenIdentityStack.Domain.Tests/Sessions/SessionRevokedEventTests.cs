@@ -1,7 +1,6 @@
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Sessions;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Sessions;
 
 public sealed class SessionRevokedEventTests

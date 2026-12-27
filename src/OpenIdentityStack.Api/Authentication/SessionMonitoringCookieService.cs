@@ -7,7 +7,6 @@ using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Api.Serialization;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Sessions;
-using SharedKernel;
 
 namespace OpenIdentityStack.Api.Authentication;
 
@@ -52,31 +51,13 @@ public sealed class SessionMonitoringCookieService : ISessionMonitoringCookieSer
     public string? GetRateLimitPartitionKey(string? value)
     {
         return this.TryReadProtectedPayload(value, out SessionMonitoringCookiePayload payload)
-            && payload.Version == currentVersion
-            && payload.UserId != Guid.Empty
-            && payload.SessionId != Guid.Empty
-            && payload.ExpiresUtc > this.clock.UtcNow
-                ? payload.SessionId.ToString("N")
-                : null;
+            ? payload.SessionId.ToString("N")
+            : null;
     }
 
     public async Task<bool> IsCurrentAsync(string? value, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
-        }
-
         if (!this.TryReadProtectedPayload(value, out SessionMonitoringCookiePayload payload))
-        {
-            return false;
-        }
-
-        if (payload is null
-            || payload.Version != currentVersion
-            || payload.UserId == Guid.Empty
-            || payload.SessionId == Guid.Empty
-            || payload.ExpiresUtc <= this.clock.UtcNow)
         {
             return false;
         }
@@ -105,7 +86,11 @@ public sealed class SessionMonitoringCookieService : ISessionMonitoringCookieSer
             SessionMonitoringCookiePayload? candidate = JsonSerializer.Deserialize<SessionMonitoringCookiePayload>(
                 this.protector.Unprotect(value),
                 ApiJsonContext.Default.SessionMonitoringCookiePayload);
-            if (candidate is null)
+            if (candidate is null
+                || candidate.Version != currentVersion
+                || candidate.UserId == Guid.Empty
+                || candidate.SessionId == Guid.Empty
+                || candidate.ExpiresUtc <= this.clock.UtcNow)
             {
                 return false;
             }

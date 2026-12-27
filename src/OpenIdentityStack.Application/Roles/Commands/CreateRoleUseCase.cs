@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.Authorization;
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Roles;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Roles.Commands;
 /// <summary>
 /// Use case interface for creating roles.

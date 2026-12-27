@@ -2,7 +2,6 @@
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Roles;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Roles;
 /// <summary>
 /// Unit tests for the RoleAssignment entity.
@@ -79,65 +78,6 @@ public sealed class RoleAssignmentTests
         result.Value.UserId.ShouldBe(userId);
         result.Value.RoleId.ShouldBe(roleId);
         result.Value.AssignedAt.ShouldBeGreaterThanOrEqualTo(beforeCreate);
-    }
-
-    #endregion
-
-    #region Matches Tests
-
-    [Fact]
-    public void Matches_WithSameUserAndRole_ReturnsTrue()
-    {
-        // Arrange
-        var userId = UserId.Create();
-        var roleId = RoleId.Create();
-        RoleAssignment assignment = RoleAssignment.Create(userId, roleId, DateTimeOffset.UtcNow).Value;
-
-        // Act & Assert
-        assignment.Matches(userId, roleId).ShouldBeTrue();
-    }
-
-    [Fact]
-    public void Matches_WithDifferentUser_ReturnsFalse()
-    {
-        // Arrange
-        var userId = UserId.Create();
-        var otherUserId = UserId.Create();
-        var roleId = RoleId.Create();
-        RoleAssignment assignment = RoleAssignment.Create(userId, roleId, DateTimeOffset.UtcNow).Value;
-
-        // Act & Assert
-        assignment.Matches(otherUserId, roleId).ShouldBeFalse();
-    }
-
-    [Fact]
-    public void Matches_WithDifferentRole_ReturnsFalse()
-    {
-        // Arrange
-        var userId = UserId.Create();
-        var roleId = RoleId.Create();
-        var otherRoleId = RoleId.Create();
-        RoleAssignment assignment = RoleAssignment.Create(userId, roleId, DateTimeOffset.UtcNow).Value;
-
-        // Act & Assert
-        assignment.Matches(userId, otherRoleId).ShouldBeFalse();
-    }
-
-    #endregion
-
-    #region Equality Tests
-
-    [Fact]
-    public void Equals_WithSameUserAndRole_ReturnsTrue()
-    {
-        // Arrange
-        var userId = UserId.Create();
-        var roleId = RoleId.Create();
-        RoleAssignment assignment1 = RoleAssignment.Create(userId, roleId, DateTimeOffset.UtcNow).Value;
-        RoleAssignment assignment2 = RoleAssignment.Create(userId, roleId, DateTimeOffset.UtcNow.AddHours(1)).Value;
-
-        // Act & Assert - should be equal based on userId + roleId
-        assignment1.Matches(assignment2.UserId, assignment2.RoleId).ShouldBeTrue();
     }
 
     #endregion

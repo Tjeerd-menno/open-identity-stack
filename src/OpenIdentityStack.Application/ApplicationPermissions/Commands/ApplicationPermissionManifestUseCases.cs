@@ -4,7 +4,6 @@ using OpenIdentityStack.Application.ApplicationPermissions;
 using OpenIdentityStack.Application.ApplicationPermissions.Dtos;
 using OpenIdentityStack.Application.ApplicationPermissions.Validators;
 using OpenIdentityStack.Domain.ApplicationPermissions;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.ApplicationPermissions.Commands;
 
@@ -346,11 +345,10 @@ public sealed class ApplicationPermissionManifestUseCases
             .Cast<ApplicationPermission>()
             .ToList();
 
-        var remainingAfterRemoval = activePermissions.Except(removals).ToList();
         var collapsedWildcards = removals
             .Select(permission => permission.PermissionKey.Split(':', 2)[0])
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Where(resource => !remainingAfterRemoval.Any(permission => permission.PermissionKey.StartsWith($"{resource}:", StringComparison.OrdinalIgnoreCase)))
+            .Where(resource => !requestedKeys.Any(key => key.StartsWith($"{resource}:", StringComparison.OrdinalIgnoreCase)))
             .Select(resource => $"{application.ApplicationIdentifier}:{resource}:*")
             .ToList();
 
@@ -421,21 +419,6 @@ public sealed class ApplicationPermissionManifestUseCases
         if (coreComparison != 0)
         {
             return coreComparison;
-        }
-
-        if (parsedLeft.Prerelease is null && parsedRight.Prerelease is null)
-        {
-            return 0;
-        }
-
-        if (parsedLeft.Prerelease is null)
-        {
-            return 1;
-        }
-
-        if (parsedRight.Prerelease is null)
-        {
-            return -1;
         }
 
         return CompareSemVerPreRelease(parsedLeft.Prerelease, parsedRight.Prerelease);

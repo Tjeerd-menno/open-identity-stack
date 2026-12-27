@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.Federation.Commands;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Federation;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Federation;
 /// <summary>
 /// Unit tests for the UpdateProviderUseCase.
@@ -11,13 +10,13 @@ namespace OpenIdentityStack.Application.Tests.Federation;
 public sealed class UpdateProviderUseCaseTests
 {
     private readonly IUpstreamProviderRepository _providerRepository;
+    private readonly ISecretProtector _secretProtector = Substitute.For<ISecretProtector>();
     private readonly UpdateProviderUseCase _useCase;
-    private static readonly DateTimeOffset TestTime = new(2024, 1, 15, 10, 30, 0, TimeSpan.Zero);
 
     public UpdateProviderUseCaseTests()
     {
         this._providerRepository = Substitute.For<IUpstreamProviderRepository>();
-        this._useCase = new UpdateProviderUseCase(this._providerRepository);
+        this._useCase = new UpdateProviderUseCase(this._providerRepository, this._secretProtector);
     }
 
     [Fact]
@@ -111,11 +110,12 @@ public sealed class UpdateProviderUseCaseTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_UpdateClientSecret_Succeeds()
+    public async Task ExecuteAsync_UpdateClientSecret_StoresProtectedValue()
     {
         // Arrange
         UpstreamProvider provider = CreateTestProvider();
         var command = new UpdateProviderCommand(provider.Id.Value, ClientSecret: "new-secret");
+        this._secretProtector.Protect("new-secret").Returns("protected-value");
 
         this._providerRepository.GetByIdAsync(provider.Id, Arg.Any<CancellationToken>())
             .Returns(provider);
@@ -125,7 +125,24 @@ public sealed class UpdateProviderUseCaseTests
 
         // Assert
         result.IsSuccess.ShouldBeTrue();
+        provider.ClientSecret.ShouldBe("protected-value");
         await this._providerRepository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_SecretProtectionFails_PreservesExistingSecretWithoutSaving()
+    {
+        UpstreamProvider provider = CreateTestProvider();
+        provider.SetClientSecret("previous-protected-value");
+        this._providerRepository.GetByIdAsync(provider.Id, Arg.Any<CancellationToken>()).Returns(provider);
+        this._secretProtector.Protect("new-secret").Returns(_ => throw new InvalidOperationException());
+
+        Result<UpdateProviderResult> result = await this._useCase.ExecuteAsync(
+            new UpdateProviderCommand(provider.Id.Value, ClientSecret: "new-secret"));
+
+        result.Error.Code.ShouldBe("Failure.Federation.ProviderSecretProtectionFailed");
+        provider.ClientSecret.ShouldBe("previous-protected-value");
+        await this._providerRepository.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]

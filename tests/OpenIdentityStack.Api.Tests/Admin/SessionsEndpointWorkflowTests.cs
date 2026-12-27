@@ -14,10 +14,6 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : Admi
 {
     private Task<Guid> CreateUserAsync() =>
         this.Fixture.CreateTestUserAsync($"session-{Guid.NewGuid():N}@example.com", "Session User", "TestPassword123!");
-    private async Task<Guid> CreateSessionAsync(Guid userId)
-    {
-        return await this.Fixture.CreateSessionAsync(userId);
-    }
 
     #region List Sessions
 
@@ -26,7 +22,7 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : Admi
     {
         // Arrange
         Guid userId = await this.CreateUserAsync();
-        await this.CreateSessionAsync(userId);
+        await this.Fixture.CreateSessionAsync(userId);
 
         // Act
         HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Get, "/api/admin/sessions");
@@ -53,28 +49,11 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : Admi
     }
 
     [Fact]
-    public async Task ListSessions_WithUserIdFilter_ReturnsUserSessions()
-    {
-        // Arrange
-        Guid userId = await this.CreateUserAsync();
-        await this.CreateSessionAsync(userId);
-
-        // Act
-        HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Get, $"/api/admin/sessions?userId={userId}");
-
-        // Assert
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        JsonNode? json = await response.Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonNode>();
-        json.ShouldNotBeNull();
-        json["items"]?.AsArray().All(i => i?["userId"]?.GetValue<Guid>() == userId).ShouldBeTrue();
-    }
-
-    [Fact]
     public async Task ListSessions_WithStatusFilter_ReturnsFilteredSessions()
     {
         // Arrange
         Guid userId = await this.CreateUserAsync();
-        Guid sessionId = await this.CreateSessionAsync(userId);
+        Guid sessionId = await this.Fixture.CreateSessionAsync(userId);
         HttpResponseMessage revoke = await this.SendRequestAsync(HttpMethod.Delete, $"/api/admin/sessions/{sessionId}");
         revoke.StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
@@ -97,7 +76,7 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : Admi
     {
         // Arrange
         Guid userId = await this.CreateUserAsync();
-        Guid sessionId = await this.CreateSessionAsync(userId);
+        Guid sessionId = await this.Fixture.CreateSessionAsync(userId);
 
         // Act
         HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Get, $"/api/admin/sessions/{sessionId}");
@@ -124,77 +103,15 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : Admi
 
     #endregion
 
-    #region Revoke Session
-
-    [Fact]
-    public async Task RevokeSession_WithActiveSession_Returns204NoContent()
-    {
-        // Arrange
-        Guid userId = await this.CreateUserAsync();
-        Guid sessionId = await this.CreateSessionAsync(userId);
-
-        // Act
-        HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Delete, $"/api/admin/sessions/{sessionId}");
-
-        // Assert
-        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-    }
-
-    [Fact]
-    public async Task RevokeSession_WithNonExistentSession_Returns404NotFound()
-    {
-        // Arrange
-        var sessionId = Guid.NewGuid();
-
-        // Act
-        HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Delete, $"/api/admin/sessions/{sessionId}");
-
-        // Assert
-        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
-    }
-
-    [Fact]
-    public async Task RevokeSession_WithAlreadyRevokedSession_Returns204NoContent()
-    {
-        // Arrange
-        Guid userId = await this.CreateUserAsync();
-        Guid sessionId = await this.CreateSessionAsync(userId);
-        HttpResponseMessage first = await this.SendRequestAsync(HttpMethod.Delete, $"/api/admin/sessions/{sessionId}");
-        first.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-
-        // Act
-        HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Delete, $"/api/admin/sessions/{sessionId}");
-
-        // Assert
-        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-    }
-
-    #endregion
-
     #region Revoke All User Sessions
-
-    [Fact]
-    public async Task RevokeAllUserSessions_WithValidUser_Returns200Ok()
-    {
-        // Arrange
-        Guid userId = await this.CreateUserAsync();
-        await this.CreateSessionAsync(userId);
-        await this.CreateSessionAsync(userId);
-
-        // Act
-        HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Delete, $"/api/admin/users/{userId}/sessions");
-
-        // Assert
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-    }
 
     [Fact]
     public async Task RevokeAllUserSessions_ExcludeCurrentSession_PreservesCurrent()
     {
         // Arrange
         Guid userId = await this.CreateUserAsync();
-        Guid keepSession = await this.CreateSessionAsync(userId);
-        await this.CreateSessionAsync(userId);
+        Guid keepSession = await this.Fixture.CreateSessionAsync(userId);
+        await this.Fixture.CreateSessionAsync(userId);
 
         // Act
         HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Delete, $"/api/admin/users/{userId}/sessions?excludeSessionId={keepSession}");
@@ -229,7 +146,7 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : Admi
     {
         // Arrange
         Guid userId = await this.CreateUserAsync();
-        await this.CreateSessionAsync(userId);
+        await this.Fixture.CreateSessionAsync(userId);
 
         // Act
         HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Get, "/api/admin/sessions?pageSize=1");

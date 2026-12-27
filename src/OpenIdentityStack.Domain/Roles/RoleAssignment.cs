@@ -1,7 +1,6 @@
 
 using OpenIdentityStack.Domain.Common;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Roles;
 /// <summary>
 /// Represents the assignment of a role to a user.
@@ -77,16 +76,5 @@ public sealed class RoleAssignment
     public static Result<RoleAssignment> ForUser(UserId userId, RoleId roleId)
     {
         return Create(userId, roleId, DateTimeOffset.UtcNow);
-    }
-
-    /// <summary>
-    /// Checks if this assignment matches the given user and role IDs.
-    /// </summary>
-    /// <param name="userId">The user ID to match.</param>
-    /// <param name="roleId">The role ID to match.</param>
-    /// <returns>True if both IDs match.</returns>
-    public bool Matches(UserId userId, RoleId roleId)
-    {
-        return this.UserId == userId && this.RoleId == roleId;
     }
 }

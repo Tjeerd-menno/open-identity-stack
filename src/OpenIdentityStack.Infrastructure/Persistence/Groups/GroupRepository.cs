@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Groups;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Persistence.Groups;
 
 internal sealed class GroupRepository : IGroupRepository
@@ -32,16 +31,6 @@ internal sealed class GroupRepository : IGroupRepository
             .Include(g => g.Mappings)
             .AsSplitQuery()
             .FirstOrDefaultAsync(g => g.Id == id, cancellationToken);
-    }
-
-    public async Task<Group?> GetByNameAsync(string name, CancellationToken cancellationToken = default)
-    {
-        // Case-insensitive comparison? 
-        return await this.dbContext.Groups
-            .Include(g => g.Memberships)
-            .Include(g => g.Mappings)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(g => g.Name == name, cancellationToken);
     }
 
     public async Task<bool> ExistsByNameAsync(string name, CancellationToken cancellationToken = default)

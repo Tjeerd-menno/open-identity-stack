@@ -1,6 +1,5 @@
 using OpenIdentityStack.Application.Common;
 using OpenIdentityStack.Domain.Applications;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Applications.Queries;
 

@@ -1,5 +1,3 @@
-using SharedKernel;
-
 namespace OpenIdentityStack.Application.Applications.Commands;
 
 public sealed record ValidateApplicationClientCredentialsCommand(

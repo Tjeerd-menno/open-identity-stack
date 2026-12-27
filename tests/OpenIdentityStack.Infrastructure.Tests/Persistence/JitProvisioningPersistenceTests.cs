@@ -9,7 +9,6 @@ using OpenIdentityStack.Infrastructure.Audit;
 using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Persistence.Federation;
 using OpenIdentityStack.Infrastructure.Persistence.Users;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Persistence;
 
@@ -46,7 +45,7 @@ public sealed class JitProvisioningPersistenceTests
         await using OpenIdentityStackDbContext attempt = database.CreateContext();
         await using OpenIdentityStackDbContext administrator = database.CreateContext();
         UpstreamProvider stale = await attempt.UpstreamProviders.SingleAsync();
-        User user = User.CreateFederated("person@example.com", "Person", new TestClock()).Value;
+        User user = User.CreateFederated("person@example.com", "Person", new DateTimeProvider()).Value;
         user.LinkUpstreamIdentity(stale.Id, stale.Name, "subject", user.Email);
         attempt.Users.Add(user);
         UpstreamProvider current = await administrator.UpstreamProviders.SingleAsync();
@@ -61,7 +60,7 @@ public sealed class JitProvisioningPersistenceTests
         await administrator.SaveChangesAsync();
 
         var persistence = new JitProvisioningPersistence(attempt,
-            new AuditLogService(NullLogger<AuditLogService>.Instance, attempt, new TestClock()));
+            new AuditLogService(NullLogger<AuditLogService>.Instance, attempt, new DateTimeProvider()));
         Result result = await persistence.CommitAsync(user.Id, stale.Id, true);
 
         result.IsFailure.ShouldBeTrue();
@@ -127,7 +126,7 @@ public sealed class JitProvisioningPersistenceTests
             BEGIN SELECT RAISE(ABORT, 'injected audit insertion failure'); END;
             """);
         var useCase = new CreateProviderUseCase(new UpstreamProviderRepository(attempt), Substitute.For<IEnvironmentProvider>(),
-            Substitute.For<ISecretProtector>(), new AuditLogService(NullLogger<AuditLogService>.Instance, attempt, new TestClock()));
+            Substitute.For<ISecretProtector>(), new AuditLogService(NullLogger<AuditLogService>.Instance, attempt, new DateTimeProvider()));
         await Should.ThrowAsync<DbUpdateException>(() => useCase.ExecuteAsync(
             new CreateProviderCommand("audited-new-provider", "Provider", "https://new.example", "client", null, null, ActorId: "operator")));
         await using OpenIdentityStackDbContext read = database.CreateContext();
@@ -147,7 +146,8 @@ public sealed class JitProvisioningPersistenceTests
             """);
         UpstreamProvider provider = await attempt.UpstreamProviders.SingleAsync();
         var useCase = new UpdateProviderUseCase(new UpstreamProviderRepository(attempt),
-            audit: new AuditLogService(NullLogger<AuditLogService>.Instance, attempt, new TestClock()));
+            Substitute.For<ISecretProtector>(),
+            audit: new AuditLogService(NullLogger<AuditLogService>.Instance, attempt, new DateTimeProvider()));
         await Should.ThrowAsync<DbUpdateException>(() => useCase.ExecuteAsync(
             new UpdateProviderCommand(provider.Id.Value, JitProvisioningEnabled: false, ActorId: "operator")));
         await using OpenIdentityStackDbContext read = database.CreateContext();
@@ -279,14 +279,8 @@ public sealed class JitProvisioningPersistenceTests
     }
     private static JitProvisionUserUseCase CreateUseCase(OpenIdentityStackDbContext db, IUserRepository? users = null, IAuditLog? audit = null) =>
         new(users ?? new UserRepository(db), new UpstreamProviderRepository(db),
-            new AuditLogService(NullLogger<AuditLogService>.Instance, db, new TestClock()),
-            new JitProvisioningPersistence(db, audit ?? new AuditLogService(NullLogger<AuditLogService>.Instance, db, new TestClock())));
-
-    private sealed class TestClock : IDateTimeProvider
-    {
-        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
-        public DateTimeOffset Now => DateTimeOffset.Now;
-    }
+            new AuditLogService(NullLogger<AuditLogService>.Instance, db, new DateTimeProvider()),
+            new JitProvisioningPersistence(db, audit ?? new AuditLogService(NullLogger<AuditLogService>.Instance, db, new DateTimeProvider())));
 
     private sealed class TestDatabase : IAsyncDisposable
     {

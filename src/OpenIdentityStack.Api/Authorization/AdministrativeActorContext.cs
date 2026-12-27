@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
 using OpenIdentityStack.Application.Abstractions;
-using SharedKernel;
 
 namespace OpenIdentityStack.Api.Authorization;
 

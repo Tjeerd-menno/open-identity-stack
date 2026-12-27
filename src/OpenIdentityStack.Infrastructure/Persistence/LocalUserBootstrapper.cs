@@ -4,7 +4,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Roles;
 using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Infrastructure.Audit;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Persistence;
 

@@ -5,7 +5,6 @@ using OpenIdentityStack.Application.Roles.Queries;
 using OpenIdentityStack.Application.Users.Queries;
 using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Domain.Roles;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Resources;
 

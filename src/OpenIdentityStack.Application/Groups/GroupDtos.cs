@@ -1,6 +1,5 @@
 using OpenIdentityStack.Domain.Groups;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Groups;
 
 public record CreateGroupRequest(
@@ -21,18 +20,13 @@ public record GroupResponse(
 
 public record GroupListResponse(
     IEnumerable<GroupResponse> Items,
-    string? NextPageToken);
-
-public record AddGroupMemberRequest(
-    Guid UserId);
-
-public record CreateGroupMappingRequest(
-    MappingType MappingType,
-    Guid? TargetRoleId,
-    string? ClaimType,
-    string? ClaimValue,
-    TokenTarget TokenTarget,
-    int? Priority);
+    int Page,
+    int PageSize,
+    int TotalCount,
+    string? NextPageToken)
+{
+    public int TotalPages => this.PageSize > 0 ? (int)Math.Ceiling((double)this.TotalCount / this.PageSize) : 0;
+}
 
 public record GroupMappingResponse(
     Guid Id,

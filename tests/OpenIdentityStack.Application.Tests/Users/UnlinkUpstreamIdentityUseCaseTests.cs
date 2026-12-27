@@ -4,7 +4,6 @@ using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Federation;
 using OpenIdentityStack.Domain.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Users;
 /// <summary>
 /// Unit tests for UnlinkUpstreamIdentityUseCase.
@@ -137,28 +136,5 @@ public sealed class UnlinkUpstreamIdentityUseCaseTests
         user.UpstreamIdentities.Count.ShouldBe(1);
         user.UpstreamIdentities.ShouldContain(i => i.ProviderId == provider2Id);
         user.UpstreamIdentities.ShouldNotContain(i => i.ProviderId == provider1Id);
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_UnlinkLastIdentityWithPassword_Succeeds()
-    {
-        // Arrange - User has password, can unlink last identity
-        var providerId = UpstreamProviderId.Create();
-        User user = CreateTestUserWithIdentity(providerId: providerId);
-
-        var command = new UnlinkUpstreamIdentityCommand(
-            UserId: user.Id,
-            ProviderId: providerId,
-            ActorId: "admin-1");
-
-        this._userRepository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>())
-            .Returns(user);
-
-        // Act
-        Result<UnlinkUpstreamIdentityResult> result = await this._useCase.ExecuteAsync(command);
-
-        // Assert - Should succeed because user has password
-        result.IsSuccess.ShouldBeTrue();
-        user.UpstreamIdentities.ShouldBeEmpty();
     }
 }

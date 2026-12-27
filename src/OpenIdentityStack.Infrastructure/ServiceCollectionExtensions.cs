@@ -39,7 +39,6 @@ using OpenIdentityStack.Infrastructure.Persistence.Users;
 using OpenIdentityStack.Infrastructure.ApplicationPermissions;
 using OpenIdentityStack.Infrastructure.Applications;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure;
 
 /// <summary>
@@ -47,32 +46,6 @@ namespace OpenIdentityStack.Infrastructure;
 /// </summary>
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection AddInfrastructure(
-        this IServiceCollection services,
-        string connectionString)
-    {
-        string environmentName = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
-            ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
-            ?? Environments.Development;
-
-        IConfiguration configuration = BuildDefaultConfiguration(environmentName);
-
-        return services.AddInfrastructure(
-            connectionString,
-            configuration,
-            environmentName);
-    }
-
-    private static IConfiguration BuildDefaultConfiguration(string environmentName)
-    {
-        return new ConfigurationBuilder()
-            .SetBasePath(AppContext.BaseDirectory)
-            .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
-            .AddJsonFile($"appsettings.{environmentName}.json", optional: true, reloadOnChange: false)
-            .AddEnvironmentVariables()
-            .Build();
-    }
-
     /// <summary>
     /// Adds Infrastructure services to the service collection.
     /// </summary>
@@ -121,20 +94,7 @@ public static class ServiceCollectionExtensions
             throw new InvalidOperationException($"Connection string '{connectionName}' not found. Ensure the Aspire AppHost is configured correctly.");
         }
 
-        bool useSqliteForTesting =
-            environment.IsEnvironment("Testing")
-            && IsSqliteConnectionString(connectionString);
-
-        services.AddScoped<AdministrativeAuthorityAuditInterceptor>();
-        services.AddDbContext<OpenIdentityStackDbContext>((provider, options) =>
-        {
-            ConfigureDbContext(options, connectionString, useSqliteForTesting);
-            options.AddInterceptors(provider.GetRequiredService<AdministrativeAuthorityAuditInterceptor>());
-        });
-
-        AddCommonServices(services, configuration, environment.EnvironmentName);
-
-        return services;
+        return services.AddInfrastructure(connectionString, configuration, environment.EnvironmentName);
     }
 
     private static void ConfigureDbContext(

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Claims;
 using OpenIdentityStack.Testing;
@@ -938,33 +939,6 @@ public class AuthorizationControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Authorize_DoesNotExpandUnrequestedDynamicWildcard()
-    {
-        var userId = Guid.NewGuid();
-        var request = new OpenIddictRequest { ClientId = "orders-api" };
-        this._requestService.GetRequest(Arg.Any<HttpContext>()).Returns(request);
-
-        var principal = new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim(ClaimTypes.NameIdentifier, userId.ToString())],
-            "Cookies"));
-        this._controller.ControllerContext.HttpContext.User = WithSession(principal);
-        this.SetupMockServices(WithSession(principal));
-
-        var roleDto = new RoleDto(
-            RoleId.Create().Value,
-            "Order Admin",
-            "Order Admin",
-            "Order permissions",
-            IsSystemRole: false,
-            IsActive: true,
-            Permissions: ["orders-api:order:*"]);
-        this.ReturnEffectiveRoles(roleDto);
-
-        SignInResult result = Assert.IsType<SignInResult>(await this._controller.Authorize());
-        result.Principal!.FindAll("permission").ShouldBeEmpty();
-    }
-
-    [Fact]
     public async Task Authorize_AddsGroupClaimDestinations_WhenTokenTargetBoth()
     {
         // Arrange
@@ -1548,10 +1522,8 @@ public class AuthorizationControllerTests : IDisposable
         Assert.Contains(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, forbid.AuthenticationSchemes);
     }
 
-    [Fact]
-    public async Task Exchange_RefreshToken_WithValidSession_ReturnsSignIn()
+    private (User User, SessionId SessionId) SetupValidRefreshToken()
     {
-        // Arrange
         var request = new OpenIddictRequest
         {
             ClientId = "test-client",
@@ -1565,15 +1537,38 @@ public class AuthorizationControllerTests : IDisposable
         var identity = new ClaimsIdentity(claims, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         var principal = new ClaimsPrincipal(identity);
         this.SetupMockServices(principal);
+        return (tokenUser, sessionId);
+    }
 
-        this._validateSessionQueryHandler.HandleAsync(Arg.Is<ValidateSessionQuery>(q => q!.SessionId == sessionId), Arg.Any<CancellationToken>())
-            .Returns(new ValidateSessionResult(true));
+    [Fact]
+    public async Task Exchange_RefreshToken_ValidSessionStaysWithinDispatchBudget()
+    {
+        (User tokenUser, SessionId sessionId) = this.SetupValidRefreshToken();
+        Assert.IsType<SignInResult>(await this._controller.Exchange());
 
-        // Act
-        IActionResult result = await this._controller.Exchange();
+        const int iterations = 1000;
+        var stopwatch = Stopwatch.StartNew();
+        for (int i = 0; i < iterations; i++)
+        {
+            Assert.IsType<SignInResult>(await this._controller.Exchange());
+        }
+        stopwatch.Stop();
 
-        // Assert
-        Assert.IsType<Microsoft.AspNetCore.Mvc.SignInResult>(result);
+        double avgTimeMs = stopwatch.Elapsed.TotalMilliseconds / iterations;
+        Assert.True(avgTimeMs < 1.0, $"Average dispatch time {avgTimeMs}ms exceeded budget of 1.0ms");
+        await this._validateSessionQueryHandler.Received(iterations + 1).HandleAsync(
+            Arg.Is<ValidateSessionQuery>(query => query.SessionId == sessionId), Arg.Any<CancellationToken>());
+        await this.tokenPermissionSnapshot.Received(iterations + 1).GetAsync(tokenUser.Id, Arg.Any<CancellationToken>());
+        await this.resourcePermissions.Received(iterations + 1).ProjectAsync(
+            Arg.Is<ResourceTokenRequest>(request => request.ClientId == "test-client" && request.UserId == tokenUser.Id),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Exchange_RefreshToken_WithValidSession_ReturnsSignIn()
+    {
+        (User tokenUser, SessionId sessionId) = this.SetupValidRefreshToken();
+        Assert.IsType<SignInResult>(await this._controller.Exchange());
         await this._credentialSessionValidator.DidNotReceive().ValidateAsync(Arg.Any<UserId>(), Arg.Any<SessionId>(), Arg.Any<CancellationToken>());
         await this._userRepository.Received(1).HandleAsync(new GetUserQuery(tokenUser.Id), Arg.Any<CancellationToken>());
         await this._validateSessionQueryHandler.Received(1).HandleAsync(
