@@ -88,8 +88,8 @@ public sealed class SetDefaultProviderUseCaseTests
         this._settingsRepository.GetOrCreateAsync(Arg.Any<CancellationToken>())
             .Returns(settings);
 
-        var providerId = UpstreamProviderId.Create();
-        UpstreamProvider provider = CreateTestProvider(providerId, isActive: true);
+        UpstreamProvider provider = CreateTestProvider();
+        UpstreamProviderId providerId = provider.Id;
 
         this._providerRepository.GetByIdAsync(providerId, Arg.Any<CancellationToken>())
             .Returns(provider);
@@ -215,8 +215,9 @@ public sealed class SetDefaultProviderUseCaseTests
         this._settingsRepository.GetOrCreateAsync(Arg.Any<CancellationToken>())
             .Returns(settings);
 
-        var providerId = UpstreamProviderId.Create();
-        UpstreamProvider provider = CreateTestProvider(providerId, isActive: false);
+        UpstreamProvider provider = CreateTestProvider();
+        provider.Disable().IsSuccess.ShouldBeTrue();
+        UpstreamProviderId providerId = provider.Id;
 
         this._providerRepository.GetByIdAsync(providerId, Arg.Any<CancellationToken>())
             .Returns(provider);
@@ -272,7 +273,7 @@ public sealed class SetDefaultProviderUseCaseTests
 
     #endregion
 
-    private static UpstreamProvider CreateTestProvider(UpstreamProviderId id, bool isActive)
+    private static UpstreamProvider CreateTestProvider()
     {
         Result<UpstreamProvider> result = UpstreamProvider.Create(
             "test-provider",
@@ -281,17 +282,6 @@ public sealed class SetDefaultProviderUseCaseTests
             "client-id");
 
         result.IsSuccess.ShouldBeTrue();
-        UpstreamProvider provider = result.Value;
-
-        // Use reflection to set the ID since we can't construct directly
-        var idProperty = typeof(UpstreamProvider).GetProperty("Id");
-        idProperty!.SetValue(provider, id);
-
-        if (!isActive)
-        {
-            provider.Disable();
-        }
-
-        return provider;
+        return result.Value;
     }
 }

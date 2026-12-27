@@ -99,11 +99,8 @@ public sealed class AuditEntriesEndpointWorkflowTests(AppHostFixture fixture) : 
         string clientId = $"audit-limited-{Guid.NewGuid():N}";
         const string clientSecret = "test-secret-123";
         using HttpClient limited = await this.fixture.CreateAuthenticatedClientAsync(clientId, clientSecret, administrativePermissions: ["users:read"]);
-        string token = limited.DefaultRequestHeaders.Authorization!.Parameter!;
-        var request = new HttpRequestMessage(HttpMethod.Get, "/api/admin/audit-entries");
-        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
 
-        HttpResponseMessage response = await this.client.SendAsync(request);
+        HttpResponseMessage response = await limited.GetAsync("/api/admin/audit-entries");
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }

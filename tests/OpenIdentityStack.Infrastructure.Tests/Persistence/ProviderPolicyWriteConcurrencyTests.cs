@@ -62,10 +62,5 @@ public sealed class ProviderPolicyWriteConcurrencyTests(FederationPolicyTestFixt
 
     private static string State(bool enabled) => enabled ? "{\"jitProvisioningEnabled\":true}" : "{\"jitProvisioningEnabled\":false}";
     private static UpdateProviderUseCase UseCase(OpenIdentityStackDbContext db) => new(new UpstreamProviderRepository(db), audit: Audit(db));
-    private static AuditLogService Audit(OpenIdentityStackDbContext db) => new(NullLogger<AuditLogService>.Instance, db, new Clock());
-    private sealed class Clock : IDateTimeProvider
-    {
-        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
-        public DateTimeOffset Now => DateTimeOffset.Now;
-    }
+    private static AuditLogService Audit(OpenIdentityStackDbContext db) => new(NullLogger<AuditLogService>.Instance, db, new DateTimeProvider());
 }

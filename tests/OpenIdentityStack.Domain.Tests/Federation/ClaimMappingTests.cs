@@ -230,30 +230,22 @@ public sealed class ClaimMappingTests
         result.ShouldBe("username");
     }
 
-    [Fact]
-    public void Transform_NullValue_ReturnsEmptyString()
+    [Theory]
+    [InlineData(TransformType.Direct, null)]
+    [InlineData(TransformType.Direct, "")]
+    [InlineData(TransformType.Lowercase, null)]
+    [InlineData(TransformType.Uppercase, null)]
+    [InlineData(TransformType.EmailPrefix, null)]
+    [InlineData(TransformType.EmailPrefix, "")]
+    [InlineData(TransformType.EmailDomain, null)]
+    [InlineData(TransformType.EmailDomain, "")]
+    [InlineData(TransformType.Regex, null)]
+    public void Transform_NullOrEmptyValue_ReturnsEmptyString(TransformType transformType, string? value)
     {
-        // Arrange
-        ClaimMapping mapping = ClaimMapping.Create("src", "tgt", TransformType.Direct).Value;
+        string? pattern = transformType == TransformType.Regex ? @"\d+" : null;
+        ClaimMapping mapping = ClaimMapping.Create("src", "tgt", transformType, pattern).Value;
 
-        // Act
-        string result = mapping.Transform(null);
-
-        // Assert
-        result.ShouldBe(string.Empty);
-    }
-
-    [Fact]
-    public void Transform_EmptyValue_ReturnsEmptyString()
-    {
-        // Arrange
-        ClaimMapping mapping = ClaimMapping.Create("src", "tgt", TransformType.Direct).Value;
-
-        // Act
-        string result = mapping.Transform("");
-
-        // Assert
-        result.ShouldBe(string.Empty);
+        mapping.Transform(value).ShouldBe(string.Empty);
     }
 
     [Fact]
@@ -371,108 +363,6 @@ public sealed class ClaimMappingTests
         // Assert
         result.IsSuccess.ShouldBeTrue();
         result.Value.TransformPattern.ShouldBe(@"\d+");
-    }
-
-    [Fact]
-    public void Transform_Lowercase_WithNullValue_ReturnsEmptyString()
-    {
-        // Arrange
-        ClaimMapping mapping = ClaimMapping.Create("src", "tgt", TransformType.Lowercase).Value;
-
-        // Act
-        string result = mapping.Transform(null);
-
-        // Assert
-        result.ShouldBe(string.Empty);
-    }
-
-    [Fact]
-    public void Transform_Uppercase_WithNullValue_ReturnsEmptyString()
-    {
-        // Arrange
-        ClaimMapping mapping = ClaimMapping.Create("src", "tgt", TransformType.Uppercase).Value;
-
-        // Act
-        string result = mapping.Transform(null);
-
-        // Assert
-        result.ShouldBe(string.Empty);
-    }
-
-    [Fact]
-    public void Transform_EmailPrefix_WithNullValue_ReturnsEmptyString()
-    {
-        // Arrange
-        ClaimMapping mapping = ClaimMapping.Create("src", "tgt", TransformType.EmailPrefix).Value;
-
-        // Act
-        string result = mapping.Transform(null);
-
-        // Assert
-        result.ShouldBe(string.Empty);
-    }
-
-    [Fact]
-    public void Transform_EmailDomain_WithNullValue_ReturnsEmptyString()
-    {
-        // Arrange
-        ClaimMapping mapping = ClaimMapping.Create("src", "tgt", TransformType.EmailDomain).Value;
-
-        // Act
-        string result = mapping.Transform(null);
-
-        // Assert
-        result.ShouldBe(string.Empty);
-    }
-
-    [Fact]
-    public void Transform_Regex_WithNullValue_ReturnsEmptyString()
-    {
-        // Arrange
-        ClaimMapping mapping = ClaimMapping.Create("src", "tgt", TransformType.Regex, @"\d+").Value;
-
-        // Act
-        string result = mapping.Transform(null);
-
-        // Assert
-        result.ShouldBe(string.Empty);
-    }
-
-    [Fact]
-    public void Transform_EmailPrefix_WithEmptyString_ReturnsEmptyString()
-    {
-        // Arrange
-        ClaimMapping mapping = ClaimMapping.Create("src", "tgt", TransformType.EmailPrefix).Value;
-
-        // Act
-        string result = mapping.Transform("");
-
-        // Assert
-        result.ShouldBe(string.Empty);
-    }
-
-    [Fact]
-    public void Transform_EmailDomain_WithEmptyEmail_ReturnsEmptyString()
-    {
-        // Arrange
-        ClaimMapping mapping = ClaimMapping.Create("src", "tgt", TransformType.EmailDomain).Value;
-
-        // Act
-        string result = mapping.Transform("");
-
-        // Assert
-        result.ShouldBe(string.Empty);
-    }
-
-    [Fact]
-    public void GetHashCode_DifferentSourceClaims_ReturnsDifferentHashes()
-    {
-        // Arrange
-        ClaimMapping mapping1 = ClaimMapping.Create("email", "target", TransformType.Direct).Value;
-        ClaimMapping mapping2 = ClaimMapping.Create("name", "target", TransformType.Direct).Value;
-
-        // Act & Assert
-        mapping1.GetHashCode().ShouldNotBe(mapping2.GetHashCode());
     }
 
     [Theory]

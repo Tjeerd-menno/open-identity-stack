@@ -211,17 +211,6 @@ public sealed class RoleTests
     #region Equality Tests
 
     [Fact]
-    public void Equals_WithSameId_ReturnsTrue()
-    {
-        // Arrange
-        Role role1 = Role.Create(ValidName, ValidDescription).Value;
-        RoleId role2Id = role1.Id;
-
-        // Assert - same instance should be equal
-        role1.Equals(role1).ShouldBeTrue();
-    }
-
-    [Fact]
     public void Equals_WithDifferentId_ReturnsFalse()
     {
         // Arrange

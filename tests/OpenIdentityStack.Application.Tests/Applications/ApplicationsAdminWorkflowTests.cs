@@ -76,11 +76,6 @@ public sealed class ApplicationsAdminWorkflowTests
             RequirePkce: false,
             RequireConsent: true);
 
-        DomainApplication? addedApplication = null;
-        this.repository
-            .AddAsync(Arg.Do<DomainApplication>(application => addedApplication = application), cts.Token)
-            .Returns(Task.CompletedTask);
-
         Result<ApplicationCreateOperationResult> result = await this.workflow.CreateAsync(request, cts.Token);
 
         result.IsSuccess.ShouldBeTrue();

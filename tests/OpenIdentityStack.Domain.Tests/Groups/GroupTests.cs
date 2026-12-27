@@ -38,15 +38,6 @@ public class GroupTests
     public void Create_ShouldFail_WhenNameIsEmpty(string? invalidName)
     {
         // Act
-        // We know string.IsNullOrWhiteSpace covers null, but C# compiler might complain about passing null to non-nullable if we call Create directly if definition assumes non-null.
-        // Group.Create signature is (string name, ...).
-        // If I pass null to it, it might warn if NRT enabled.
-        // But for test purposes, I'll pass it as string! (using null forgiving) or change helper variable.
-        string name = invalidName ?? string.Empty;
-        // Wait, if I pass string.Empty it fails for empty.
-        // If I pass null, it's captured by IsNullOrWhiteSpace?
-        // Let's just suppress the warning or allow nullable.
-
         Result<Group> result = Group.Create(invalidName!, "desc", this._dateTimeProvider);
 
         // Assert

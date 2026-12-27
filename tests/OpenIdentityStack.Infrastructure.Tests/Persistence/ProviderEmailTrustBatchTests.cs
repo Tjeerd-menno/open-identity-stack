@@ -93,7 +93,7 @@ public sealed class ProviderEmailTrustBatchTests(FederationPolicyTestFixture fix
         UpstreamProvider provider = UpstreamProvider.Create(
             $"provider-{Guid.NewGuid():N}", "Provider", "https://issuer.example", "client").Value;
         provider.SetEmailVerificationTrust(true);
-        User user = User.CreateFederated($"{Guid.NewGuid():N}@example.com", "User", new Clock()).Value;
+        User user = User.CreateFederated($"{Guid.NewGuid():N}@example.com", "User", new DateTimeProvider()).Value;
         user.RecordProviderEmailVerification(provider, "https://issuer.example", user.Email, true, DateTimeOffset.UtcNow);
         provider.SetEmailVerificationTrust(false);
         Guid unchangedVersion = provider.EmailTrustVersion;
@@ -184,26 +184,21 @@ public sealed class ProviderEmailTrustBatchTests(FederationPolicyTestFixture fix
         for (int index = 0; index < 205; index++)
         {
             User user = index % 2 == 0
-                ? User.CreateLocal($"{Guid.NewGuid():N}@example.com", "User", "hash", new Clock()).Value
-                : User.CreateFederated($"{Guid.NewGuid():N}@example.com", "User", new Clock()).Value;
-            if (index % 2 == 0) { user.VerifyEmail(new Clock()).IsSuccess.ShouldBeTrue(); }
+                ? User.CreateLocal($"{Guid.NewGuid():N}@example.com", "User", "hash", new DateTimeProvider()).Value
+                : User.CreateFederated($"{Guid.NewGuid():N}@example.com", "User", new DateTimeProvider()).Value;
+            if (index % 2 == 0) { user.VerifyEmail(new DateTimeProvider()).IsSuccess.ShouldBeTrue(); }
             user.RecordProviderEmailVerification(provider, "https://issuer.example", user.Email, true, DateTimeOffset.UtcNow);
             seed.Add(user);
-            seed.Add(UserSession.Create(user.Id, "127.0.0.1", "Test", new Clock()).Value);
+            seed.Add(UserSession.Create(user.Id, "127.0.0.1", "Test", new DateTimeProvider()).Value);
         }
         await seed.SaveChangesAsync();
         return provider.Id;
     }
 
     private static EmailTrustCredentialInvalidator Invalidator(OpenIdentityStackDbContext db) =>
-        new(db, Substitute.For<IOpenIddictTokenManager>(), Substitute.For<IOpenIddictAuthorizationManager>(), new Clock());
+        new(db, Substitute.For<IOpenIddictTokenManager>(), Substitute.For<IOpenIddictAuthorizationManager>(), new DateTimeProvider());
 
-    private static AuditLogService Audit(OpenIdentityStackDbContext db) => new(NullLogger<AuditLogService>.Instance, db, new Clock());
-    private sealed class Clock : IDateTimeProvider
-    {
-        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
-        public DateTimeOffset Now => DateTimeOffset.Now;
-    }
+    private static AuditLogService Audit(OpenIdentityStackDbContext db) => new(NullLogger<AuditLogService>.Instance, db, new DateTimeProvider());
 
     private sealed class EvidencePageObserver : DbCommandInterceptor
     {

@@ -165,15 +165,6 @@ public sealed class ApplicationPermissionRegistryWorkflowTests
     public void AddApplication_RegistersWorkflowDependency()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(this.repository);
-        services.AddSingleton(this.authorizationService);
-        services.AddSingleton(this.auditWriter);
-        services.AddSingleton(this.dependencyReader);
-        services.AddSingleton(this.permissionAssignmentStore);
-        services.AddSingleton<IApplicationPermissionTransactionRunner, PassthroughTransactionRunner>();
-        services.AddSingleton(this.diagnosticsReader);
-        services.AddSingleton(this.dateTimeProvider);
-
         services.AddApplication();
 
         ServiceDescriptor descriptor = services.Single(service => service.ServiceType == typeof(IApplicationPermissionRegistryWorkflow));

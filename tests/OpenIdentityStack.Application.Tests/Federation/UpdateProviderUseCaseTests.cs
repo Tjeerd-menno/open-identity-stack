@@ -11,7 +11,6 @@ public sealed class UpdateProviderUseCaseTests
 {
     private readonly IUpstreamProviderRepository _providerRepository;
     private readonly UpdateProviderUseCase _useCase;
-    private static readonly DateTimeOffset TestTime = new(2024, 1, 15, 10, 30, 0, TimeSpan.Zero);
 
     public UpdateProviderUseCaseTests()
     {

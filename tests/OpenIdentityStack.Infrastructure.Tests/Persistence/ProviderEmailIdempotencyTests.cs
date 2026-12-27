@@ -36,7 +36,7 @@ public sealed class ProviderEmailIdempotencyTests(FederationPolicyTestFixture fi
         secondProvider.BindIssuer(provider.Authority, provider.Authority).IsSuccess.ShouldBeTrue();
         firstUser.RecordProviderEmailVerification(firstProvider, provider.Authority, firstUser.Email, true, DateTimeOffset.UtcNow);
         secondUser.RecordProviderEmailVerification(secondProvider, provider.Authority, secondUser.Email, true, DateTimeOffset.UtcNow);
-        secondUser.UpdateDisplayName("Pending user edit", new Clock()).IsSuccess.ShouldBeTrue();
+        secondUser.UpdateDisplayName("Pending user edit", new DateTimeProvider()).IsSuccess.ShouldBeTrue();
         secondProvider.UpdateDisplayName("Pending provider edit").IsSuccess.ShouldBeTrue();
 
         Task<Result> firstCommit = new JitProvisioningPersistence(first, Audit(first)).CommitAsync(user.Id, provider.Id, false);
@@ -102,10 +102,5 @@ public sealed class ProviderEmailIdempotencyTests(FederationPolicyTestFixture fi
         (await read.AuditLogEntries.AnyAsync(value => value.EntityId == user.Id.Value.ToString())).ShouldBeFalse();
     }
 
-    private static AuditLogService Audit(OpenIdentityStackDbContext db) => new(NullLogger<AuditLogService>.Instance, db, new Clock());
-    private sealed class Clock : IDateTimeProvider
-    {
-        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
-        public DateTimeOffset Now => DateTimeOffset.Now;
-    }
+    private static AuditLogService Audit(OpenIdentityStackDbContext db) => new(NullLogger<AuditLogService>.Instance, db, new DateTimeProvider());
 }

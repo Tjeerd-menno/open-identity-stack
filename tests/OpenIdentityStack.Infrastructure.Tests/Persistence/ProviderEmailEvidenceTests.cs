@@ -56,8 +56,8 @@ public sealed class ProviderEmailEvidenceTests(FederationPolicyTestFixture fixtu
     public async Task OverlappingVerifiedLoginsForDifferentUsersBothSucceed(bool evidenceExists, bool newUsers)
     {
         UpstreamProvider provider = await SeedProviderAsync();
-        User first = User.CreateFederated($"{Guid.NewGuid():N}@example.com", "First", new Clock()).Value;
-        User second = User.CreateFederated($"{Guid.NewGuid():N}@example.com", "Second", new Clock()).Value;
+        User first = User.CreateFederated($"{Guid.NewGuid():N}@example.com", "First", new DateTimeProvider()).Value;
+        User second = User.CreateFederated($"{Guid.NewGuid():N}@example.com", "Second", new DateTimeProvider()).Value;
         if (evidenceExists)
         {
             first.RecordProviderEmailVerification(provider, provider.BoundIssuer, first.Email, true, DateTimeOffset.UtcNow);
@@ -108,7 +108,7 @@ public sealed class ProviderEmailEvidenceTests(FederationPolicyTestFixture fixtu
         UpstreamProvider provider = await SeedProviderAsync();
         await using OpenIdentityStackDbContext login = fixture.CreateDbContext();
         UpstreamProvider staleProvider = await login.UpstreamProviders.SingleAsync(p => p.Id == provider.Id);
-        User user = User.CreateFederated($"{Guid.NewGuid():N}@example.com", "User", new Clock()).Value;
+        User user = User.CreateFederated($"{Guid.NewGuid():N}@example.com", "User", new DateTimeProvider()).Value;
         login.Add(user);
         await using (OpenIdentityStackDbContext policy = fixture.CreateDbContext())
         {
@@ -128,10 +128,10 @@ public sealed class ProviderEmailEvidenceTests(FederationPolicyTestFixture fixtu
         UpstreamProvider provider = await SeedProviderAsync();
         await using OpenIdentityStackDbContext login = fixture.CreateDbContext();
         UpstreamProvider loginProvider = await login.UpstreamProviders.SingleAsync(p => p.Id == provider.Id);
-        User user = User.CreateFederated($"{Guid.NewGuid():N}@example.com", "User", new Clock()).Value;
+        User user = User.CreateFederated($"{Guid.NewGuid():N}@example.com", "User", new DateTimeProvider()).Value;
         user.RecordProviderEmailVerification(loginProvider, provider.BoundIssuer, user.Email, true, DateTimeOffset.UtcNow);
         login.Add(user);
-        UserSession session = UserSession.Create(user.Id, "127.0.0.1", "Test", new Clock()).Value;
+        UserSession session = UserSession.Create(user.Id, "127.0.0.1", "Test", new DateTimeProvider()).Value;
         login.Add(session);
         var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -177,13 +177,7 @@ public sealed class ProviderEmailEvidenceTests(FederationPolicyTestFixture fixtu
     }
 
     private static EmailTrustCredentialInvalidator Invalidator(OpenIdentityStackDbContext db) =>
-        new(db, Substitute.For<IOpenIddictTokenManager>(), Substitute.For<IOpenIddictAuthorizationManager>(), new Clock());
+        new(db, Substitute.For<IOpenIddictTokenManager>(), Substitute.For<IOpenIddictAuthorizationManager>(), new DateTimeProvider());
 
-    private static AuditLogService Audit(OpenIdentityStackDbContext db) => new(NullLogger<AuditLogService>.Instance, db, new Clock());
-    private sealed class Clock : IDateTimeProvider
-    {
-        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
-        public DateTimeOffset Now => DateTimeOffset.Now;
-    }
-
+    private static AuditLogService Audit(OpenIdentityStackDbContext db) => new(NullLogger<AuditLogService>.Instance, db, new DateTimeProvider());
 }

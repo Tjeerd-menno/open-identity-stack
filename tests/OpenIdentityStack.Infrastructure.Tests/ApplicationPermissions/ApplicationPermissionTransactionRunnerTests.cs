@@ -45,13 +45,7 @@ public sealed class ApplicationPermissionTransactionRunnerTests : IClassFixture<
     [Fact]
     public async Task ExecuteAsync_WhenOperationThrowsAfterSaves_RollsBackRegistryAssignmentsManifestAndAudit()
     {
-        RegisteredApplication application = CreateApplication();
-        Role role = Role.Create("Order cancelers", null).Value;
-        role.SetPermissions(["orders-api:order:cancel"]);
-        this.dbContext.RegisteredApplications.Add(application);
-        this.dbContext.Roles.Add(role);
-        await this.dbContext.SaveChangesAsync();
-        this.dbContext.ChangeTracker.Clear();
+        await this.SeedApplicationAsync();
 
         await Should.ThrowAsync<InvalidOperationException>(async () =>
             await this.runner.ExecuteAsync<IReadOnlyList<string>>(
@@ -102,13 +96,7 @@ public sealed class ApplicationPermissionTransactionRunnerTests : IClassFixture<
     [InlineData(true)]
     public async Task ApplyChangesAsync_WhenAuthorizationDenied_PersistsDeniedAuditAfterRollback(bool canManageApplication)
     {
-        RegisteredApplication application = CreateApplication();
-        Role role = Role.Create("Order cancelers", null).Value;
-        role.SetPermissions(["orders-api:order:cancel"]);
-        this.dbContext.RegisteredApplications.Add(application);
-        this.dbContext.Roles.Add(role);
-        await this.dbContext.SaveChangesAsync();
-        this.dbContext.ChangeTracker.Clear();
+        RegisteredApplication application = await this.SeedApplicationAsync();
 
         IApplicationPermissionAuthorizationService authorization = Substitute.For<IApplicationPermissionAuthorizationService>();
         authorization.CanManageApplicationAsync("actor-1", Arg.Any<RegisteredApplication>(), Arg.Any<CancellationToken>())

@@ -114,21 +114,6 @@ public sealed class PermissionCheckerTests
     }
 
     [Fact]
-    public async Task HasPermission_UserNotFound_ReturnsFalse()
-    {
-        // Arrange
-        var userId = UserId.Create();
-        this._roleRepository.GetUserRoleGrantsAsync(userId, true, Arg.Any<CancellationToken>())
-            .Returns(new List<AssignedRole>());
-
-        // Act
-        bool result = await this._permissionChecker.HasPermissionAsync(userId, Permissions.Users.Read);
-
-        // Assert
-        result.ShouldBeFalse();
-    }
-
-    [Fact]
     public async Task HasPermission_UserWithNoRoles_ReturnsFalse()
     {
         // Arrange

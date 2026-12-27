@@ -306,14 +306,9 @@ public sealed class RoleRepositoryTests : IClassFixture<SqliteTestFixture>, IAsy
         exists.ShouldBeFalse();
     }
 
-    private static Role CreateRole(string name, string? displayName = null, string? description = null)
-    {
-        return Role.Create(name, displayName, description).Value;
-    }
-
     private async Task<Role> SeedAsync(string name, string? displayName = null, string? description = null)
     {
-        Role role = CreateRole(name, displayName, description);
+        Role role = Role.Create(name, displayName, description).Value;
         await this._repository.AddAsync(role);
         await this._repository.SaveChangesAsync();
         return role;

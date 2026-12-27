@@ -40,41 +40,6 @@ public sealed class OpenIdentityStackDbContextTests : IClassFixture<SqliteTestFi
     }
 
     [Fact]
-    public void Users_DbSet_ShouldBeAccessible()
-    {
-        DbSet<User> users = this._context.Users;
-        users.ShouldNotBeNull();
-    }
-
-    [Fact]
-    public void Roles_DbSet_ShouldBeAccessible()
-    {
-        DbSet<Role> roles = this._context.Roles;
-        roles.ShouldNotBeNull();
-    }
-
-    [Fact]
-    public void Groups_DbSet_ShouldBeAccessible()
-    {
-        DbSet<Group> groups = this._context.Groups;
-        groups.ShouldNotBeNull();
-    }
-
-    [Fact]
-    public void UserSessions_DbSet_ShouldBeAccessible()
-    {
-        DbSet<UserSession> sessions = this._context.UserSessions;
-        sessions.ShouldNotBeNull();
-    }
-
-    [Fact]
-    public void UpstreamProviders_DbSet_ShouldBeAccessible()
-    {
-        DbSet<UpstreamProvider> providers = this._context.UpstreamProviders;
-        providers.ShouldNotBeNull();
-    }
-
-    [Fact]
     public async Task CanSaveAndRetrieve_User()
     {
         User user = User.CreateLocal("test@example.com", "Test User", "hash", this._dateTimeProvider).Value;
@@ -150,7 +115,6 @@ public sealed class OpenIdentityStackDbContextTests : IClassFixture<SqliteTestFi
     [Fact]
     public async Task StronglyTypedIds_ArePersisted_Correctly()
     {
-        UserId userId = UserId.Create();
         User user = User.CreateLocal("test@example.com", "Test", "hash", this._dateTimeProvider).Value;
         
         this._context.Users.Add(user);

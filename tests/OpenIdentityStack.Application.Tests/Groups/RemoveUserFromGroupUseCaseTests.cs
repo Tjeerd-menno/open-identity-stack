@@ -21,20 +21,10 @@ public class RemoveUserFromGroupUseCaseTests
     public async Task Handle_ShouldReturnSuccess_WhenMemberRemoved()
     {
         // Arrange
-        var groupId = GroupId.Create();
         Group group = Group.Create("test-group", "description", this._dateTimeProvider).Value;
-        
-        // We need to inject the ID into the group or mock the repo to return a group with that ID.
-        // Since ID is private setter or strictly initialized, we can't easily set it to a specific value if GroupId.Create() is random.
-        // We should ensure the repo returns the group we created, and use that group's ID for the command.
-        
         var userId = new UserId(Guid.NewGuid());
         var command = new RemoveUserFromGroupCommand(group.Id, userId);
 
-        // Pre-add member so we can verify removal? 
-        // RemoveMember is void, checking internal state is hard without exposing it.
-        // Group.Memberships is IReadOnlyCollection.
-        // We can add member first.
         group.AddMember(userId, new UserId(Guid.NewGuid()), this._dateTimeProvider);
 
         this._groupRepository.GetByIdAsync(command.GroupId, Arg.Any<CancellationToken>())
