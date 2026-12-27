@@ -2,7 +2,6 @@
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Sessions;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Sessions;
 /// <summary>
 /// Unit tests for the UserSession aggregate root.

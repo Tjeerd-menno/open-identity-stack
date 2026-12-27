@@ -1,6 +1,5 @@
 using OpenIdentityStack.Domain.Roles;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Abstractions;
 /// <summary>
 /// Repository interface for role operations.

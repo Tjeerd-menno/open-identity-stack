@@ -6,7 +6,6 @@ using OpenIdentityStack.Domain.Applications;
 using OpenIdentityStack.Domain.ApplicationPermissions;
 using OpenIdentityStack.Domain.Resources;
 using OpenIdentityStack.Domain.Users;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Resources;
 

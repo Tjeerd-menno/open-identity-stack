@@ -1,4 +1,3 @@
-using SharedKernel;
 using DomainApplication = OpenIdentityStack.Domain.Applications.Application;
 using DomainApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
 

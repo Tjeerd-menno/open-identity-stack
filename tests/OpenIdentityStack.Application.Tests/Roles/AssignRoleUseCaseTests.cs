@@ -7,7 +7,6 @@ using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Roles;
 using OpenIdentityStack.Domain.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Roles;
 /// <summary>
 /// Unit tests for the AssignRoleUseCase.

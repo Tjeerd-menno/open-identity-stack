@@ -1,7 +1,5 @@
 using OpenIdentityStack.Application.Abstractions;
 
-using SharedKernel;
-
 namespace OpenIdentityStack.Application.Audit.Queries;
 
 public sealed record ListAuditEntriesQuery(

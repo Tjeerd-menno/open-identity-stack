@@ -4,7 +4,6 @@ using OpenIdentityStack.Domain.Federation;
 using OpenIdentityStack.Domain.ApplicationPermissions;
 using OpenIdentityStack.Domain.Settings;
 
-using SharedKernel;
 using DomainApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
 namespace OpenIdentityStack.Infrastructure.Persistence.Converters;
 

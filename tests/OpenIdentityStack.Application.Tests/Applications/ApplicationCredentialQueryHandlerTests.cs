@@ -1,7 +1,6 @@
 using OpenIdentityStack.Application.Applications;
 using OpenIdentityStack.Application.Applications.Queries;
 using OpenIdentityStack.Domain.Applications;
-using SharedKernel;
 using DomainApplication = OpenIdentityStack.Domain.Applications.Application;
 
 namespace OpenIdentityStack.Application.Tests.Applications;

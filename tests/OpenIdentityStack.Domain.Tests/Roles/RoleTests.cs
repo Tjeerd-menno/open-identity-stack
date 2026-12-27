@@ -2,7 +2,6 @@
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Roles;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Roles;
 /// <summary>
 /// Unit tests for the Role entity.

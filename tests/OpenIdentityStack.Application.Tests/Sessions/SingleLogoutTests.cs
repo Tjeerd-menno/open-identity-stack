@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.Sessions.Commands;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Sessions;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Sessions;
 /// <summary>
 /// Unit tests for Single Logout (SLO) notification logic.

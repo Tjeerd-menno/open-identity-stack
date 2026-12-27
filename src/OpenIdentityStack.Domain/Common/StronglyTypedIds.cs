@@ -1,7 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 
-using SharedKernel;
-
 namespace OpenIdentityStack.Domain.Common;
 
 /// <summary>

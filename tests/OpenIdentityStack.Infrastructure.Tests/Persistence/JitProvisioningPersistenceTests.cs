@@ -9,7 +9,6 @@ using OpenIdentityStack.Infrastructure.Audit;
 using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Persistence.Federation;
 using OpenIdentityStack.Infrastructure.Persistence.Users;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Persistence;
 

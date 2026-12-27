@@ -2,7 +2,6 @@
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Federation;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Federation;
 /// <summary>
 /// Unit tests for the UpstreamProvider aggregate root.

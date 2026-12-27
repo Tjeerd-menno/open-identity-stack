@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Federation;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Users;
 
 /// <summary>

@@ -2,7 +2,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Applications;
 using OpenIdentityStack.Application.Authorization;
 using OpenIdentityStack.Domain.Resources;
-using SharedKernel;
 using ApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
 
 namespace OpenIdentityStack.Application.Resources;

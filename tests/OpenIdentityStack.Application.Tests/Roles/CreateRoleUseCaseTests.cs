@@ -2,7 +2,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Roles.Commands;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Roles;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Tests.Roles;
 

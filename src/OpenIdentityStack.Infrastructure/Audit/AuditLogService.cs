@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Logging;
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Infrastructure.Persistence;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Audit;
 

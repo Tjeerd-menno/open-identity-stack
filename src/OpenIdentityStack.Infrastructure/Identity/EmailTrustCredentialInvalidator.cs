@@ -6,7 +6,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Sessions;
 using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Infrastructure.Persistence;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Identity;
 

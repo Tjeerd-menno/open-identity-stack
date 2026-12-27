@@ -6,7 +6,6 @@ using OpenIdentityStack.Application.Common.Logging;
 using OpenIdentityStack.Domain.Roles;
 using OpenIdentityStack.Domain.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Roles.Commands;
 /// <summary>
 /// Use case interface for assigning roles.

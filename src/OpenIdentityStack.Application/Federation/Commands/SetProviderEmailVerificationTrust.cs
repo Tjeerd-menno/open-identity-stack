@@ -1,6 +1,5 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Federation;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Federation.Commands;
 

@@ -8,7 +8,6 @@ using OpenIdentityStack.Domain.Federation;
 using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Tests.Common;
 
-using SharedKernel;
 #pragma warning disable IDE0007 // Use var instead of explicit type
 #pragma warning disable IDE0008 // Use explicit type instead of var
 

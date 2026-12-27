@@ -1,6 +1,5 @@
 using OpenIdentityStack.Application.Roles.Queries;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Users.Queries;
 
 public sealed record RoleSource(string Role, bool Direct, IReadOnlyList<string> Groups);

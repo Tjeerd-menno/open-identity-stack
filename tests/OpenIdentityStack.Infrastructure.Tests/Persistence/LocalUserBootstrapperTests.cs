@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Tests.Common;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Persistence;
 

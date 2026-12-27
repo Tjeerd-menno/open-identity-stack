@@ -2,7 +2,6 @@ using OpenIdentityStack.Application.Abstractions;
 using Microsoft.Extensions.Logging;
 using OpenIdentityStack.Domain.Applications;
 using OpenIddict.Abstractions;
-using SharedKernel;
 using DomainApplication = OpenIdentityStack.Domain.Applications.Application;
 using DomainApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
 

@@ -11,7 +11,6 @@ using OpenIdentityStack.Application.Settings.Queries;
 using OpenIdentityStack.Application.Users.Commands;
 using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Infrastructure.Persistence;
-using SharedKernel;
 using AccountUser = OpenIdentityStack.Domain.Users.User;
 
 namespace OpenIdentityStack.Api.Authentication;

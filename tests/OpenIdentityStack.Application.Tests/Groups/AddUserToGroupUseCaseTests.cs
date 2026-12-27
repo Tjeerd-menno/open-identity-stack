@@ -4,7 +4,6 @@ using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Domain.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Groups;
 
 public class AddUserToGroupUseCaseTests

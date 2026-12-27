@@ -4,7 +4,6 @@ using OpenIdentityStack.Application.Resources;
 using OpenIdentityStack.Domain.Applications;
 using OpenIdentityStack.Domain.ApplicationPermissions;
 using OpenIdentityStack.Domain.Resources;
-using SharedKernel;
 using DomainApplication = OpenIdentityStack.Domain.Applications.Application;
 
 namespace OpenIdentityStack.Application.Tests.Applications;

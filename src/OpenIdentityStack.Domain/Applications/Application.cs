@@ -1,5 +1,3 @@
-using SharedKernel;
-
 namespace OpenIdentityStack.Domain.Applications;
 
 /// <summary>

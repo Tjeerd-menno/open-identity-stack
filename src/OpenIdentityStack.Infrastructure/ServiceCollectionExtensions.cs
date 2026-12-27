@@ -39,7 +39,6 @@ using OpenIdentityStack.Infrastructure.Persistence.Users;
 using OpenIdentityStack.Infrastructure.ApplicationPermissions;
 using OpenIdentityStack.Infrastructure.Applications;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure;
 
 /// <summary>

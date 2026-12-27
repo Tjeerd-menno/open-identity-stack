@@ -6,7 +6,6 @@ using OpenIdentityStack.Application.Applications.Queries;
 using OpenIdentityStack.Application.Authorization;
 using OpenIdentityStack.Application.Common;
 using OpenIdentityStack.Domain.Applications;
-using SharedKernel;
 using DomainApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
 
 namespace OpenIdentityStack.Api.Applications;

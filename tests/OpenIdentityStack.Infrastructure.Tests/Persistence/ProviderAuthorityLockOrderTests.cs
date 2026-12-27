@@ -10,7 +10,6 @@ using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Persistence.Federation;
 using OpenIdentityStack.Infrastructure.Identity;
 using OpenIdentityStack.Infrastructure.Tests.Common;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Persistence;
 

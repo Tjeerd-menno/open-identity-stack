@@ -10,7 +10,6 @@ using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Domain.Resources;
 using OpenIdentityStack.Domain.Roles;
 using OpenIdentityStack.Domain.Users;
-using SharedKernel;
 using ApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
 using ClientApplication = OpenIdentityStack.Domain.Applications.Application;
 

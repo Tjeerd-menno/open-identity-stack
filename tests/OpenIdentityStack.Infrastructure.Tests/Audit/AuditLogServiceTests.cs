@@ -4,7 +4,6 @@ using OpenIdentityStack.Infrastructure.Audit;
 using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Tests.Common;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Tests.Audit;
 
 /// <summary>

@@ -3,7 +3,6 @@ using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Application.Users.Queries;
 using OpenIdentityStack.Domain.Users;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Groups.Queries;
 
 // For simplicity, reusing a standard UserListResponse if available, or creating DTO

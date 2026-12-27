@@ -5,7 +5,6 @@ using OpenIdentityStack.Application.ApplicationPermissions.Dtos;
 using OpenIdentityStack.Application.ApplicationPermissions.Queries;
 using OpenIdentityStack.Application.ApplicationPermissions.Validators;
 using OpenIdentityStack.Domain.ApplicationPermissions;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Tests.ApplicationPermissions;
 

@@ -8,7 +8,6 @@ using OpenIdentityStack.Application.Federation.Queries;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Federation;
 
-using SharedKernel;
 namespace OpenIdentityStack.Api.Federation;
 
 /// <summary>

@@ -1,7 +1,6 @@
 
 using OpenIdentityStack.Domain.Common;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Common;
 /// <summary>
 /// Unit tests for ValueObject base class.

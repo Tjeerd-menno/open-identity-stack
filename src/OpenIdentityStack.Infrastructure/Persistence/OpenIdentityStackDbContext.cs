@@ -14,7 +14,6 @@ using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Infrastructure.Audit;
 using OpenIdentityStack.Infrastructure.Persistence.Converters;
 
-using SharedKernel;
 using DomainApplication = OpenIdentityStack.Domain.Applications.Application;
 using DomainApplicationCredential = OpenIdentityStack.Domain.Applications.ApplicationCredential;
 using DomainApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;

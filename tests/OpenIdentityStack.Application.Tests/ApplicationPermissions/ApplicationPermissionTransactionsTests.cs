@@ -1,6 +1,5 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.ApplicationPermissions;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Tests.ApplicationPermissions;
 

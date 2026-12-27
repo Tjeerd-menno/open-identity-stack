@@ -1,7 +1,6 @@
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Infrastructure.Identity;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Tests.Identity;
 
 /// <summary>

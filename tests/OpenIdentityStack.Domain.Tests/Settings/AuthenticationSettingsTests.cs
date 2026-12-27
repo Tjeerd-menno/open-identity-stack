@@ -2,7 +2,6 @@ using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Federation;
 using OpenIdentityStack.Domain.Settings;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Settings;
 
 /// <summary>

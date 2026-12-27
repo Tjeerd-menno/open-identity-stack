@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.Groups.Commands;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Groups;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Groups;
 public class RemoveUserFromGroupUseCaseTests
 {

@@ -1,4 +1,3 @@
-using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Users;
 
 namespace OpenIdentityStack.Application.Abstractions;

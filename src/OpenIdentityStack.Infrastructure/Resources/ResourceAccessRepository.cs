@@ -8,7 +8,6 @@ using OpenIdentityStack.Application.Resources;
 using OpenIdentityStack.Domain.Resources;
 using OpenIdentityStack.Infrastructure.Audit;
 using OpenIdentityStack.Infrastructure.Persistence;
-using SharedKernel;
 using ApplicationId = OpenIdentityStack.Domain.Applications.ApplicationId;
 
 namespace OpenIdentityStack.Infrastructure.Resources;

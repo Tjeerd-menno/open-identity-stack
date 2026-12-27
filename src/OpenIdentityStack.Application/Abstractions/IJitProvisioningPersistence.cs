@@ -1,5 +1,4 @@
 using OpenIdentityStack.Domain.Federation;
-using SharedKernel;
 
 namespace OpenIdentityStack.Application.Abstractions;
 

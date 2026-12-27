@@ -1,5 +1,3 @@
-using SharedKernel;
-
 namespace OpenIdentityStack.Infrastructure.Persistence;
 
 public sealed class PasskeyRecord

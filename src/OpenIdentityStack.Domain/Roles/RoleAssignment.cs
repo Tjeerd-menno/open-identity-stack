@@ -1,7 +1,6 @@
 
 using OpenIdentityStack.Domain.Common;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Roles;
 /// <summary>
 /// Represents the assignment of a role to a user.

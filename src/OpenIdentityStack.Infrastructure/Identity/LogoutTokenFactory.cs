@@ -5,7 +5,6 @@ using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using OpenIdentityStack.Domain.Common;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Identity;
 

@@ -1,5 +1,3 @@
-using SharedKernel;
-
 namespace OpenIdentityStack.Domain.Resources;
 
 public sealed class ProtectedResource : AggregateRoot<Guid>

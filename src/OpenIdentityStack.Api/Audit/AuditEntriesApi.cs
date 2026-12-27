@@ -3,8 +3,6 @@ using OpenIdentityStack.Api.Common;
 using OpenIdentityStack.Application.Audit.Queries;
 using OpenIdentityStack.Application.Authorization;
 
-using SharedKernel;
-
 namespace OpenIdentityStack.Api.Audit;
 
 internal static class AuditEntriesApi

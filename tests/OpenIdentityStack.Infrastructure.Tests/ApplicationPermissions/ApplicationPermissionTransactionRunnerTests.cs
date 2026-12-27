@@ -13,7 +13,6 @@ using OpenIdentityStack.Infrastructure.Audit;
 using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Persistence.ApplicationPermissions;
 using OpenIdentityStack.Infrastructure.Tests.Common;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Tests.ApplicationPermissions;
 

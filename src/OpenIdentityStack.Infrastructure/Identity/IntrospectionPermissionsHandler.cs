@@ -6,7 +6,6 @@ using OpenIddict.Server;
 using OpenIdentityStack.Application.Applications;
 using OpenIdentityStack.Application.Resources;
 using OpenIdentityStack.Domain.Resources;
-using SharedKernel;
 
 namespace OpenIdentityStack.Infrastructure.Identity;
 

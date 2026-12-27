@@ -3,7 +3,6 @@ using OpenIdentityStack.Application.Federation.Commands;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Federation;
 
-using SharedKernel;
 namespace OpenIdentityStack.Application.Tests.Federation;
 /// <summary>
 /// Unit tests for the UpdateProviderUseCase.

@@ -5,7 +5,6 @@ using OpenIdentityStack.Application.Authorization;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Roles;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Persistence;
 /// <summary>
 /// Seeds initial data into the database, including system roles.

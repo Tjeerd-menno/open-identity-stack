@@ -21,7 +21,6 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 using OpenIdentityStack.Infrastructure.Identity;
 using OpenIdentityStack.Api.Authorization;
 
-using SharedKernel;
 namespace OpenIdentityStack.Api.Authentication;
 
 /// <summary>

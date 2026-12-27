@@ -1,6 +1,5 @@
 using OpenIdentityStack.Domain.Common;
 
-using SharedKernel;
 namespace OpenIdentityStack.Domain.Tests.Common;
 
 public sealed class StronglyTypedIdTests

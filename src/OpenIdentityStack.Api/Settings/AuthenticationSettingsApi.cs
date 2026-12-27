@@ -7,7 +7,6 @@ using OpenIdentityStack.Application.Settings.Queries;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Settings;
 
-using SharedKernel;
 namespace OpenIdentityStack.Api.Settings;
 
 /// <summary>

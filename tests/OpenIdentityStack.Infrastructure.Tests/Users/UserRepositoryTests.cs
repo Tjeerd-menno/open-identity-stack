@@ -5,7 +5,6 @@ using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Persistence.Users;
 using OpenIdentityStack.Infrastructure.Tests.Common;
 
-using SharedKernel;
 namespace OpenIdentityStack.Infrastructure.Tests.Users;
 
 /// <summary>

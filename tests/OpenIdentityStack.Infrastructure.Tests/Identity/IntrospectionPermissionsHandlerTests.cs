@@ -5,7 +5,6 @@ using OpenIdentityStack.Application.Resources;
 using OpenIdentityStack.Domain.Resources;
 using OpenIdentityStack.Infrastructure.Identity;
 using static OpenIddict.Server.OpenIddictServerEvents;
-using SharedKernel;
 using ClientApplication = OpenIdentityStack.Domain.Applications.Application;
 
 namespace OpenIdentityStack.Infrastructure.Tests.Identity;
