@@ -170,11 +170,15 @@ public class GroupTests
         var assignedBy = UserId.Create();
 
         // Act
-        group.AddMember(userId, assignedBy, this._dateTimeProvider);
+        Result result = group.AddMember(userId, assignedBy, this._dateTimeProvider);
 
         // Assert
-        group.Memberships.Count.ShouldBe(1);
-        group.Memberships.ShouldContain(m => m.UserId == userId && m.AssignedBy == assignedBy);
+        result.IsSuccess.ShouldBeTrue();
+        GroupMembership membership = group.Memberships.Single();
+        membership.GroupId.ShouldBe(group.Id);
+        membership.UserId.ShouldBe(userId);
+        membership.AssignedBy.ShouldBe(assignedBy);
+        membership.AssignedAt.ShouldBe(this._dateTimeProvider.UtcNow);
     }
 
     [Fact]

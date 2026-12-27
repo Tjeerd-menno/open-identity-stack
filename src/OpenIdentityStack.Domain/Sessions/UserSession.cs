@@ -113,24 +113,22 @@ public sealed class UserSession : AggregateRoot<SessionId>
         return session;
     }
 
+    private DomainError? GetInactiveError() => this.Status switch
+    {
+        SessionStatus.Revoked => SessionErrors.AlreadyRevoked,
+        SessionStatus.Expired => SessionErrors.AlreadyExpired,
+        SessionStatus.LoggedOut => SessionErrors.AlreadyLoggedOut,
+        _ => null
+    };
+
     /// <summary>
     /// Revokes this session, making it invalid for further use.
     /// </summary>
     public Result Revoke(IDateTimeProvider dateTimeProvider)
     {
-        if (this.Status == SessionStatus.Revoked)
+        if (this.GetInactiveError() is { } error)
         {
-            return SessionErrors.AlreadyRevoked;
-        }
-
-        if (this.Status == SessionStatus.Expired)
-        {
-            return SessionErrors.AlreadyExpired;
-        }
-
-        if (this.Status == SessionStatus.LoggedOut)
-        {
-            return SessionErrors.AlreadyLoggedOut;
+            return error;
         }
 
         DateTimeOffset now = dateTimeProvider.UtcNow;
@@ -151,19 +149,9 @@ public sealed class UserSession : AggregateRoot<SessionId>
     /// </summary>
     public Result Logout(IDateTimeProvider dateTimeProvider)
     {
-        if (this.Status == SessionStatus.Revoked)
+        if (this.GetInactiveError() is { } error)
         {
-            return SessionErrors.AlreadyRevoked;
-        }
-
-        if (this.Status == SessionStatus.Expired)
-        {
-            return SessionErrors.AlreadyExpired;
-        }
-
-        if (this.Status == SessionStatus.LoggedOut)
-        {
-            return SessionErrors.AlreadyLoggedOut;
+            return error;
         }
 
         this.Status = SessionStatus.LoggedOut;
@@ -180,19 +168,9 @@ public sealed class UserSession : AggregateRoot<SessionId>
     /// </summary>
     public Result Expire(IDateTimeProvider dateTimeProvider)
     {
-        if (this.Status == SessionStatus.Revoked)
+        if (this.GetInactiveError() is { } error)
         {
-            return SessionErrors.AlreadyRevoked;
-        }
-
-        if (this.Status == SessionStatus.Expired)
-        {
-            return SessionErrors.AlreadyExpired;
-        }
-
-        if (this.Status == SessionStatus.LoggedOut)
-        {
-            return SessionErrors.AlreadyLoggedOut;
+            return error;
         }
 
         this.Status = SessionStatus.Expired;

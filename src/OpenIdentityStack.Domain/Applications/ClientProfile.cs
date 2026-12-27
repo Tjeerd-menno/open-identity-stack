@@ -8,11 +8,6 @@ public enum ClientProfile
 
 internal static class ClientProfileExtensions
 {
-    public static OAuthClientType ToOAuthClientType(this ClientProfile profile) =>
-        profile == ClientProfile.Confidential
-            ? OAuthClientType.Confidential
-            : OAuthClientType.Public;
-
     public static ClientProfile ToClientProfile(this OAuthClientType clientType) =>
         clientType == OAuthClientType.Confidential
             ? ClientProfile.Confidential

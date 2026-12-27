@@ -63,21 +63,35 @@ public sealed class RegisteredApplicationRegistrationTests
     }
 
     [Fact]
-    public void Register_NormalizesIdentifierAndPermissionKeys()
+    public void Register_NormalizesIdentifierOwnerAndPermissionKeys()
     {
         Result<RegisteredApplication> result = RegisteredApplication.Register(
             " Orders-API ",
             "Orders API",
             null,
-            "owner-1",
-            OwnerType.User,
+            " owner-1 ",
+            OwnerType.ExternalGroup,
             [Permission(" Order:Read ", "Read orders")],
             "actor-1",
             this.dateTimeProvider);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.ApplicationIdentifier.ShouldBe("orders-api");
+        result.Value.OwnerId.ShouldBe("owner-1");
+        result.Value.OwnerType.ShouldBe(OwnerType.ExternalGroup);
         result.Value.Permissions[0].PermissionKey.ShouldBe("order:read");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Register_RequiresOwner(string ownerId)
+    {
+        Result<RegisteredApplication> result = RegisteredApplication.Register(
+            "orders-api", "Orders API", null, ownerId, OwnerType.Group,
+            [Permission("order:read", "Read orders")], "actor-1", this.dateTimeProvider);
+
+        result.Error.ShouldBe(RegisteredApplication.OwnerRequired);
     }
 
     [Fact]

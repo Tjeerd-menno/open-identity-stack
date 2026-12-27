@@ -123,6 +123,7 @@ public sealed class UserSessionTests
         // Assert
         result.IsFailure.ShouldBeTrue();
         result.Error.Code.ShouldBe("Conflict.Session.AlreadyRevoked");
+        session.Expire(this._dateTimeProvider).Error.ShouldBe(SessionErrors.AlreadyRevoked);
     }
 
     [Fact]
@@ -145,6 +146,7 @@ public sealed class UserSessionTests
         // Assert
         result.IsFailure.ShouldBeTrue();
         result.Error.Code.ShouldBe("Conflict.Session.AlreadyExpired");
+        session.Expire(this._dateTimeProvider).Error.ShouldBe(SessionErrors.AlreadyExpired);
     }
 
     [Fact]
@@ -295,6 +297,8 @@ public sealed class UserSessionTests
         // Assert
         result.IsFailure.ShouldBeTrue();
         result.Error.Code.ShouldBe("Conflict.Session.AlreadyLoggedOut");
+        session.Expire(this._dateTimeProvider).Error.ShouldBe(SessionErrors.AlreadyLoggedOut);
+        session.Revoke(this._dateTimeProvider).Error.ShouldBe(SessionErrors.AlreadyLoggedOut);
     }
 
     [Fact]
