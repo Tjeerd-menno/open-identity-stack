@@ -6,11 +6,11 @@ import re
 import sys
 from pathlib import Path
 
+from permission_constants import parse_constants
+
 REPO = Path(__file__).resolve().parents[2]
 PERMISSIONS = REPO / "src/OpenIdentityStack.Application/Authorization/Permissions.cs"
 OUTPUT = REPO / "src/OpenIdentityStack.ManagementWeb/src/lib/generated-crud-route-policies.ts"
-CLASS_PATTERN = re.compile(r"\bpublic static class (\w+)")
-CONST_PATTERN = re.compile(r'\bpublic const string (\w+) = "([^"]*)";')
 MAP_CALL = re.compile(r"\bMap(?:Get|Post|Put|Delete|Patch|Group|Methods)\(")
 MAP_GET = re.compile(r'\bMapGet\(\s*(string\.Empty|"/?([^"]*)")')
 MAP_GROUP = re.compile(r'\bMapGroup\(\s*"/?([^"]*)"\s*\)')
@@ -40,44 +40,6 @@ SCREENS = [
     # An empty group is a standalone endpoint mapped with its full route.
     ("identityHealth", "src/OpenIdentityStack.Api/Admin/IdentityHealthApi.cs", "", "api/admin/identity-health"),
 ]
-
-
-def export_name(owner: str | None, member: str) -> str:
-    if owner is None or owner == "Permissions":
-        return member[:1].lower() + member[1:]
-    return owner[:1].lower() + owner[1:] + member
-
-
-def dotted_name(owner: str | None, member: str) -> str:
-    if owner is None or owner == "Permissions":
-        return f"Permissions.{member}"
-    return f"Permissions.{owner}.{member}"
-
-
-def parse_constants(source: str) -> dict[str, str]:
-    exports: dict[str, str] = {}
-    class_stack: list[str] = []
-    depth = 0
-    pending_class: str | None = None
-    for line in source.splitlines():
-        class_match = CLASS_PATTERN.search(line)
-        const_match = CONST_PATTERN.search(line)
-        if const_match is not None and pending_class is None:
-            owner = class_stack[-1] if class_stack else None
-            exports[dotted_name(owner, const_match.group(1))] = export_name(owner, const_match.group(1))
-        if class_match is not None:
-            pending_class = class_match.group(1)
-        opens = line.count("{")
-        closes = line.count("}")
-        if pending_class is not None and opens:
-            class_stack.append(pending_class)
-            pending_class = None
-        depth += opens - closes
-        while len(class_stack) > depth:
-            class_stack.pop()
-    if not exports:
-        raise SystemExit(f"No permission constants found in {PERMISSIONS}.")
-    return exports
 
 
 def chain_policies(source: str, match: re.Match[str]) -> list[str]:
@@ -116,7 +78,7 @@ def source_policy(source: str, api_file: str, group: str, template: str, exports
     return export
 
 
-def render(entries: list[tuple[str, str]]) -> str:
+def render(entries: list[tuple[str, str, str]]) -> str:
     imports = sorted({export for _, export in entries})
     lines = [
         "// Generated from endpoint RequireAuthorization for single-permission CRUD screens. Do not edit.",
@@ -137,7 +99,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true", help="Fail when the generated map is stale.")
     args = parser.parse_args()
-    exports = parse_constants(PERMISSIONS.read_text(encoding="utf-8"))
+    exports = {key: name for key, name, _ in parse_constants(PERMISSIONS.read_text(encoding="utf-8"))}
     entries = [
         (key, endpoint_policy(api_file, group, template, exports))
         for key, api_file, group, template in SCREENS
