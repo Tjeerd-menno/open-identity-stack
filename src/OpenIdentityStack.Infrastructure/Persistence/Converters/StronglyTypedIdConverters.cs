@@ -41,14 +41,6 @@ public class SessionIdConverter : ValueConverter<SessionId, Guid>
 }
 
 /// <summary>
-/// EF Core value converter for ProviderId.
-/// </summary>
-public class ProviderIdConverter : ValueConverter<ProviderId, Guid>
-{
-    public ProviderIdConverter() : base(id => id.Value, guid => new ProviderId(guid)) { }
-}
-
-/// <summary>
 /// EF Core value converter for UpstreamProviderId.
 /// </summary>
 public class UpstreamProviderIdConverter : ValueConverter<UpstreamProviderId, Guid>

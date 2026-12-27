@@ -11,20 +11,6 @@ namespace OpenIdentityStack.Infrastructure.ApplicationPermissions;
 
 public sealed partial class PermissionDiagnosticsReader : IPermissionDiagnosticsReader
 {
-    private static readonly HashSet<string> builtInPermissions = new(Permissions.GetAllPermissions(), StringComparer.OrdinalIgnoreCase)
-    {
-        Permissions.All,
-        Permissions.Users.All,
-        Permissions.Roles.All,
-        Permissions.Groups.All,
-        Permissions.Applications.All,
-        Permissions.ApplicationPermissions.All,
-        Permissions.Sessions.All,
-        Permissions.Providers.All,
-        Permissions.AuditLogs.All,
-        Permissions.System.All
-    };
-
     private readonly OpenIdentityStackDbContext dbContext;
 
     public PermissionDiagnosticsReader(OpenIdentityStackDbContext dbContext)
@@ -63,7 +49,7 @@ public sealed partial class PermissionDiagnosticsReader : IPermissionDiagnostics
 
     private static PermissionDiagnosticIssueDto? Classify(Role role, string permission, IReadOnlyList<RegisteredApplication> applications)
     {
-        if (builtInPermissions.Contains(permission))
+        if (Permissions.IsPlatformPermission(permission))
         {
             return null;
         }

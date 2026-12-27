@@ -25,7 +25,6 @@ public sealed record LogoutNotificationResult(
 
 /// <summary>
 /// Interface for sending logout notifications to participating clients.
-/// Supports both front-channel (browser redirect) and back-channel (server-to-server) logout.
 /// </summary>
 public interface ILogoutNotifier
 {
@@ -40,14 +39,4 @@ public interface ILogoutNotifier
         SessionId sessionId,
         IReadOnlyList<ClientSessionInfo> clients,
         CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Generates front-channel logout iframe URLs for the specified clients.
-    /// </summary>
-    /// <param name="sessionId">The session being terminated.</param>
-    /// <param name="clients">The clients that support front-channel logout.</param>
-    /// <returns>A list of iframe URLs for front-channel logout.</returns>
-    IReadOnlyList<string> GenerateFrontChannelLogoutUrls(
-        SessionId sessionId,
-        IReadOnlyList<ClientSessionInfo> clients);
 }

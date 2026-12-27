@@ -34,16 +34,6 @@ internal sealed class GroupRepository : IGroupRepository
             .FirstOrDefaultAsync(g => g.Id == id, cancellationToken);
     }
 
-    public async Task<Group?> GetByNameAsync(string name, CancellationToken cancellationToken = default)
-    {
-        // Case-insensitive comparison? 
-        return await this.dbContext.Groups
-            .Include(g => g.Memberships)
-            .Include(g => g.Mappings)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(g => g.Name == name, cancellationToken);
-    }
-
     public async Task<bool> ExistsByNameAsync(string name, CancellationToken cancellationToken = default)
     {
         return await this.dbContext.Groups.AnyAsync(g => g.Name == name, cancellationToken);

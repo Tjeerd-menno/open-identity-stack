@@ -19,13 +19,6 @@ internal interface ISessionRepository
     Task<SessionValidationSnapshot?> GetValidationSnapshotAsync(SessionId id, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Gets all sessions for a user.
-    /// </summary>
-    Task<IReadOnlyList<UserSession>> GetByUserIdAsync(
-        UserId userId,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>
     /// Gets active sessions for a user.
     /// </summary>
     Task<IReadOnlyList<UserSession>> GetActiveByUserIdAsync(
