@@ -72,7 +72,60 @@ public sealed class DbMigratorManagementWebTests
         }
     }
 
-    private static async Task RunMigratorAsync(string connection, bool bootstrap)
+    [Theory]
+    [InlineData("20260118174216_AddServiceAccountEntity")]
+    [InlineData("20260524113347_CompleteApplicationCredentialMapping")]
+    public async Task LegacyClientIdCollisionStopsBeforeBackfillAndPreservesCredentialsForRetry(string startingMigration)
+    {
+        string? server = Environment.GetEnvironmentVariable("OIS_FEDERATION_TEST_POSTGRES");
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(server), "The DbMigrator executable requires PostgreSQL.");
+        string connection = new NpgsqlConnectionStringBuilder(server)
+        {
+            Database = $"ois_migrator_test_{Guid.NewGuid():N}", Pooling = false,
+        }.ConnectionString;
+        await using var db = new OpenIdentityStackDbContext(new DbContextOptionsBuilder<OpenIdentityStackDbContext>()
+            .UseNpgsql(connection).UseOpenIddict().Options);
+        try
+        {
+            await db.Database.MigrateAsync(startingMigration);
+            bool hasClients = startingMigration == "20260524113347_CompleteApplicationCredentialMapping";
+            await db.Database.ExecuteSqlRawAsync(hasClients
+                ? """
+                  INSERT INTO "Clients" ("Id", "ClientIdValue", "DisplayName", "ClientType", "RedirectUris",
+                      "PostLogoutRedirectUris", "AllowedScopes", "AllowedGrantTypes", "RequirePkce", "RequireConsent", "CreatedAt")
+                  VALUES (gen_random_uuid(), 'Orders', 'Orders', 0, '[]', '[]', '[]', '["client_credentials"]', false, false, now());
+                  """
+                : """
+                  INSERT INTO "ServiceAccounts" ("Id", "ClientId", "DisplayName", "Status", "AllowedScopes", "AllowedGrantTypes", "CreatedAt")
+                  VALUES (gen_random_uuid(), 'Orders', 'Orders', 0, '[]', '["client_credentials"]', now());
+                  """);
+            var credentialId = Guid.NewGuid();
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO "ServiceAccounts" ("Id", "ClientId", "DisplayName", "Status", "AllowedScopes", "AllowedGrantTypes", "CreatedAt")
+                VALUES (gen_random_uuid(), 'orders', 'Worker', 0, '[]', '["client_credentials"]', now());
+                INSERT INTO "ClientCredentials" ("Id", "ServiceAccountId", "SecretHash", "CreatedAt")
+                SELECT {credentialId}, "Id", 'fixture-hash', now() FROM "ServiceAccounts" WHERE "ClientId" = 'orders';
+                """);
+
+            await RunMigratorAsync(connection, bootstrap: false, expectCollision: true);
+            (await db.Database.GetAppliedMigrationsAsync()).Last().ShouldBe(startingMigration);
+            (await db.Database.SqlQueryRaw<Guid>("""SELECT "Id" AS "Value" FROM "ClientCredentials" """).SingleAsync()).ShouldBe(credentialId);
+
+            await db.Database.ExecuteSqlRawAsync("""UPDATE "ServiceAccounts" SET "ClientId" = 'orders-worker' WHERE "ClientId" = 'orders' """);
+            await RunMigratorAsync(connection, bootstrap: false);
+            (await db.Database.SqlQueryRaw<Guid>("""
+                SELECT c."Id" AS "Value" FROM "ApplicationCredentials" c
+                JOIN "Applications" a ON a."Id" = c."ApplicationId"
+                WHERE a."ClientId" = 'orders-worker' AND c."SecretHash" = 'fixture-hash'
+                """).SingleAsync()).ShouldBe(credentialId);
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync();
+        }
+    }
+
+    private static async Task RunMigratorAsync(string connection, bool bootstrap, bool expectCollision = false)
     {
         string configuration = typeof(DbMigratorManagementWebTests).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
         string project = RepositoryFiles.PathTo("src", "OpenIdentityStack.DbMigrator");
@@ -95,6 +148,13 @@ public sealed class DbMigratorManagementWebTests
         Task<string> error = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
         await Task.WhenAll(output, error);
+        if (expectCollision)
+        {
+            process.ExitCode.ShouldNotBe(0);
+            ((await output) + (await error)).Contains("Duplicate legacy client IDs", StringComparison.Ordinal).ShouldBeTrue();
+            return;
+        }
+
         process.ExitCode.ShouldBe(0, "The actual DbMigrator executable must complete successfully.");
     }
 }

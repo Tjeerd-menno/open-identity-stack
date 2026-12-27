@@ -66,6 +66,30 @@ public sealed class PermissionAssignmentValidatorTests
         result.IsSuccess.ShouldBeTrue();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ValidateAssignableAsync_RejectsWildcardForRemovedResourceOrDeletedApplication(bool deleteApplication)
+    {
+        RegisteredApplication application = CreateApplication(ApplicationLifecycleStatus.Active, ["order:read", "invoice:read"]);
+        if (deleteApplication)
+        {
+            application.MarkDeleted("actor-1", "Retired application", this.dateTimeProvider);
+        }
+        else
+        {
+            ApplicationPermission permission = application.Permissions.Single(p => p.PermissionKey == "order:read");
+            application.RemovePermission(permission.Id, "actor-1", "Removed resource", this.dateTimeProvider).IsSuccess.ShouldBeTrue();
+        }
+
+        this.repository.GetByIdentifierAsync("orders-api", Arg.Any<CancellationToken>()).Returns(application);
+
+        Result result = await this.validator.ValidateAssignableAsync(["orders-api:order:*"], acknowledgeWildcardGrant: true);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Error.Code.ShouldBe("Validation.PermissionAssignment.PermissionUnavailable");
+    }
+
     [Fact]
     public async Task ValidateAssignableAsync_AllowsActiveDynamicConcretePermission()
     {

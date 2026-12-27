@@ -4,7 +4,7 @@ import { Badge, Box, Button, Code, Group, Select, Stack, Tabs, Text, TextInput, 
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 import type {
   ApplicationPermissionHistory,
@@ -115,10 +115,8 @@ export function PermissionsDetailPage() {
         app={app}
         canWrite={canWrite}
         canAdmin={canAdmin}
-        historyData={historyQuery.data}
-        historyLoading={historyQuery.isLoading}
-        diagnosticsData={diagnosticsQuery.data}
-        diagnosticsLoading={diagnosticsQuery.isLoading}
+        historyQuery={historyQuery}
+        diagnosticsQuery={diagnosticsQuery}
         addPermissionOpened={addPermissionOpened}
         onOpenAddPermission={addPermissionControls.open}
         onCloseAddPermission={addPermissionControls.close}
@@ -150,10 +148,8 @@ function PermissionsDetailTabs({
   app,
   canWrite,
   canAdmin,
-  historyData,
-  historyLoading,
-  diagnosticsData,
-  diagnosticsLoading,
+  historyQuery,
+  diagnosticsQuery,
   addPermissionOpened,
   onOpenAddPermission,
   onCloseAddPermission,
@@ -164,10 +160,8 @@ function PermissionsDetailTabs({
   app: RegisteredApplication;
   canWrite: boolean;
   canAdmin: boolean;
-  historyData: ApplicationPermissionHistory | undefined;
-  historyLoading: boolean;
-  diagnosticsData: PermissionDiagnostics | undefined;
-  diagnosticsLoading: boolean;
+  historyQuery: UseQueryResult<ApplicationPermissionHistory>;
+  diagnosticsQuery: UseQueryResult<PermissionDiagnostics>;
   addPermissionOpened: boolean;
   onOpenAddPermission: () => void;
   onCloseAddPermission: () => void;
@@ -196,8 +190,8 @@ function PermissionsDetailTabs({
           />
         </Tabs.Panel>
         <Tabs.Panel value="settings"><PermissionSettingsPanel app={app} canWrite={canWrite} canAdmin={canAdmin} onChanged={onChanged} /></Tabs.Panel>
-        {canAdmin && <Tabs.Panel value="history"><PermissionHistoryPanel data={historyData} isLoading={historyLoading} /></Tabs.Panel>}
-        {canAdmin && <Tabs.Panel value="diagnostics"><PermissionDiagnosticsPanel data={diagnosticsData} isLoading={diagnosticsLoading} /></Tabs.Panel>}
+        {canAdmin && <Tabs.Panel value="history"><PermissionHistoryPanel query={historyQuery} /></Tabs.Panel>}
+        {canAdmin && <Tabs.Panel value="diagnostics"><PermissionDiagnosticsPanel query={diagnosticsQuery} /></Tabs.Panel>}
       </Tabs>
       {addPermissionOpened && <AddPermissionModal app={app} onAdded={onChanged} onClose={onCloseAddPermission} />}
     </>
@@ -522,12 +516,15 @@ function AddPermissionModal({ app, onAdded, onClose }: { app: RegisteredApplicat
   );
 }
 
-function PermissionHistoryPanel({ data, isLoading }: { data: ApplicationPermissionHistory | undefined; isLoading: boolean }) {
-  const removed = data?.removedPermissions ?? [];
+function PermissionHistoryPanel({ query }: { query: UseQueryResult<ApplicationPermissionHistory> }) {
+  if (query.isError) {
+    return <ErrorState message={getApiErrorMessage(query.error)} onRetry={() => void query.refetch()} />;
+  }
+  const removed = query.data?.removedPermissions ?? [];
 
   return (
     <SectionCard title="Removed permissions">
-      {isLoading ? <RowPlaceholders rows={3} columns={2} /> : removed.length === 0 ? (
+      {query.isPending ? <RowPlaceholders rows={3} columns={2} /> : removed.length === 0 ? (
         <Text c="dimmed" size="sm">No removed permissions on record.</Text>
       ) : (
         <Stack gap="xs">
@@ -547,15 +544,18 @@ function PermissionHistoryPanel({ data, isLoading }: { data: ApplicationPermissi
   );
 }
 
-function PermissionDiagnosticsPanel({ data, isLoading }: { data: PermissionDiagnostics | undefined; isLoading: boolean }) {
-  const issues = data?.issues ?? [];
+function PermissionDiagnosticsPanel({ query }: { query: UseQueryResult<PermissionDiagnostics> }) {
+  if (query.isError) {
+    return <ErrorState message={getApiErrorMessage(query.error)} onRetry={() => void query.refetch()} />;
+  }
+  const issues = query.data?.issues ?? [];
 
   return (
     <SectionCard
       title="Diagnostics"
       description="Role assignments that reference permissions no longer declared by any registered application."
     >
-      {isLoading ? <RowPlaceholders rows={3} columns={3} /> : issues.length === 0 ? (
+      {query.isPending ? <RowPlaceholders rows={3} columns={3} /> : issues.length === 0 ? (
         <Text c="dimmed" size="sm">No diagnostic issues found.</Text>
       ) : (
         <Stack gap="xs">
