@@ -10,40 +10,10 @@ namespace OpenIdentityStack.Api.Tests.Admin;
 /// Integration tests for the /api/admin/sessions endpoint.
 /// Verifies API contract compliance for session management operations.
 /// </summary>
-public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : IAsyncLifetime
+public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : AdminEndpointTest(fixture, "sessions-contract")
 {
-    private readonly AppHostFixture _fixture = fixture;
-    private HttpClient _client = null!;
-    private string? _accessToken;
-
-    private HttpClient Client => this._client;
-
-    public async ValueTask InitializeAsync()
-    {
-        this._client = this._fixture.HttpClient!;
-        await this.AuthenticateAsync();
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        // Don't dispose the shared HttpClient from the fixture
-        return ValueTask.CompletedTask;
-    }
-
-    private async Task AuthenticateAsync()
-    {
-        string clientId = $"sessions-contract-{Guid.NewGuid():N}";
-        const string clientSecret = "test-secret-123";
-
-        using HttpClient authenticated = await this._fixture.CreateAuthenticatedClientAsync(clientId, clientSecret);
-        this._accessToken = authenticated.DefaultRequestHeaders.Authorization!.Parameter;
-    }
-
-    private Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url, object? content = null) =>
-        AdminRequest.SendAsync(this.Client, this._accessToken, method, url, content);
-
     private Task<Guid> CreateUserAsync() =>
-        this._fixture.CreateTestUserAsync($"session-{Guid.NewGuid():N}@example.com", "Session User", "TestPassword123!");
+        this.Fixture.CreateTestUserAsync($"session-{Guid.NewGuid():N}@example.com", "Session User", "TestPassword123!");
 
     #region List Sessions
 
@@ -52,7 +22,7 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : IAsy
     {
         // Arrange
         Guid userId = await this.CreateUserAsync();
-        await this._fixture.CreateSessionAsync(userId);
+        await this.Fixture.CreateSessionAsync(userId);
 
         // Act
         HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Get, "/api/admin/sessions");
@@ -83,7 +53,7 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : IAsy
     {
         // Arrange
         Guid userId = await this.CreateUserAsync();
-        Guid sessionId = await this._fixture.CreateSessionAsync(userId);
+        Guid sessionId = await this.Fixture.CreateSessionAsync(userId);
         HttpResponseMessage revoke = await this.SendRequestAsync(HttpMethod.Delete, $"/api/admin/sessions/{sessionId}");
         revoke.StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
@@ -106,7 +76,7 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : IAsy
     {
         // Arrange
         Guid userId = await this.CreateUserAsync();
-        Guid sessionId = await this._fixture.CreateSessionAsync(userId);
+        Guid sessionId = await this.Fixture.CreateSessionAsync(userId);
 
         // Act
         HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Get, $"/api/admin/sessions/{sessionId}");
@@ -140,8 +110,8 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : IAsy
     {
         // Arrange
         Guid userId = await this.CreateUserAsync();
-        Guid keepSession = await this._fixture.CreateSessionAsync(userId);
-        await this._fixture.CreateSessionAsync(userId);
+        Guid keepSession = await this.Fixture.CreateSessionAsync(userId);
+        await this.Fixture.CreateSessionAsync(userId);
 
         // Act
         HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Delete, $"/api/admin/users/{userId}/sessions?excludeSessionId={keepSession}");
@@ -176,7 +146,7 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : IAsy
     {
         // Arrange
         Guid userId = await this.CreateUserAsync();
-        await this._fixture.CreateSessionAsync(userId);
+        await this.Fixture.CreateSessionAsync(userId);
 
         // Act
         HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Get, "/api/admin/sessions?pageSize=1");
@@ -199,7 +169,8 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : IAsy
     public async Task Sessions_WithoutAuth_Returns401Unauthorized()
     {
         // Act
-        HttpResponseMessage response = await this.Client.GetAsync("/api/admin/sessions");
+        using HttpClient anonymous = this.Fixture.CreateClient();
+        using HttpResponseMessage response = await anonymous.GetAsync("/api/admin/sessions");
 
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
@@ -211,10 +182,8 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : IAsy
         // Arrange
         string clientId = $"sessions-limited-{Guid.NewGuid():N}";
         const string clientSecret = "test-secret-123";
-        using HttpClient limited = await this._fixture.CreateAuthenticatedClientAsync(clientId, clientSecret, administrativePermissions: ["users:read"]);
-
-        // Act
-        HttpResponseMessage response = await limited.GetAsync("/api/admin/sessions");
+        using HttpClient limited = await this.Fixture.CreateAuthenticatedClientAsync(clientId, clientSecret, administrativePermissions: ["users:read"]);
+        using HttpResponseMessage response = await limited.GetAsync("/api/admin/sessions");
 
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);

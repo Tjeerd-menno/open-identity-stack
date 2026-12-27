@@ -274,81 +274,39 @@ public sealed class TokenClaimProjectionService : ITokenClaimProjectionService
             yield break;
         }
 
+        string? scope = claim.Type switch
+        {
+            Claims.Name or Claims.PreferredUsername or Claims.GivenName or Claims.FamilyName
+                or Claims.MiddleName or Claims.Nickname or Claims.Profile or Claims.Picture
+                or Claims.Website or Claims.Gender or Claims.Birthdate or Claims.Zoneinfo
+                or Claims.Locale or Claims.UpdatedAt => Scopes.Profile,
+            Claims.Email or Claims.EmailVerified => Scopes.Email,
+            Claims.Address => Scopes.Address,
+            Claims.PhoneNumber or Claims.PhoneNumberVerified => Scopes.Phone,
+            _ => null
+        };
+
+        if (scope is not null)
+        {
+            // A UserInfo request alone never grants disclosure in the ID token (#322).
+            bool granted = claim.Subject?.HasScope(scope) == true;
+            if (granted || claim.Subject?.HasClaim(RequestedUserInfoClaim, claim.Type) == true)
+            {
+                yield return Destinations.AccessToken;
+            }
+
+            if (granted)
+            {
+                yield return Destinations.IdentityToken;
+            }
+
+            yield break;
+        }
+
         switch (claim.Type)
         {
             case RequestedUserInfoClaim:
                 yield return Destinations.AccessToken;
-                yield break;
-
-            case Claims.Name
-                or Claims.PreferredUsername
-                or Claims.GivenName
-                or Claims.FamilyName
-                or Claims.MiddleName
-                or Claims.Nickname
-                or Claims.Profile
-                or Claims.Picture
-                or Claims.Website
-                or Claims.Gender
-                or Claims.Birthdate
-                or Claims.Zoneinfo
-                or Claims.Locale
-                or Claims.UpdatedAt:
-                if (claim.Subject?.HasScope(Scopes.Profile) == true
-                    || claim.Subject?.HasClaim(RequestedUserInfoClaim, claim.Type) == true)
-                {
-                    yield return Destinations.AccessToken;
-                }
-
-                if (claim.Subject?.HasScope(Scopes.Profile) == true)
-                {
-                    yield return Destinations.IdentityToken;
-                }
-
-                yield break;
-
-            case Claims.Email or Claims.EmailVerified:
-                if (claim.Subject?.HasScope(Scopes.Email) == true
-                    || claim.Subject?.HasClaim(RequestedUserInfoClaim, claim.Type) == true)
-                {
-                    yield return Destinations.AccessToken;
-                }
-
-                if (claim.Subject?.HasScope(Scopes.Email) == true)
-                {
-                    yield return Destinations.IdentityToken;
-                }
-
-                yield break;
-
-            // #322 settled one uniform rule for all four OIDC section 5.4 scopes, so
-            // `address` and `phone` reach the ID token exactly like `profile` and `email`.
-            case Claims.Address:
-                if (claim.Subject?.HasScope(Scopes.Address) == true
-                    || claim.Subject?.HasClaim(RequestedUserInfoClaim, claim.Type) == true)
-                {
-                    yield return Destinations.AccessToken;
-                }
-
-                if (claim.Subject?.HasScope(Scopes.Address) == true)
-                {
-                    yield return Destinations.IdentityToken;
-                }
-
-                yield break;
-
-            case Claims.PhoneNumber or Claims.PhoneNumberVerified:
-                if (claim.Subject?.HasScope(Scopes.Phone) == true
-                    || claim.Subject?.HasClaim(RequestedUserInfoClaim, claim.Type) == true)
-                {
-                    yield return Destinations.AccessToken;
-                }
-
-                if (claim.Subject?.HasScope(Scopes.Phone) == true)
-                {
-                    yield return Destinations.IdentityToken;
-                }
-
                 yield break;
 
             case Claims.Role:
@@ -375,15 +333,7 @@ public sealed class TokenClaimProjectionService : ITokenClaimProjectionService
 
                 yield break;
 
-            case Claims.AuthenticationTime:
-                if (claim.Subject?.HasScope(Scopes.OpenId) == true)
-                {
-                    yield return Destinations.IdentityToken;
-                }
-
-                yield break;
-
-            case AuthenticationContextClassReferenceClaim:
+            case Claims.AuthenticationTime or AuthenticationContextClassReferenceClaim:
                 if (claim.Subject?.HasScope(Scopes.OpenId) == true)
                 {
                     yield return Destinations.IdentityToken;

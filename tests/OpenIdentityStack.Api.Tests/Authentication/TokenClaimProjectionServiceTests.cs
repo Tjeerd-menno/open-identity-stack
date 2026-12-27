@@ -243,75 +243,68 @@ public sealed class TokenClaimProjectionServiceTests
         claim.GetBoolean().ShouldBe(verified);
     }
 
-    [Fact]
-    public void ProjectSubjectClaims_ProfileAndEmailClaimsAreDestinationlessWithoutScopeOrClaimsRequest()
+    [Theory]
+    [InlineData("profile", "name")]
+    [InlineData("profile", "preferred_username")]
+    [InlineData("profile", "given_name")]
+    [InlineData("profile", "family_name")]
+    [InlineData("profile", "middle_name")]
+    [InlineData("profile", "nickname")]
+    [InlineData("profile", "profile")]
+    [InlineData("profile", "picture")]
+    [InlineData("profile", "website")]
+    [InlineData("profile", "gender")]
+    [InlineData("profile", "birthdate")]
+    [InlineData("profile", "zoneinfo")]
+    [InlineData("profile", "locale")]
+    [InlineData("profile", "updated_at")]
+    [InlineData("email", "email")]
+    [InlineData("email", "email_verified")]
+    [InlineData("address", "address")]
+    [InlineData("phone", "phone_number")]
+    [InlineData("phone", "phone_number_verified")]
+    public void ProjectSubjectClaims_OnlyTheMatchingScopeAddsAnIdentityTokenDestination(string scope, string claim)
     {
         User user = CreateUser();
-        ClaimsPrincipal cookiePrincipal = CreateCookiePrincipal(user.Id.Value);
+        string[] scopes = ["openid", "profile", "email", "address", "phone"];
+        var request = new TokenClaimProjectionRequest(
+            CreateCookiePrincipal(user.Id.Value), PersistedUser.From(user), [], [], [],
+            scopes.Where(value => value != scope).ToArray(), [], null, null, null);
 
-        ClaimsPrincipal projected = this.service.ProjectSubjectClaims(new TokenClaimProjectionRequest(
-            cookiePrincipal,
-            PersistedUser.From(user),
-            Roles: [],
-            Permissions: [],
-            GroupClaims: [],
-            Scopes: [],
-            RequestedUserInfoClaims: [],
-            AuthenticationTime: null,
-            Acr: null,
-            SessionId: null));
+        ClaimsPrincipal unscoped = this.service.ProjectSubjectClaims(request with { Scopes = [] });
+        unscoped.FindFirst(claim)!.GetDestinations().ShouldBeEmpty();
 
-        projected.FindFirst(OpenIddictConstants.Claims.Name)!.GetDestinations().ShouldBeEmpty();
-        projected.FindFirst(OpenIddictConstants.Claims.Email)!.GetDestinations().ShouldBeEmpty();
-        projected.FindFirst(OpenIddictConstants.Claims.GivenName)!.GetDestinations().ShouldBeEmpty();
+        ClaimsPrincipal unrelated = this.service.ProjectSubjectClaims(request);
+        unrelated.FindFirst(claim)!.GetDestinations().ShouldBeEmpty();
+
+        ClaimsPrincipal requested = this.service.ProjectSubjectClaims(request with { RequestedUserInfoClaims = [claim] });
+        requested.FindFirst(claim)!.GetDestinations().ShouldBe([OpenIddictConstants.Destinations.AccessToken]);
+        requested.FindFirst(RequestedUserInfoClaim)!.GetDestinations().ShouldBe([OpenIddictConstants.Destinations.AccessToken]);
+
+        foreach (string[] grants in new[] { new[] { scope }, scopes })
+        {
+            ClaimsPrincipal granted = this.service.ProjectSubjectClaims(request with { Scopes = grants });
+            granted.FindFirst(claim)!.GetDestinations().ShouldBe([
+                OpenIddictConstants.Destinations.AccessToken, OpenIddictConstants.Destinations.IdentityToken]);
+        }
     }
 
     [Fact]
-    public void ProjectSubjectClaims_RequestedUserInfoClaimsAreAccessTokenOnly()
+    public void ProjectSubjectClaims_AuthenticationEvidenceRequiresOpenIdEvenWhenRequestedForUserInfo()
     {
         User user = CreateUser();
-        ClaimsPrincipal cookiePrincipal = CreateCookiePrincipal(user.Id.Value);
+        var request = new TokenClaimProjectionRequest(
+            CreateCookiePrincipal(user.Id.Value), PersistedUser.From(user), [], [], [],
+            [], ["auth_time", "acr"], this.dateTimeProvider.UtcNow, "2", Guid.NewGuid().ToString());
 
-        ClaimsPrincipal projected = this.service.ProjectSubjectClaims(new TokenClaimProjectionRequest(
-            cookiePrincipal,
-            PersistedUser.From(user),
-            Roles: [],
-            Permissions: [],
-            GroupClaims: [],
-            Scopes: [OpenIddictConstants.Scopes.OpenId],
-            RequestedUserInfoClaims: [OpenIddictConstants.Claims.Email],
-            AuthenticationTime: null,
-            Acr: null,
-            SessionId: null));
+        ClaimsPrincipal withoutOpenId = this.service.ProjectSubjectClaims(request);
+        withoutOpenId.FindFirst("auth_time")!.GetDestinations().ShouldBeEmpty();
+        withoutOpenId.FindFirst("acr")!.GetDestinations().ShouldBeEmpty();
+        withoutOpenId.FindFirst("sid")!.GetDestinations().ShouldBe([OpenIddictConstants.Destinations.AccessToken]);
 
-        projected.FindFirst(OpenIddictConstants.Claims.Email)!.GetDestinations()
-            .ShouldBe([OpenIddictConstants.Destinations.AccessToken]);
-        projected.FindFirst(RequestedUserInfoClaim)!.GetDestinations()
-            .ShouldBe([OpenIddictConstants.Destinations.AccessToken]);
-    }
-
-    [Fact]
-    public void ProjectSubjectClaims_ProfileAndEmailScopesAddAccessTokenAndIdentityTokenDestinations()
-    {
-        User user = CreateUser();
-        ClaimsPrincipal cookiePrincipal = CreateCookiePrincipal(user.Id.Value);
-
-        ClaimsPrincipal projected = this.service.ProjectSubjectClaims(new TokenClaimProjectionRequest(
-            cookiePrincipal,
-            PersistedUser.From(user),
-            Roles: [],
-            Permissions: [],
-            GroupClaims: [],
-            Scopes: [OpenIddictConstants.Scopes.Profile, OpenIddictConstants.Scopes.Email],
-            RequestedUserInfoClaims: [],
-            AuthenticationTime: null,
-            Acr: null,
-            SessionId: null));
-
-        projected.FindFirst(OpenIddictConstants.Claims.Name)!.GetDestinations()
-            .ShouldBe([OpenIddictConstants.Destinations.AccessToken, OpenIddictConstants.Destinations.IdentityToken]);
-        projected.FindFirst(OpenIddictConstants.Claims.Email)!.GetDestinations()
-            .ShouldBe([OpenIddictConstants.Destinations.AccessToken, OpenIddictConstants.Destinations.IdentityToken]);
+        ClaimsPrincipal withOpenId = this.service.ProjectSubjectClaims(request with { Scopes = ["openid"] });
+        withOpenId.FindFirst("auth_time")!.GetDestinations().ShouldBe([OpenIddictConstants.Destinations.IdentityToken]);
+        withOpenId.FindFirst("acr")!.GetDestinations().ShouldBe([OpenIddictConstants.Destinations.IdentityToken]);
     }
 
     [Fact]
@@ -419,56 +412,6 @@ public sealed class TokenClaimProjectionServiceTests
     }
 
     [Fact]
-    public void ProjectSubjectClaims_AddressAndPhoneFollowTheirOwnScopes()
-    {
-        User user = CreateUser();
-        ClaimsPrincipal cookiePrincipal = CreateCookiePrincipal(user.Id.Value);
-
-        ClaimsPrincipal projected = this.service.ProjectSubjectClaims(new TokenClaimProjectionRequest(
-            cookiePrincipal,
-            PersistedUser.From(user),
-            Roles: [],
-            Permissions: [],
-            GroupClaims: [],
-            Scopes: [OpenIddictConstants.Scopes.Address, OpenIddictConstants.Scopes.Phone],
-            RequestedUserInfoClaims: [],
-            AuthenticationTime: null,
-            Acr: null,
-            SessionId: null));
-
-        // #322 settled one uniform rule for all four section 5.4 scopes: both destinations.
-        projected.FindFirst(OpenIddictConstants.Claims.Address)!.GetDestinations()
-            .ShouldBe([OpenIddictConstants.Destinations.AccessToken, OpenIddictConstants.Destinations.IdentityToken]);
-        projected.FindFirst(OpenIddictConstants.Claims.PhoneNumber)!.GetDestinations()
-            .ShouldBe([OpenIddictConstants.Destinations.AccessToken, OpenIddictConstants.Destinations.IdentityToken]);
-        projected.FindFirst(OpenIddictConstants.Claims.PhoneNumberVerified)!.GetDestinations()
-            .ShouldBe([OpenIddictConstants.Destinations.AccessToken, OpenIddictConstants.Destinations.IdentityToken]);
-    }
-
-    [Fact]
-    public void ProjectSubjectClaims_AddressAndPhoneAreDestinationlessWithoutTheirScopes()
-    {
-        User user = CreateUser();
-        ClaimsPrincipal cookiePrincipal = CreateCookiePrincipal(user.Id.Value);
-
-        ClaimsPrincipal projected = this.service.ProjectSubjectClaims(new TokenClaimProjectionRequest(
-            cookiePrincipal,
-            PersistedUser.From(user),
-            Roles: [],
-            Permissions: [],
-            GroupClaims: [],
-            Scopes: [OpenIddictConstants.Scopes.Profile, OpenIddictConstants.Scopes.Email],
-            RequestedUserInfoClaims: [],
-            AuthenticationTime: null,
-            Acr: null,
-            SessionId: null));
-
-        projected.FindFirst(OpenIddictConstants.Claims.Address)!.GetDestinations().ShouldBeEmpty();
-        projected.FindFirst(OpenIddictConstants.Claims.PhoneNumber)!.GetDestinations().ShouldBeEmpty();
-        projected.FindFirst(OpenIddictConstants.Claims.PhoneNumberVerified)!.GetDestinations().ShouldBeEmpty();
-    }
-
-    [Fact]
     public void CreateUserInfoResponse_EmitsAddressAsObjectAndPhoneVerifiedAsBoolean()
     {
         User user = CreateUser();
@@ -563,7 +506,15 @@ public sealed class TokenClaimProjectionServiceTests
         UserProfileData profile = new(
             GivenName: "Alice",
             FamilyName: "Example",
+            MiddleName: "Jo",
+            Nickname: "Al",
             PreferredUsername: "alice.example",
+            Profile: "https://example.test/alice",
+            Picture: "https://example.test/alice.png",
+            Website: "https://example.test",
+            Gender: "female",
+            Birthdate: "1990-01-02",
+            ZoneInfo: "Europe/Amsterdam",
             Locale: "en-NL",
             Address: new Address(
                 Formatted: "Keizersgracht 1\n1015 CJ Amsterdam\nNetherlands",

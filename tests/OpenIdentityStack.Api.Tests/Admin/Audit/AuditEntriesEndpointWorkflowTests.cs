@@ -6,23 +6,8 @@ using OpenIdentityStack.Infrastructure.Audit;
 
 namespace OpenIdentityStack.Api.Tests.Admin.Audit;
 
-public sealed class AuditEntriesEndpointWorkflowTests(AppHostFixture fixture) : IAsyncLifetime
+public sealed class AuditEntriesEndpointWorkflowTests(AppHostFixture fixture) : AdminEndpointTest(fixture, "audit-contract")
 {
-    private readonly AppHostFixture fixture = fixture;
-    private HttpClient client = null!;
-    private string? accessToken;
-
-    public async ValueTask InitializeAsync()
-    {
-        this.client = this.fixture.HttpClient!;
-        await this.AuthenticateAsync();
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        return ValueTask.CompletedTask;
-    }
-
     [Fact]
     public async Task ListAuditEntries_Returns200WithPaginatedResponseAndStateFields()
     {
@@ -88,7 +73,8 @@ public sealed class AuditEntriesEndpointWorkflowTests(AppHostFixture fixture) : 
     [Fact]
     public async Task ListAuditEntries_WithoutAuth_Returns401Unauthorized()
     {
-        HttpResponseMessage response = await this.client.GetAsync("/api/admin/audit-entries");
+        using HttpClient anonymous = this.Fixture.CreateClient();
+        using HttpResponseMessage response = await anonymous.GetAsync("/api/admin/audit-entries");
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
@@ -98,23 +84,11 @@ public sealed class AuditEntriesEndpointWorkflowTests(AppHostFixture fixture) : 
     {
         string clientId = $"audit-limited-{Guid.NewGuid():N}";
         const string clientSecret = "test-secret-123";
-        using HttpClient limited = await this.fixture.CreateAuthenticatedClientAsync(clientId, clientSecret, administrativePermissions: ["users:read"]);
-
-        HttpResponseMessage response = await limited.GetAsync("/api/admin/audit-entries");
+        using HttpClient limited = await this.Fixture.CreateAuthenticatedClientAsync(clientId, clientSecret, administrativePermissions: ["users:read"]);
+        using HttpResponseMessage response = await limited.GetAsync("/api/admin/audit-entries");
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
-
-    private async Task AuthenticateAsync()
-    {
-        string clientId = $"audit-contract-{Guid.NewGuid():N}";
-        const string clientSecret = "test-secret-123";
-        using HttpClient authenticated = await this.fixture.CreateAuthenticatedClientAsync(clientId, clientSecret);
-        this.accessToken = authenticated.DefaultRequestHeaders.Authorization!.Parameter;
-    }
-
-    private Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url) =>
-        AdminRequest.SendAsync(this.client, this.accessToken, method, url);
 
     private async Task<Guid> SeedAuditEntryAsync(
         string userId,
@@ -127,7 +101,7 @@ public sealed class AuditEntriesEndpointWorkflowTests(AppHostFixture fixture) : 
         string? afterState)
     {
         var id = Guid.NewGuid();
-        await this.fixture.ExecuteDbContextAsync(async dbContext =>
+        await this.Fixture.ExecuteDbContextAsync(async dbContext =>
         {
             dbContext.AuditLogEntries.Add(new AuditLogEntry
             {

@@ -13,39 +13,9 @@ namespace OpenIdentityStack.Api.Tests.Admin;
 /// <summary>
 /// Integration tests for the /api/admin/roles endpoint.
 /// </summary>
-public sealed class RolesEndpointWorkflowTests(AppHostFixture fixture) : IAsyncLifetime
+public sealed class RolesEndpointWorkflowTests(AppHostFixture fixture) : AdminEndpointTest(fixture, "roles-contract")
 {
     private static readonly string[] wildcardPermissions = ["users:*"];
-
-    private readonly AppHostFixture _fixture = fixture;
-    private HttpClient _client = null!;
-    private string? _accessToken;
-
-    private HttpClient Client => this._client;
-
-    public async ValueTask InitializeAsync()
-    {
-        this._client = this._fixture.HttpClient!;
-        await this.AuthenticateAsync();
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        // Don't dispose the shared HttpClient from the fixture
-        return ValueTask.CompletedTask;
-    }
-
-    private async Task AuthenticateAsync()
-    {
-        string clientId = $"roles-contract-{Guid.NewGuid():N}";
-        const string clientSecret = "test-secret-123";
-
-        using HttpClient authenticated = await this._fixture.CreateAuthenticatedClientAsync(clientId, clientSecret);
-        this._accessToken = authenticated.DefaultRequestHeaders.Authorization!.Parameter;
-    }
-
-    private Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url, object? content = null) =>
-        AdminRequest.SendAsync(this.Client, this._accessToken, method, url, content);
 
     private async Task<Guid> CreateUserAsync()
     {
@@ -81,7 +51,7 @@ public sealed class RolesEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
         string applicationIdentifier = $"role-app-{Guid.NewGuid():N}";
         const string permissionKey = "items:read";
 
-        await this._fixture.ExecuteDbContextAsync(async dbContext =>
+        await this.Fixture.ExecuteDbContextAsync(async dbContext =>
         {
             Result<RegisteredApplication> applicationResult = RegisteredApplication.Register(
                 applicationIdentifier,
@@ -121,7 +91,7 @@ public sealed class RolesEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
     {
         // Keep the shared fixture's system roles on the first page.
         string prefix = $"z-role-{Guid.NewGuid():N}";
-        await this._fixture.ExecuteDbContextAsync(async db =>
+        await this.Fixture.ExecuteDbContextAsync(async db =>
         {
             db.Roles.AddRange(Enumerable.Range(1, 101).Select(i => Role.Create($"{prefix}-{i:D3}", null).Value));
             await db.SaveChangesAsync();
@@ -506,7 +476,7 @@ public sealed class RolesEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
     {
         Guid roleId = await this.CreateRoleAsync();
         string url = $"/api/admin/roles/{roleId}";
-        using HttpClient caller = await this._fixture.CreateAuthenticatedClientAsync(
+        using HttpClient caller = await this.Fixture.CreateAuthenticatedClientAsync(
             $"role-delete-{Guid.NewGuid():N}", "test-secret-123", administrativePermissions: [permission]);
 
         using HttpResponseMessage response = await caller.DeleteAsync(url);
@@ -519,10 +489,31 @@ public sealed class RolesEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
     #region Authentication
 
     [Fact]
+    public async Task AdminRequests_KeepCookiesAndAuthorityOffTheSharedClient()
+    {
+        using HttpResponseMessage login = await this.SendRequestAsync(HttpMethod.Get, "/Account/Login");
+        string cookie = login.Headers.GetValues("Set-Cookie")
+            .Single(value => value.StartsWith(".AspNetCore.Antiforgery.", StringComparison.Ordinal)).Split(';')[0];
+
+        using HttpResponseMessage admin = await this.SendRequestAsync(HttpMethod.Get, "/api/admin/roles");
+        admin.StatusCode.ShouldBe(HttpStatusCode.OK);
+        SentCookie(admin).ShouldBeTrue();
+
+        using HttpResponseMessage shared = await this.Fixture.HttpClient!.GetAsync("/api/admin/roles");
+        shared.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        SentCookie(shared).ShouldBeFalse();
+
+        bool SentCookie(HttpResponseMessage response) =>
+            response.RequestMessage!.Headers.TryGetValues("Cookie", out IEnumerable<string>? values)
+            && values.Any(value => value.Contains(cookie, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task RolesEndpoints_WithoutAuthentication_Returns401Unauthorized()
     {
         // Act
-        HttpResponseMessage response = await this.Client.GetAsync("/api/admin/roles");
+        using HttpClient anonymous = this.Fixture.CreateClient();
+        using HttpResponseMessage response = await anonymous.GetAsync("/api/admin/roles");
 
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
@@ -534,10 +525,8 @@ public sealed class RolesEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
         // Arrange
         string clientId = $"roles-limited-{Guid.NewGuid():N}";
         const string clientSecret = "test-secret-123";
-        using HttpClient limited = await this._fixture.CreateAuthenticatedClientAsync(clientId, clientSecret, administrativePermissions: ["users:read"]);
-
-        // Act
-        HttpResponseMessage response = await limited.GetAsync("/api/admin/roles");
+        using HttpClient limited = await this.Fixture.CreateAuthenticatedClientAsync(clientId, clientSecret, administrativePermissions: ["users:read"]);
+        using HttpResponseMessage response = await limited.GetAsync("/api/admin/roles");
 
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
