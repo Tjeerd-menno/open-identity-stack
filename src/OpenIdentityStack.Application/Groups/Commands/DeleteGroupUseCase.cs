@@ -27,8 +27,6 @@ public sealed class DeleteGroupUseCase : IDeleteGroupUseCase
             return new DomainError("Group.NotFound", "Group not found");
         }
 
-        // Logic check: Can we delete if it has members? Usually yes.
-        // Can we delete if it has children? Usually restrict.
         if (group.ChildGroups.Count > 0)
         {
              return new DomainError("Group.HasChildren", "Cannot delete group with child groups.");

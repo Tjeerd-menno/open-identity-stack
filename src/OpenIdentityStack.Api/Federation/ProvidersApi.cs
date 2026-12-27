@@ -217,21 +217,7 @@ internal static class ProvidersApi
             return TypedResults.BadRequest(new { error = result.Error.Description });
         }
 
-        var response = new ProviderResponse
-        {
-            Id = result.Value.Id,
-            Name = result.Value.Name,
-            DisplayName = result.Value.DisplayName,
-            Authority = result.Value.Authority,
-            ClientId = result.Value.ClientId,
-            Scopes = result.Value.Scopes,
-            JitProvisioningEnabled = result.Value.JitProvisioningEnabled,
-            TrustEmailVerification = result.Value.TrustEmailVerification,
-            Status = result.Value.Status,
-            CreatedAt = result.Value.CreatedAt
-        };
-
-        return TypedResults.Ok(response);
+        return TypedResults.Ok(MapToResponse(result.Value));
     }
 
     private static async Task<IResult> DeleteProvider(
@@ -266,7 +252,7 @@ internal static class ProvidersApi
 
         if (IsBenignStatus(result, "AlreadyDisabled"))
         {
-            return await CurrentProviderAsync(providers, id, cancellationToken);
+            return await GetProvider(providers, id, cancellationToken);
         }
 
         return ProviderStatusFailure(result);
@@ -288,7 +274,7 @@ internal static class ProvidersApi
 
         if (IsBenignStatus(result, "AlreadyActive"))
         {
-            return await CurrentProviderAsync(providers, id, cancellationToken);
+            return await GetProvider(providers, id, cancellationToken);
         }
 
         return ProviderStatusFailure(result);
@@ -305,20 +291,6 @@ internal static class ProvidersApi
         }
 
         return TypedResults.BadRequest(new { error = result.Error.Description });
-    }
-
-    private static async Task<IResult> CurrentProviderAsync(
-        IListProvidersQueryHandler providers,
-        Guid id,
-        CancellationToken cancellationToken)
-    {
-        UpstreamProvider? provider = await providers.GetByIdAsync(UpstreamProviderId.From(id), cancellationToken);
-        if (provider is null)
-        {
-            return TypedResults.NotFound(new { error = "Provider not found." });
-        }
-
-        return TypedResults.Ok(MapToResponse(provider));
     }
 
     private static ProviderResponse MapToResponse(UpdateProviderResult provider)

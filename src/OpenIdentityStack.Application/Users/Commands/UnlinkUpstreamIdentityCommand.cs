@@ -62,10 +62,6 @@ public sealed class UnlinkUpstreamIdentityUseCase : IUnlinkUpstreamIdentityUseCa
             return UserErrors.NotFound;
         }
 
-        // Use the provider's Name if we had it, but domain logic requires ID usually.
-        // Actually Unlink only needs ID? Checking Entity... "UnlinkUpstreamIdentity(UpstreamProviderId providerId)"
-        // Yes.
-
         Result result = user.UnlinkUpstreamIdentity(command.ProviderId);
         if (result.IsFailure)
         {

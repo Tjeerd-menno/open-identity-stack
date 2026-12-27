@@ -5,7 +5,6 @@ using OpenIdentityStack.Domain.Users;
 
 namespace OpenIdentityStack.Application.Groups.Queries;
 
-// For simplicity, reusing a standard UserListResponse if available, or creating DTO
 public record UserListResponse(IEnumerable<UserListItem> Items, string? NextPageToken);
 
 public sealed class ListGroupMembersQueryHandler : IListGroupMembersQueryHandler

@@ -125,7 +125,6 @@ internal interface IRoleRepository
     /// <summary>
     /// Saves all pending changes.
     /// </summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }
 

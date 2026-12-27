@@ -184,20 +184,7 @@ internal static class GroupsApi
             return MapFailure(result.Error);
         }
 
-        Group? group = await getGroupQueryHandler.HandleAsync(new GroupId(id));
-        if (group is null)
-        {
-            return TypedResults.NotFound();
-        }
-
-        var response = new GroupResponse(
-            group.Id.Value,
-            group.Name,
-            group.Description,
-            group.ParentGroupId?.Value,
-            group.CreatedAt.UtcDateTime);
-
-        return TypedResults.Ok(response);
+        return await GetGroup(getGroupQueryHandler, id);
     }
 
     private static async Task<IResult> DeleteGroup(

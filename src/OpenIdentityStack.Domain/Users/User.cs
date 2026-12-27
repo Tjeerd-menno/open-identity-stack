@@ -66,9 +66,6 @@ public sealed partial class User : AggregateRoot<UserId>
         return invalidated;
     }
 
-    /// <summary>
-    /// Gets the user's email address.
-    /// </summary>
     public string Email { get; private set; } = string.Empty;
 
     /// <summary>
@@ -76,34 +73,16 @@ public sealed partial class User : AggregateRoot<UserId>
     /// </summary>
     public string NormalizedEmail { get; private set; } = string.Empty;
 
-    /// <summary>
-    /// Gets the user's display name.
-    /// </summary>
     public string DisplayName { get; private set; } = string.Empty;
 
-    /// <summary>
-    /// Gets the user's given name.
-    /// </summary>
     public string? GivenName { get; private set; }
 
-    /// <summary>
-    /// Gets the user's family name.
-    /// </summary>
     public string? FamilyName { get; private set; }
 
-    /// <summary>
-    /// Gets the user's middle name.
-    /// </summary>
     public string? MiddleName { get; private set; }
 
-    /// <summary>
-    /// Gets the user's nickname.
-    /// </summary>
     public string? Nickname { get; private set; }
 
-    /// <summary>
-    /// Gets the user's preferred username.
-    /// </summary>
     public string? PreferredUsername { get; private set; }
 
     /// <summary>
@@ -126,14 +105,8 @@ public sealed partial class User : AggregateRoot<UserId>
     /// </summary>
     public string? Website { get; private set; }
 
-    /// <summary>
-    /// Gets the user's gender.
-    /// </summary>
     public string? Gender { get; private set; }
 
-    /// <summary>
-    /// Gets the user's birthdate.
-    /// </summary>
     public string? Birthdate { get; private set; }
 
     /// <summary>
@@ -141,9 +114,6 @@ public sealed partial class User : AggregateRoot<UserId>
     /// </summary>
     public string? ZoneInfo { get; private set; }
 
-    /// <summary>
-    /// Gets the user's locale.
-    /// </summary>
     public string? Locale { get; private set; }
 
     /// <summary>
@@ -151,9 +121,6 @@ public sealed partial class User : AggregateRoot<UserId>
     /// </summary>
     public Address? Address { get; private set; }
 
-    /// <summary>
-    /// Gets the user's phone number.
-    /// </summary>
     public string? PhoneNumber { get; private set; }
 
     /// <summary>

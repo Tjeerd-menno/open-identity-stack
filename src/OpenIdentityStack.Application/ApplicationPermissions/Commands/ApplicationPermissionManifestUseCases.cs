@@ -422,21 +422,6 @@ public sealed class ApplicationPermissionManifestUseCases
             return coreComparison;
         }
 
-        if (parsedLeft.Prerelease is null && parsedRight.Prerelease is null)
-        {
-            return 0;
-        }
-
-        if (parsedLeft.Prerelease is null)
-        {
-            return 1;
-        }
-
-        if (parsedRight.Prerelease is null)
-        {
-            return -1;
-        }
-
         return CompareSemVerPreRelease(parsedLeft.Prerelease, parsedRight.Prerelease);
     }
 

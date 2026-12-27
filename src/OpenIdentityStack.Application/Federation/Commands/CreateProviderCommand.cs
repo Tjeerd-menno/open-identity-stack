@@ -144,9 +144,6 @@ public sealed class CreateProviderUseCase : ICreateProviderUseCase
             provider.SetClientSecret(protectedClientSecret);
         }
 
-        // Store scopes if provider supports it (for now, scopes would be handled by the authentication handler)
-        // The domain model might need extension for scopes storage
-
         await this.providerRepository.AddAsync(provider, cancellationToken);
         // The audit adapter atomically saves the tracked provider and its initial policy event.
         await this.audit.LogChangeAsync(command.ActorId, "Federation.ProviderCreated", "UpstreamProvider", provider.Id.Value.ToString(),

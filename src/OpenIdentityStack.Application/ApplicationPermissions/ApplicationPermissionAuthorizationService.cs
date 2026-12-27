@@ -19,11 +19,6 @@ public sealed class ApplicationPermissionAuthorizationService : IApplicationPerm
 
     public async Task<bool> CanRegisterApplicationAsync(string actorId, CancellationToken cancellationToken = default)
     {
-        if (!Guid.TryParse(actorId, out _))
-        {
-            return false;
-        }
-
         return await this.HasRegistryPermissionAsync(actorId, Permissions.ApplicationPermissions.Write, cancellationToken).ConfigureAwait(false);
     }
 

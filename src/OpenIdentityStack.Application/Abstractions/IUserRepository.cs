@@ -109,6 +109,5 @@ internal interface IUserRepository
     /// <summary>
     /// Saves all changes to the repository.
     /// </summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -303,7 +303,6 @@ internal static class AuthorizationErrorRedirectHelper
 
     private static string Describe(string error) => error switch
     {
-        Errors.InvalidRequest => "The authorization request is invalid.",
         Errors.InvalidClient => unknownClient,
         Errors.UnauthorizedClient => "The client is not allowed to use this request.",
         Errors.AccessDenied => "Access was denied.",

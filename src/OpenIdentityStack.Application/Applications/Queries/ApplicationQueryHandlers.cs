@@ -72,24 +72,7 @@ public sealed class GetApplicationQueryHandler : IGetApplicationQueryHandler
             return ApplicationErrors.NotFound;
         }
 
-        return new ApplicationDetails(
-            application.Id,
-            application.ClientId,
-            application.DisplayName,
-            application.Description,
-            application.Profile,
-            application.ClientType,
-            application.Status,
-            application.AllowedGrantTypes,
-            application.AllowedScopes,
-            application.RedirectUris,
-            application.PostLogoutRedirectUris,
-            application.RequirePkce,
-            application.RequireConsent,
-            application.RequiresMigrationReview,
-            application.MigrationSource,
-            application.CreatedAt,
-            application.ModifiedAt);
+        return ApplicationDetails.From(application);
     }
 }
 

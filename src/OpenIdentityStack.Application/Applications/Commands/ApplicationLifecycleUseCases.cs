@@ -334,7 +334,7 @@ public sealed class ApplicationLifecycleUseCases
             application.Profile,
             application.ClientType,
             application.Status,
-            ToDetails(application));
+            ApplicationDetails.From(application));
 
     private async Task<DomainError?> ProjectAndSaveAsync(DomainApplication application, CancellationToken cancellationToken)
     {
@@ -354,26 +354,6 @@ public sealed class ApplicationLifecycleUseCases
             return ApplicationErrors.SaveConflict;
         }
     }
-
-    private static ApplicationDetails ToDetails(DomainApplication application) =>
-        new(
-            application.Id,
-            application.ClientId,
-            application.DisplayName,
-            application.Description,
-            application.Profile,
-            application.ClientType,
-            application.Status,
-            application.AllowedGrantTypes,
-            application.AllowedScopes,
-            application.RedirectUris,
-            application.PostLogoutRedirectUris,
-            application.RequirePkce,
-            application.RequireConsent,
-            application.RequiresMigrationReview,
-            application.MigrationSource,
-            application.CreatedAt,
-            application.ModifiedAt);
 
     private Task AuditAsync(string action, DomainApplication application, CancellationToken cancellationToken) =>
         this.auditLog.LogAsync(

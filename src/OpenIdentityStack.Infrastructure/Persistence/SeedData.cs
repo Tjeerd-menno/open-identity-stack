@@ -63,14 +63,6 @@ public static partial class SeedData
         ILogger? logger = null,
         CancellationToken cancellationToken = default)
     {
-        await SeedSystemRolesAsync(context, logger, cancellationToken);
-    }
-
-    private static async Task SeedSystemRolesAsync(
-        OpenIdentityStackDbContext context,
-        ILogger? logger,
-        CancellationToken cancellationToken)
-    {
         var systemRoles = new List<(string Name, string DisplayName, string Description, string[] Permissions)>
         {
             (

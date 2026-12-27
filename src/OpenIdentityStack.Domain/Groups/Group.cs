@@ -100,13 +100,6 @@ public sealed class Group : AggregateRoot<GroupId>
 
     public Result SetParent(Group? parent, IDateTimeProvider dateTimeProvider)
     {
-        // Basic circular check (self-reference)
-        if (parent != null && parent.Id == this.Id)
-        {
-            return GroupErrors.CircularReference;
-        }
-
-        // Deep circular check - traverse up the parent chain
         if (parent != null && HasCircularReference(parent))
         {
             return GroupErrors.CircularReference;

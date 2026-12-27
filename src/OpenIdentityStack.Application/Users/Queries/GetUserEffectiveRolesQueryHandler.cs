@@ -130,17 +130,7 @@ public sealed class GetUserEffectiveRolesQueryHandler : IGetUserEffectiveRolesQu
         }
 
         // 5. Convert to DTOs
-        var dtos = effectiveRolesMap.Values.Select(role => new RoleDto(
-            role.Id.Value,
-            role.Name,
-            role.DisplayName,
-            role.Description,
-            role.IsSystemRole,
-            role.IsActive,
-            role.Permissions
-        )).ToList();
-
-        return dtos;
+        return effectiveRolesMap.Values.Select(RoleDtoMapper.ToDto).ToList();
     }
 
     private static void AddActiveRoles(Dictionary<RoleId, Role> effectiveRolesMap, IReadOnlyList<Role> roles)

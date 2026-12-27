@@ -40,15 +40,9 @@ public sealed class GetUserRolesQueryHandler : IGetUserRolesQueryHandler
         // Get the user's roles
         IReadOnlyList<AssignedRole> grants = await this.roleRepository.GetUserRoleGrantsAsync(userId, activeOnly, cancellationToken);
 
-        // Map to role DTOs
-        var roleDtos = grants.Select(grant => new RoleDto(
-            grant.Role.Id.Value,
-            grant.Role.Name,
-            grant.Role.DisplayName,
-            grant.Role.Description,
-            grant.Role.IsSystemRole,
-            grant.Role.IsActive,
-            grant.Role.Permissions) { AssignedUntil = grant.AssignedUntil }).ToList();
+        var roleDtos = grants
+            .Select(grant => RoleDtoMapper.ToDto(grant.Role) with { AssignedUntil = grant.AssignedUntil })
+            .ToList();
 
         return new GetUserRolesResponse(userId.Value, roleDtos);
     }
