@@ -47,6 +47,7 @@ public sealed class ApplicationsEndpointWorkflowTests(AppHostFixture fixture) : 
         json["clientId"]?.GetValue<string>().ShouldBe(request.ClientId);
         json["displayName"]?.GetValue<string>().ShouldBe("Orders Web");
         json["status"]?.GetValue<string>().ShouldBe("Active");
+        json["initialSecret"].ShouldBeNull();
     }
 
     [Fact]

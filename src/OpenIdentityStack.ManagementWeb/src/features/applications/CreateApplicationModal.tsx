@@ -1,9 +1,9 @@
 import { Modal } from '@/components/Modal';
-import { Alert, Box, Button, Checkbox, Code, CopyButton, Group, Select, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Box, Button, Checkbox, Group, Select, Stack, Text, TextInput } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
-import type { ApplicationCreatedResponse, ApplicationProfile } from '@openidentitystack/admin-api-client';
+import { useMemo } from 'react';
+import type { ApplicationProfile } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
 import { UriList } from '@/components/UriList';
 import { api, getApiErrorMessage } from '@/lib/api';
@@ -19,7 +19,6 @@ const PROFILE_LABELS: Record<string, string> = {
 
 export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [created, setCreated] = useState<ApplicationCreatedResponse | null>(null);
 
   const policiesQuery = useQuery({
     queryKey: ['application-profile-policies'],
@@ -71,13 +70,9 @@ export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
         requireConsent: policy?.defaultRequireConsent ?? false,
       });
     },
-    onSuccess: (response) => {
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['applications'] });
-      if (response.initialSecret) {
-        setCreated(response);
-      } else {
-        onClose();
-      }
+      onClose();
     },
   });
 
@@ -88,38 +83,6 @@ export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
     }
     mutation.mutate();
   });
-
-  if (created) {
-    return (
-      <Modal opened onClose={onClose} title={`Application created: ${created.displayName}`} centered>
-        <Stack gap="md">
-          {created.initialSecret && (
-            <Box>
-              <Text fw={600} size="sm">
-                Client secret
-              </Text>
-              <Text c="dimmed" size="xs" mb={6}>
-                Copy it now — this secret won't be shown again.
-              </Text>
-              <Group gap="xs" wrap="nowrap">
-                <Code style={{ flex: 1, wordBreak: 'break-all', padding: 8 }}>{created.initialSecret}</Code>
-                <CopyButton value={created.initialSecret}>
-                  {({ copied, copy }) => (
-                    <Button variant="light" color={copied ? 'green' : 'blue'} leftSection={<Icon name={copied ? 'check' : 'copy'} size={15} />} onClick={copy}>
-                      {copied ? 'Copied' : 'Copy'}
-                    </Button>
-                  )}
-                </CopyButton>
-              </Group>
-            </Box>
-          )}
-          <Group justify="flex-end">
-            <Button onClick={onClose}>Done</Button>
-          </Group>
-        </Stack>
-      </Modal>
-    );
-  }
 
   return (
     <Modal opened onClose={onClose} title="Create application" centered size="lg">
