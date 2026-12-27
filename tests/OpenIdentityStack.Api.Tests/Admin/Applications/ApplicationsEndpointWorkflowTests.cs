@@ -5,20 +5,8 @@ using System.Text.Json.Nodes;
 
 namespace OpenIdentityStack.Api.Tests.Admin.Applications;
 
-public sealed class ApplicationsEndpointWorkflowTests(AppHostFixture fixture) : IAsyncLifetime
+public sealed class ApplicationsEndpointWorkflowTests(AppHostFixture fixture) : AdminEndpointTest(fixture, "applications-workflow")
 {
-    private readonly AppHostFixture fixture = fixture;
-    private HttpClient client = null!;
-    private string? accessToken;
-
-    public async ValueTask InitializeAsync()
-    {
-        this.client = this.fixture.HttpClient!;
-        await this.AuthenticateAsync();
-    }
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
     [Fact]
     public async Task CreateApplication_WithValidRequest_Returns201Created()
     {
@@ -225,15 +213,6 @@ public sealed class ApplicationsEndpointWorkflowTests(AppHostFixture fixture) : 
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
-    private async Task AuthenticateAsync()
-    {
-        string clientId = $"applications-workflow-{Guid.NewGuid():N}";
-        const string clientSecret = "test-secret-123";
-
-        using HttpClient authenticated = await this.fixture.CreateAuthenticatedClientAsync(clientId, clientSecret);
-        this.accessToken = authenticated.DefaultRequestHeaders.Authorization!.Parameter;
-    }
-
     private async Task<JsonNode> CreateApplicationAsync()
     {
         var request = new
@@ -256,7 +235,4 @@ public sealed class ApplicationsEndpointWorkflowTests(AppHostFixture fixture) : 
         return await response.Content.ReadFromJsonAsync<JsonNode>()
             ?? throw new InvalidOperationException("Application response not returned.");
     }
-
-    private Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url, object? content = null) =>
-        AdminRequest.SendAsync(this.client, this.accessToken, method, url, content);
 }

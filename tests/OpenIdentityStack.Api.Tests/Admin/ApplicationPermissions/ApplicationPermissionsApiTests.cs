@@ -10,28 +10,12 @@ using SharedKernel;
 
 namespace OpenIdentityStack.Api.Tests.Admin.ApplicationPermissions;
 
-public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : IAsyncLifetime
+public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : AdminEndpointTest(fixture)
 {
-    private readonly AppHostFixture fixture = fixture;
-    private HttpClient client = null!;
-    private string? accessToken;
-    private Guid actorId;
-
-    public async ValueTask InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
-        this.client = this.fixture.HttpClient!;
-        this.actorId = Guid.NewGuid();
-        string clientId = this.actorId.ToString();
-        const string clientSecret = "test-secret-123";
-
-        await this.SeedRegistryAdminRoleAsync(this.actorId);
-        using HttpClient authenticated = await this.fixture.CreateAuthenticatedClientAsync(clientId, clientSecret);
-        this.accessToken = authenticated.DefaultRequestHeaders.Authorization!.Parameter;
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        return ValueTask.CompletedTask;
+        await this.SeedRegistryAdminRoleAsync(this.ActorId);
+        await base.InitializeAsync();
     }
 
     [Fact]
@@ -148,7 +132,7 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : IAs
     [Fact]
     public async Task Diagnostics_WithMalformedRolePermission_ReturnsIntegrityIssue()
     {
-        await this.fixture.ExecuteDbContextAsync(async dbContext =>
+        await this.Fixture.ExecuteDbContextAsync(async dbContext =>
         {
             Role role = Role.Create($"diagnostic-role-{Guid.NewGuid():N}"[..30], "Diagnostic Role").Value;
             role.SetPermissions(["not-valid"]);
@@ -206,7 +190,7 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : IAs
         Guid applicationId = await this.CreateApplicationAsync(applicationIdentifier);
 
         var writerId = Guid.NewGuid();
-        using HttpClient writer = await this.fixture.CreateAuthenticatedClientAsync(
+        using HttpClient writer = await this.Fixture.CreateAuthenticatedClientAsync(
             writerId.ToString(),
             "writer-secret-123",
             administrativePermissions: [Permissions.ApplicationPermissions.Write]);
@@ -300,7 +284,7 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : IAs
                         },
                     },
                 },
-                OwnerId = this.actorId.ToString(),
+                OwnerId = this.ActorId.ToString(),
                 OwnerType = "User",
                 ManifestBaseUrl = (string?)null,
             });
@@ -329,7 +313,7 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : IAs
                         Version = "1.0.0",
                     },
                 },
-                OwnerId = this.actorId.ToString(),
+                OwnerId = this.ActorId.ToString(),
                 OwnerType = "User",
                 ManifestBaseUrl = (string?)null,
             });
@@ -489,7 +473,7 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : IAs
                         new { Key = "order:cancel", DisplayName = "Cancel orders", Description = (string?)null, Category = (string?)null },
                     },
                 },
-                OwnerId = this.actorId.ToString(),
+                OwnerId = this.ActorId.ToString(),
                 OwnerType = "User",
                 ManifestBaseUrl = (string?)null,
             });
@@ -521,12 +505,9 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : IAs
         return await ReadJsonAsync(response);
     }
 
-    private Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url, object? content = null) =>
-        AdminRequest.SendAsync(this.client, this.accessToken, method, url, content);
-
     private async Task SeedRegistryAdminRoleAsync(Guid userId)
     {
-        await this.fixture.ExecuteDbContextAsync(async dbContext =>
+        await this.Fixture.ExecuteDbContextAsync(async dbContext =>
         {
             Role role = Role.Create($"application-permission-admin-{Guid.NewGuid():N}", "Application permission admin").Value;
             role.SetPermissions([Permissions.ApplicationPermissions.All]);

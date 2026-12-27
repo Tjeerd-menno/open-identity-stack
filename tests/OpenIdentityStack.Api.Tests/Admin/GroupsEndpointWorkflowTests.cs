@@ -7,39 +7,8 @@ namespace OpenIdentityStack.Api.Tests.Admin;
 /// <summary>
 /// Integration tests for the /api/admin/groups endpoint.
 /// </summary>
-public sealed class GroupsEndpointWorkflowTests(AppHostFixture fixture) : IAsyncLifetime
+public sealed class GroupsEndpointWorkflowTests(AppHostFixture fixture) : AdminEndpointTest(fixture)
 {
-    private readonly AppHostFixture _fixture = fixture;
-    private HttpClient _client = null!;
-    private string? _accessToken;
-
-    private HttpClient Client => this._client;
-
-    public async ValueTask InitializeAsync()
-    {
-        this._client = this._fixture.HttpClient!;
-        // Authenticate before running tests
-        await this.AuthenticateAsync();
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        // The fixture owns the shared HttpClient instance.
-        return ValueTask.CompletedTask;
-    }
-
-    private async Task AuthenticateAsync()
-    {
-        string clientId = Guid.NewGuid().ToString();
-        const string clientSecret = "test-secret-123";
-
-        using HttpClient authenticated = await this._fixture.CreateAuthenticatedClientAsync(clientId, clientSecret);
-        this._accessToken = authenticated.DefaultRequestHeaders.Authorization!.Parameter;
-    }
-
-    private Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url, object? content = null) =>
-        AdminRequest.SendAsync(this.Client, this._accessToken, method, url, content);
-
     [Fact]
     public async Task ListGroups_Returns200WithPaginatedResponse()
     {

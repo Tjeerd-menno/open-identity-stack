@@ -11,38 +11,8 @@ namespace OpenIdentityStack.Api.Tests.Admin;
 /// These tests verify the HTTP workflow against the in-process API test host.
 /// Currently skipped pending authentication infrastructure fixes.
 /// </summary>
-public sealed class UsersEndpointWorkflowTests(AppHostFixture fixture) : IAsyncLifetime
+public sealed class UsersEndpointWorkflowTests(AppHostFixture fixture) : AdminEndpointTest(fixture, "users-contract")
 {
-    private readonly AppHostFixture _fixture = fixture;
-    private HttpClient _client = null!;
-    private string? _accessToken;
-
-    private HttpClient Client => this._client;
-
-    public async ValueTask InitializeAsync()
-    {
-        this._client = this._fixture.HttpClient!;
-        await this.AuthenticateAsync();
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        // Don't dispose the shared HttpClient from the fixture
-        return ValueTask.CompletedTask;
-    }
-
-    private async Task AuthenticateAsync()
-    {
-        string clientId = $"users-contract-{Guid.NewGuid():N}";
-        const string clientSecret = "test-secret-123";
-
-        using HttpClient authenticated = await this._fixture.CreateAuthenticatedClientAsync(clientId, clientSecret);
-        this._accessToken = authenticated.DefaultRequestHeaders.Authorization!.Parameter;
-    }
-
-    private Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url, object? content = null) =>
-        AdminRequest.SendAsync(this.Client, this._accessToken, method, url, content);
-
     private async Task<(Guid UserId, string Email)> CreateUserAsync(string? email = null, bool verify = false)
     {
         string userEmail = email ?? $"user-{Guid.NewGuid():N}@example.com";
@@ -60,7 +30,7 @@ public sealed class UsersEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
 
         if (verify)
         {
-            await this._fixture.VerifyUserAsync(id);
+            await this.Fixture.VerifyUserAsync(id);
         }
 
         return (id, userEmail);
@@ -357,7 +327,7 @@ public sealed class UsersEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
 
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        await this._fixture.ValidateUserCredentialsAsync(email, request.NewPassword);
+        await this.Fixture.ValidateUserCredentialsAsync(email, request.NewPassword);
     }
 
     [Fact]
@@ -377,7 +347,8 @@ public sealed class UsersEndpointWorkflowTests(AppHostFixture fixture) : IAsyncL
     public async Task AdminEndpoints_WithoutAuthentication_Returns401Unauthorized()
     {
         // Act
-        HttpResponseMessage response = await this.Client.GetAsync("/api/admin/users");
+        using HttpClient anonymous = this.Fixture.CreateClient();
+        using HttpResponseMessage response = await anonymous.GetAsync("/api/admin/users");
 
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);

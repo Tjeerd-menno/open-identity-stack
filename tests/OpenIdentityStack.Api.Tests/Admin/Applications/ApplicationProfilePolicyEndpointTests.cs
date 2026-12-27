@@ -5,20 +5,8 @@ using System.Text.Json.Nodes;
 
 namespace OpenIdentityStack.Api.Tests.Admin.Applications;
 
-public sealed class ApplicationProfilePolicyEndpointTests(AppHostFixture fixture) : IAsyncLifetime
+public sealed class ApplicationProfilePolicyEndpointTests(AppHostFixture fixture) : AdminEndpointTest(fixture, "application-policy")
 {
-    private readonly AppHostFixture fixture = fixture;
-    private HttpClient client = null!;
-    private string? accessToken;
-
-    public async ValueTask InitializeAsync()
-    {
-        this.client = this.fixture.HttpClient!;
-        await this.AuthenticateAsync();
-    }
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
     [Fact]
     public async Task GetPolicies_ReturnsApplicationProfilePolicyMetadata()
     {
@@ -146,15 +134,6 @@ public sealed class ApplicationProfilePolicyEndpointTests(AppHostFixture fixture
         json["error"]?.GetValue<string>().ShouldBe("Validation.Application.ProfileChangeNotAllowed");
     }
 
-    private async Task AuthenticateAsync()
-    {
-        string clientId = $"application-policy-{Guid.NewGuid():N}";
-        const string clientSecret = "test-secret-123";
-
-        using HttpClient authenticated = await this.fixture.CreateAuthenticatedClientAsync(clientId, clientSecret);
-        this.accessToken = authenticated.DefaultRequestHeaders.Authorization!.Parameter;
-    }
-
     private async Task<JsonNode> CreateApplicationAsync()
     {
         var request = new
@@ -177,7 +156,4 @@ public sealed class ApplicationProfilePolicyEndpointTests(AppHostFixture fixture
         return await response.Content.ReadFromJsonAsync<JsonNode>()
             ?? throw new InvalidOperationException("Application response not returned.");
     }
-
-    private Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url, object? content = null) =>
-        AdminRequest.SendAsync(this.client, this.accessToken, method, url, content);
 }

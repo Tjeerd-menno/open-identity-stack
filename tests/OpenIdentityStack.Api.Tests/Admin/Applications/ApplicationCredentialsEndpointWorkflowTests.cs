@@ -5,20 +5,8 @@ using System.Text.Json.Nodes;
 
 namespace OpenIdentityStack.Api.Tests.Admin.Applications;
 
-public sealed class ApplicationCredentialsEndpointWorkflowTests(AppHostFixture fixture) : IAsyncLifetime
+public sealed class ApplicationCredentialsEndpointWorkflowTests(AppHostFixture fixture) : AdminEndpointTest(fixture, "application-credentials-workflow")
 {
-    private readonly AppHostFixture fixture = fixture;
-    private HttpClient client = null!;
-    private string? accessToken;
-
-    public async ValueTask InitializeAsync()
-    {
-        this.client = this.fixture.HttpClient!;
-        await this.AuthenticateAsync();
-    }
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
     [Fact]
     public async Task AddSecret_WithConfidentialApplication_ReturnsOneTimeSecret()
     {
@@ -124,15 +112,6 @@ public sealed class ApplicationCredentialsEndpointWorkflowTests(AppHostFixture f
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, await response.Content.ReadAsStringAsync());
     }
 
-    private async Task AuthenticateAsync()
-    {
-        string clientId = $"application-credentials-workflow-{Guid.NewGuid():N}";
-        const string clientSecret = "test-secret-123";
-
-        using HttpClient authenticated = await this.fixture.CreateAuthenticatedClientAsync(clientId, clientSecret);
-        this.accessToken = authenticated.DefaultRequestHeaders.Authorization!.Parameter;
-    }
-
     private async Task<JsonNode> AddSecretAsync(Guid applicationId, bool revokeExisting)
     {
         var request = new
@@ -206,9 +185,6 @@ public sealed class ApplicationCredentialsEndpointWorkflowTests(AppHostFixture f
         JsonNode json = await ReadJsonAsync(response);
         return json["id"]?.GetValue<Guid>() ?? throw new InvalidOperationException("Application ID not returned.");
     }
-
-    private Task<HttpResponseMessage> SendRequestAsync(HttpMethod method, string url, object? content = null) =>
-        AdminRequest.SendAsync(this.client, this.accessToken, method, url, content);
 
     private static async Task<JsonNode> ReadJsonAsync(HttpResponseMessage response) =>
         await response.Content.ReadFromJsonAsync<JsonNode>()
