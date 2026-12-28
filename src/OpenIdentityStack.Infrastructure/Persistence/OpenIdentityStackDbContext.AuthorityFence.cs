@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage;
+using OpenIdentityStack.Domain.ApplicationPermissions;
 using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Domain.Resources;
 using OpenIdentityStack.Domain.Roles;
@@ -51,6 +52,9 @@ public partial class OpenIdentityStackDbContext
     private bool NeedsAuthorityFence() => this.ChangeTracker.Entries().Any(entry =>
         entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted &&
         (entry.Entity is Role or RoleAssignment or Group or GroupMapping or GroupMembership or DirectoryGroup or DirectoryMember or DirectoryContribution or AuthenticationSettingsEntity
+            || entry.Entity is DelegatedMaintainer { PrincipalType: OwnerType.Group }
+            || entry.Entity is RegisteredApplication application && (application.OwnerType == OwnerType.Group
+                && entry.State != EntityState.Modified || Changed(entry, nameof(application.OwnerType), nameof(application.OwnerId)))
             || entry.Entity is UpstreamIdentity && entry.State == EntityState.Deleted
             // Issuing an assisted credential must commit against the approver's captured revision.
             || entry.State == EntityState.Added && entry.Entity is LocalChallenge { Purpose: "assisted" }

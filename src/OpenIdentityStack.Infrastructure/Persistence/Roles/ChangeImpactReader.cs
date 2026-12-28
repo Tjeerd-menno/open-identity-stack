@@ -6,6 +6,7 @@ using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Domain.Roles;
 using OpenIdentityStack.Domain.Users;
+using OpenIdentityStack.Infrastructure.Persistence.Groups;
 
 namespace OpenIdentityStack.Infrastructure.Persistence.Roles;
 
@@ -54,24 +55,53 @@ internal sealed class ChangeImpactReader(OpenIdentityStackDbContext db) : IChang
             return new("The role already reflects this change. Reload the role.", 0, []);
         }
 
-        // Compare the single changed grant against everything that survives in both states.
-        // For mapping edits, keep duplicate paths through other mappings, groups and direct assignments.
-        var mapped = groups.ToDictionary(group => group.Id, group => group.Mappings
-            .Where(item => item.Type == MappingType.Role && !ReferenceEquals(item, removed))
-            .Select(item => Resolve(item.Target)).OfType<Role>().Where(role => role.IsActive).DistinctBy(role => role.Id).ToArray());
+        IEnumerable<string> Grants(Role role, bool after)
+        {
+            if (!after || mappingChange || role.Id != selected.Id) { return role.Permissions; }
+            return adding ? role.Permissions.Append(target) :
+                role.Permissions.Where(key => !string.Equals(key, target, StringComparison.OrdinalIgnoreCase));
+        }
+
+        HashSet<GroupId> management = await DirectoryAccess.ManagementGroupsAsync(db, cancellationToken);
+        // Any role edit can invalidate (or restore) the approval for the entire group.
+        // Manual membership remains effective even if directory access is suspended.
+        (Role[] Roles, string? Approval) Evaluate(Group group, bool after)
+        {
+            IEnumerable<string> targets = group.Mappings.Where(item => item.Type == MappingType.Role &&
+                !(after && ReferenceEquals(item, removed))).Select(item => item.Target);
+            if (after && mappingChange && adding && group.Id == groupId) { targets = targets.Append(target); }
+            Role?[] ordered = targets.Order(StringComparer.Ordinal).Select(Resolve).ToArray();
+            string? approval = management.Contains(group.Id) || group.Mappings.Any(m => m.Type != MappingType.Role)
+                ? null : DirectoryAccess.FromRoles(ordered, role => Grants(role, after)).Fingerprint;
+            return (ordered.OfType<Role>().Where(role => role.IsActive).ToArray(), approval);
+        }
+
+        var original = groups.ToDictionary(group => group.Id, group => Evaluate(group, false));
+        GroupId[] affectedGroups = mappingChange ? [groupId] :
+            original.Where(pair => pair.Value.Roles.Any(role => role.Id == selected.Id)).Select(pair => pair.Key).ToArray();
+        var proposed = new Dictionary<GroupId, (Role[] Roles, string? Approval)>(original);
+        foreach (Group group in groups.Where(group => affectedGroups.Contains(group.Id)))
+        {
+            proposed[group.Id] = Evaluate(group, true);
+        }
+        var approvals = from directory in db.DirectoryGroups
+                        from contribution in directory.Contributions
+                        where contribution.GroupId == directory.LocalId && directory.Members.Any(m => m.UserId == contribution.UserId)
+                        select new { contribution.UserId, contribution.GroupId, directory.ApprovedAccess };
+        var affectedApprovals = approvals.Where(item => affectedGroups.Contains(item.GroupId));
+        bool directoryChange = await affectedApprovals.AnyAsync(cancellationToken);
         var changed = PermissionGrantIndex.Create(mappingChange ? selected.Permissions : [target]);
         List<string> registered = await (from permission in db.ApplicationPermissions
             join application in db.RegisteredApplications on permission.RegisteredApplicationId equals application.Id
             where permission.RemovedAt == null && application.Status == ApplicationLifecycleStatus.Active
             select permission.FullPermissionKey).ToListAsync(cancellationToken);
-        string[] candidates = Permissions.GetAllPermissions().Concat(registered).Where(changed.Covers)
+        string[] candidates = Permissions.GetAllPermissions().Concat(registered).Where(key => directoryChange || changed.Covers(key))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         if (candidates.Length == 0) { return new("No active catalog permissions match this grant.", 0, []); }
 
-        GroupId[] affectedGroups = mappingChange ? [groupId] :
-            mapped.Where(pair => pair.Value.Any(role => role.Id == selected.Id)).Select(pair => pair.Key).ToArray();
         IQueryable<GroupMembership> memberships = db.Set<GroupMembership>().AsNoTracking();
-        IQueryable<UserId> affected = memberships.Where(item => affectedGroups.Contains(item.GroupId)).Select(item => item.UserId);
+        IQueryable<UserId> affected = memberships.Where(item => affectedGroups.Contains(item.GroupId)).Select(item => item.UserId)
+            .Union(affectedApprovals.Select(item => item.UserId));
         if (!mappingChange)
         {
             affected = affected.Union(db.RoleAssignments.Where(item => item.RoleId == selected.Id).Select(item => item.UserId));
@@ -91,15 +121,25 @@ internal sealed class ChangeImpactReader(OpenIdentityStackDbContext db) : IChang
             ILookup<UserId, GroupId> memberOf = (await memberships.Where(item => ids.Contains(item.UserId))
                 .Select(item => new { item.UserId, item.GroupId }).ToListAsync(cancellationToken))
                 .ToLookup(item => item.UserId, item => item.GroupId);
+            var contributions = (await approvals.Where(item => ids.Contains(item.UserId)).ToListAsync(cancellationToken))
+                .ToLookup(item => item.UserId);
+            PermissionGrantIndex Effective(UserId user, bool after)
+            {
+                Dictionary<GroupId, (Role[] Roles, string? Approval)> mapped = after ? proposed : original;
+                IEnumerable<GroupId> directoryGroups = contributions[user].Where(item =>
+                    mapped.TryGetValue(item.GroupId, out (Role[] Roles, string? Approval) state) && state.Approval is not null &&
+                    state.Approval == item.ApprovedAccess).Select(item => item.GroupId);
+                IEnumerable<Role> assigned = direct[user].Select(id => byId.GetValueOrDefault(id)).OfType<Role>()
+                    .Where(role => role.IsActive).Concat(memberOf[user].Union(directoryGroups).SelectMany(id => mapped[id].Roles));
+                return PermissionGrantIndex.Create(assigned.DistinctBy(role => role.Id).SelectMany(role => Grants(role, after)));
+            }
+
             foreach (var user in batch)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                IEnumerable<Role> assigned = direct[user.Id].Select(id => byId.GetValueOrDefault(id)).OfType<Role>()
-                    .Where(role => role.IsActive).Concat(memberOf[user.Id].SelectMany(id => mapped.GetValueOrDefault(id) ?? []));
-                var retained = PermissionGrantIndex.Create(assigned.DistinctBy(role => role.Id)
-                    .SelectMany(role => role.Permissions.Where(key => mappingChange || role.Id != selected.Id ||
-                        !string.Equals(key, target, StringComparison.OrdinalIgnoreCase))));
-                string[] delta = candidates.Where(key => !retained.Covers(key)).ToArray();
+                PermissionGrantIndex before = Effective(user.Id, false);
+                PermissionGrantIndex after = Effective(user.Id, true);
+                string[] delta = candidates.Where(key => before.Covers(key) != after.Covers(key)).ToArray();
                 if (delta.Length == 0) { continue; }
                 if (count / pageSize == page - 1) { results.Add(new(user.Id.Value, user.DisplayName, user.Email, delta)); }
                 count++;
