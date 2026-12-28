@@ -5,7 +5,12 @@ using System.Text.Json;
 namespace OpenIdentityStack.Configuration.Cli;
 
 internal sealed record Observation(Guid Id, long? Revision);
-internal sealed record Snapshot(Manifest Manifest, Dictionary<string, Observation> Observed, HashSet<string> Excluded);
+internal sealed record Snapshot(Manifest Manifest, Dictionary<string, Observation> Observed, HashSet<string> Excluded)
+{
+    // These constraints affect planning, but must never become portable manifest entries.
+    internal HashSet<(string Scope, string Namespace)> GrantDependencies { get; init; } = [];
+    internal HashSet<string> ExcludedAudiences { get; init; } = new(StringComparer.Ordinal);
+}
 
 internal sealed record Step(string Key, string Action, string? Reason, long? ExpectedRevision,
     string? IdentityDigest, object? Before, object After, string[] Added, string[] Removed, bool ReducesAccess);
@@ -43,14 +48,16 @@ internal static class Planning
     {
         if (live.Excluded.Contains(key))
         {
-            return ("protected", "Reserved, administrative or inactive object. Use the existing human approval workflow.");
+            return ("protected", "Reserved, administrative, inactive or unsupported object. Review it in administration.");
         }
-        if (after is Resource target && live.Manifest.Resources.Any(r => r.Audience == target.Audience && r.Scope != target.Scope))
+        if (after is Resource target && (live.ExcludedAudiences.Contains(target.Audience)
+            || live.Manifest.Resources.Any(r => r.Audience == target.Audience && r.Scope != target.Scope)))
         {
             return ("conflict", "Audience is bound to another scope.");
         }
-        if (after is Resource updated && before is Resource && live.Manifest.Grants.Any(g => g.Scope == updated.Scope
-            && g.ApplicationPermissions.Concat(g.DelegatedPermissions).Any(p => !updated.PermissionNamespaces.Contains(p.Split(':')[0]))))
+        if (after is Resource updated && before is Resource original
+            && original.PermissionNamespaces.Except(updated.PermissionNamespaces, StringComparer.Ordinal).Any(ns =>
+                live.GrantDependencies.Contains((updated.Scope, ns)) || live.GrantDependencies.Contains((updated.Scope, "*"))))
         {
             return ("conflict", "A grant still references the namespace. Review those ceilings in a separate plan first.");
         }

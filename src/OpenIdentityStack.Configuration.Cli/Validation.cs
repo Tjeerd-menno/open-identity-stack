@@ -13,49 +13,21 @@ internal static class Validation
         Dictionary<string, Catalog> catalogs = Index(model.Namespaces, c => c.Id, "$.namespaces");
         foreach ((int i, Catalog catalog) in model.Namespaces.Index())
         {
-            string path = $"$.namespaces[{i}]";
-            Label(catalog.DisplayName, path, 120);
-            Check(catalog.Id != ProtectedResource.PlatformNamespace, path + ".id", "reserved namespace.");
-            Index(catalog.Permissions, p => p.Key, path + ".permissions");
-            foreach ((int j, Permission permission) in catalog.Permissions.Index())
-            {
-                string entry = $"{path}.permissions[{j}]";
-                Label(permission.DisplayName, entry, 120);
-                Check(!permission.Key.Any(char.IsControl), entry + ".key", "invalid permission.");
-                permissions.Add($"{catalog.Id}:{permission.Key}");
-            }
-
-            Array.Sort(catalog.Permissions, (left, right) => string.CompareOrdinal(left.Key, right.Key));
-            var manifest = new PermissionManifestDocument("1.0.0", new(catalog.Id, catalog.DisplayName, null, catalog.Version),
-                catalog.Permissions.Select(p => new PermissionManifestPermissionDeclaration(p.Key, p.DisplayName, null, null)).ToArray());
-            SharedKernel.Result result = ApplicationPermissionManifestValidator.Validate(manifest, null);
-            if (result.IsFailure)
-            {
-                string field = result.Error == ApplicationPermissionManifestValidator.ApplicationIdInvalid ? ".id"
-                    : result.Error == ApplicationPermissionManifestValidator.ApplicationVersionInvalid ? ".version" : ".permissions";
-                throw new ConfigurationException($"{path}{field} {result.Error.Description}");
-            }
-            Check(catalog.Version.Length <= 255 && !catalog.Id.Any(char.IsControl) && !catalog.Version.Any(char.IsControl), path, "invalid identifier or version.");
+            ValidateCatalog(catalog, $"$.namespaces[{i}]");
+            foreach (Permission permission in catalog.Permissions) { permissions.Add($"{catalog.Id}:{permission.Key}"); }
         }
 
         Dictionary<string, Resource> resources = Index(model.Resources, r => r.Scope, "$.resources");
         Index(model.Resources, r => r.Audience, "$.resources");
         foreach ((int i, Resource resource) in model.Resources.Index())
         {
-            string path = $"$.resources[{i}]";
-            Label(resource.DisplayName, path, 200);
-            Set(resource.PermissionNamespaces, path + ".permissionNamespaces", catalogs.ContainsKey);
-            Check(ProtectedResource.Create(resource.Audience, resource.Scope, resource.DisplayName, resource.PermissionNamespaces).IsSuccess
-                && !resource.Audience.Contains('?') && !resource.Audience.Contains('@') && !resource.Audience.Any(char.IsWhiteSpace), path, "invalid or administrative resource.");
+            ValidateResource(resource, $"$.resources[{i}]", catalogs);
         }
 
         Index(model.Roles, r => r.Name, "$.roles");
         foreach ((int i, BusinessRole role) in model.Roles.Index())
         {
-            string path = $"$.roles[{i}]";
-            Label(role.DisplayName, path, 120);
-            Check(Identifier(role.Name) && !role.Name.Any(char.IsAsciiLetterUpper), path + ".name", "expected a lowercase role name.");
-            Set(role.Permissions, path + ".permissions", permissions.Contains);
+            ValidateBusinessRole(role, $"$.roles[{i}]", permissions);
         }
 
         Dictionary<string, Client> clients = Index(model.Applications, a => a.ClientId, "$.applications");
@@ -70,13 +42,7 @@ internal static class Validation
             string path = $"$.grants[{i}]";
             Check(clients.TryGetValue(grant.ClientId, out Client? client), path + ".clientId", "unknown application.");
             Check(resources.TryGetValue(grant.Scope, out Resource? resource), path + ".scope", "unknown resource.");
-            Check(grant.Revoke || client!.AllowedScopes.Contains(grant.Scope), path + ".scope", "scope absent from client.");
-            bool Allowed(string key) => permissions.Contains(key) && resource!.PermissionNamespaces.Contains(key.Split(':')[0]);
-            Set(grant.DelegatedPermissions, path + ".delegatedPermissions", Allowed);
-            Set(grant.ApplicationPermissions, path + ".applicationPermissions", Allowed);
-            Check(grant.DelegatedPermissions.Length <= 500 && grant.ApplicationPermissions.Length <= 500, path, "ceiling exceeds 500.");
-            Check(!grant.Revoke || (grant.DelegatedPermissions.Length == 0 && grant.ApplicationPermissions.Length == 0),
-                path + ".revoke", "revocation requires empty ceilings.");
+            ValidateGrant(grant, path, client!, resource!, permissions);
         }
 
         return model with
@@ -89,7 +55,59 @@ internal static class Validation
         };
     }
 
-    private static void ValidateClient(Client app, string path, Dictionary<string, Resource> resources)
+    internal static void ValidateCatalog(Catalog catalog, string path)
+    {
+        Label(catalog.DisplayName, path, 120);
+        Check(catalog.Id != ProtectedResource.PlatformNamespace, path + ".id", "reserved namespace.");
+        Index(catalog.Permissions, p => p.Key, path + ".permissions");
+        foreach ((int j, Permission permission) in catalog.Permissions.Index())
+        {
+            string entry = $"{path}.permissions[{j}]";
+            Label(permission.DisplayName, entry, 120);
+            Check(!permission.Key.Any(char.IsControl), entry + ".key", "invalid permission.");
+        }
+
+        Array.Sort(catalog.Permissions, (left, right) => string.CompareOrdinal(left.Key, right.Key));
+        var manifest = new PermissionManifestDocument("1.0.0", new(catalog.Id, catalog.DisplayName, null, catalog.Version),
+            catalog.Permissions.Select(p => new PermissionManifestPermissionDeclaration(p.Key, p.DisplayName, null, null)).ToArray());
+        SharedKernel.Result result = ApplicationPermissionManifestValidator.Validate(manifest, null);
+        if (result.IsFailure)
+        {
+            string field = result.Error == ApplicationPermissionManifestValidator.ApplicationIdInvalid ? ".id"
+                : result.Error == ApplicationPermissionManifestValidator.ApplicationVersionInvalid ? ".version" : ".permissions";
+            throw new ConfigurationException($"{path}{field} {result.Error.Description}");
+        }
+        Check(catalog.Version.Length <= 255 && !catalog.Id.Any(char.IsControl) && !catalog.Version.Any(char.IsControl), path, "invalid identifier or version.");
+    }
+
+    internal static void ValidateResource(Resource resource, string path, Dictionary<string, Catalog> catalogs)
+    {
+        Label(resource.DisplayName, path, 200);
+        Set(resource.PermissionNamespaces, path + ".permissionNamespaces", catalogs.ContainsKey);
+        Check(ProtectedResource.Create(resource.Audience, resource.Scope, resource.DisplayName, resource.PermissionNamespaces).IsSuccess
+            && !resource.Audience.Contains('?') && !resource.Audience.Contains('@') && !resource.Audience.Any(char.IsWhiteSpace), path, "invalid or administrative resource.");
+    }
+
+    internal static void ValidateBusinessRole(BusinessRole role, string path, HashSet<string> permissions)
+    {
+        Label(role.DisplayName, path, 100);
+        Check(Identifier(role.Name) && role.Name.Length <= 100 && !role.Name.Any(char.IsAsciiLetterUpper),
+            path + ".name", "expected a lowercase role name of at most 100 characters.");
+        Set(role.Permissions, path + ".permissions", permissions.Contains);
+    }
+
+    internal static void ValidateGrant(Grant grant, string path, Client client, Resource resource, HashSet<string> permissions)
+    {
+        Check(grant.Revoke || client.AllowedScopes.Contains(grant.Scope), path + ".scope", "scope absent from client.");
+        bool Allowed(string key) => permissions.Contains(key) && resource.PermissionNamespaces.Contains(key.Split(':')[0]);
+        Set(grant.DelegatedPermissions, path + ".delegatedPermissions", Allowed);
+        Set(grant.ApplicationPermissions, path + ".applicationPermissions", Allowed);
+        Check(grant.DelegatedPermissions.Length <= 500 && grant.ApplicationPermissions.Length <= 500, path, "ceiling exceeds 500.");
+        Check(!grant.Revoke || (grant.DelegatedPermissions.Length == 0 && grant.ApplicationPermissions.Length == 0),
+            path + ".revoke", "revocation requires empty ceilings.");
+    }
+
+    internal static void ValidateClient(Client app, string path, Dictionary<string, Resource> resources)
     {
         Check(Identifier(app.ClientId), path + ".clientId", "invalid client ID.");
         Label(app.DisplayName, path, 255);

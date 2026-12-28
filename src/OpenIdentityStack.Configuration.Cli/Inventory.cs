@@ -14,6 +14,8 @@ internal static class Inventory
         var roles = new List<BusinessRole>();
         var applications = new List<Client>();
         var grants = new List<Grant>();
+        var dependencies = new HashSet<(string Scope, string Namespace)>();
+        var excludedAudiences = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (RegisteredApplication row in await PagesAsync("namespaces", api.ListRegistrationsAsync, token))
         {
@@ -23,42 +25,49 @@ internal static class Inventory
             {
                 throw new ConfigurationException("Namespace changed while reading. Retry.");
             }
-            if (detail.Status != "Active" || row.ApplicationIdentifier == "openidentitystack")
+            var catalog = new Catalog(row.ApplicationIdentifier, detail.DisplayName, detail.ManifestVersion,
+                detail.Permissions.Select(p => new Permission(p.PermissionKey, p.DisplayName)).ToArray());
+            if (detail.Status != "Active" || !IsPortable(() => Validation.ValidateCatalog(catalog, key)))
             {
                 excluded.Add(key);
                 continue;
             }
-
             observed.Add(key, new(row.Id, detail.ConcurrencyToken));
-            catalogs.Add(new(row.ApplicationIdentifier, detail.DisplayName, detail.ManifestVersion,
-                detail.Permissions.Select(p => new Permission(p.PermissionKey, p.DisplayName)).ToArray()));
+            catalogs.Add(catalog);
         }
 
+        var portableCatalogs = catalogs.ToDictionary(c => c.Id, StringComparer.Ordinal);
         Dictionary<Guid, ProtectedResource> byId = Read(await api.ListResourcesAsync(token), "resources").ToDictionary(r => r.Id);
         foreach (ProtectedResource resource in byId.Values)
         {
-            if (resource.IsAdministrative)
+            string key = $"resource/{resource.Scope}";
+            var candidate = new Resource(resource.Audience, resource.Scope, resource.DisplayName, resource.PermissionNamespaces, resource.Enabled);
+            if (resource.IsAdministrative || !IsPortable(() => Validation.ValidateResource(candidate, key, portableCatalogs)))
             {
-                excluded.Add($"resource/{resource.Scope}");
+                excluded.Add(key);
+                excludedAudiences.Add(resource.Audience);
                 continue;
             }
-            observed.Add($"resource/{resource.Scope}", new(resource.Id, resource.Revision));
-            resources.Add(new(resource.Audience, resource.Scope, resource.DisplayName, resource.PermissionNamespaces, resource.Enabled));
+            observed.Add(key, new(resource.Id, resource.Revision));
+            resources.Add(candidate);
         }
 
-        foreach (Role role in await PagesAsync("roles", api.ListRolesAsync, token))
+        var permissions = catalogs.SelectMany(c => c.Permissions.Select(p => $"{c.Id}:{p.Key}")).ToHashSet(StringComparer.Ordinal);
+        foreach (Role role in await PagesAsync("roles", api.ListRolesIncludingInactiveAsync, token))
         {
             string key = $"role/{role.Name}";
+            var candidate = new BusinessRole(role.Name, role.DisplayName, role.Permissions);
             if (role.IsSystemRole || !role.IsActive || role.Name is "super-admin" or "user-admin" or "session-admin" or "audit-viewer" or "application-admin"
-                || role.Permissions.Any(p => p.Contains('*') || p.Count(c => c == ':') != 2))
+                || !IsPortable(() => Validation.ValidateBusinessRole(candidate, key, permissions)))
             {
                 excluded.Add(key);
                 continue;
             }
             observed.Add(key, new(role.Id, null));
-            roles.Add(new(role.Name, role.DisplayName, role.Permissions));
+            roles.Add(candidate);
         }
 
+        var portableResources = resources.ToDictionary(resource => resource.Scope, StringComparer.Ordinal);
         foreach (ApplicationSummary row in await PagesAsync("applications", api.ListApplicationsAsync, token))
         {
             ApplicationDetails app = Read(await api.GetApplicationAsync(row.Id, token), "application details");
@@ -67,21 +76,44 @@ internal static class Inventory
             {
                 throw new ConfigurationException("Application or resource changed while reading. Retry.");
             }
-            string key = $"application/{app.ClientId}";
-            if (app.Status != "Active" || app.RequiresMigrationReview || app.Profile is "Device" or "Custom" || app.AllowedScopes.Contains("ois.admin")
-                || ceilings.Any(g => byId[g.ResourceId].IsAdministrative))
-            {
-                excluded.Add(key);
-                continue;
-            }
-            observed.Add(key, new(row.Id, null));
-            applications.Add(new(app.ClientId, app.DisplayName, app.Profile, app.ClientType, app.AllowedGrantTypes,
-                app.AllowedScopes, app.RedirectUris, app.PostLogoutRedirectUris, app.RequirePkce, app.RequireConsent));
+            // Read dependencies before excluding anything from the portable export.
             foreach (ResourceGrant grant in ceilings)
             {
                 string scope = byId[grant.ResourceId].Scope;
-                observed.Add($"grant/{app.ClientId}/{scope}", new(row.Id, grant.Revision));
-                grants.Add(new(app.ClientId, scope, grant.DelegatedPermissions, grant.ApplicationPermissions));
+                foreach (string permission in grant.DelegatedPermissions.Concat(grant.ApplicationPermissions))
+                {
+                    dependencies.Add((scope, permission.Split(':', 2)[0]));
+                }
+            }
+            string key = $"application/{app.ClientId}";
+            var candidate = new Client(app.ClientId, app.DisplayName, app.Profile, app.ClientType, app.AllowedGrantTypes,
+                app.AllowedScopes, app.RedirectUris, app.PostLogoutRedirectUris, app.RequirePkce, app.RequireConsent);
+            if (app.Status != "Active" || app.RequiresMigrationReview || app.Profile is "Device" or "Custom" || app.AllowedScopes.Contains("ois.admin")
+                || ceilings.Any(g => byId[g.ResourceId].IsAdministrative)
+                || !IsPortable(() => Validation.ValidateClient(candidate, key, portableResources)))
+            {
+                excluded.Add(key);
+                foreach (ResourceGrant grant in ceilings)
+                {
+                    excluded.Add($"grant/{app.ClientId}/{byId[grant.ResourceId].Scope}");
+                }
+                continue;
+            }
+            observed.Add(key, new(row.Id, null));
+            applications.Add(candidate);
+            foreach (ResourceGrant grant in ceilings)
+            {
+                string scope = byId[grant.ResourceId].Scope;
+                string grantKey = $"grant/{app.ClientId}/{scope}";
+                var association = new Grant(app.ClientId, scope, grant.DelegatedPermissions, grant.ApplicationPermissions);
+                if (!portableResources.TryGetValue(scope, out Resource? resource)
+                    || !IsPortable(() => Validation.ValidateGrant(association, grantKey, candidate, resource, permissions)))
+                {
+                    excluded.Add(grantKey);
+                    continue;
+                }
+                observed.Add(grantKey, new(row.Id, grant.Revision));
+                grants.Add(association);
             }
         }
 
@@ -90,7 +122,15 @@ internal static class Inventory
             Namespaces = catalogs.ToArray(), Resources = resources.ToArray(), Roles = roles.ToArray(),
             Applications = applications.ToArray(), Grants = grants.ToArray()
         });
-        return new(manifest, observed, excluded);
+        return new(manifest, observed, excluded) { GrantDependencies = dependencies, ExcludedAudiences = excludedAudiences };
+    }
+
+    // Only portable-format validation failures can exclude individual entries.
+    // HTTP errors, inconsistent pages and malformed responses still abort the entire read.
+    private static bool IsPortable(Action validate)
+    {
+        try { validate(); return true; }
+        catch (ConfigurationException) { return false; }
     }
 
     private static async Task<List<T>> PagesAsync<T>(string section,

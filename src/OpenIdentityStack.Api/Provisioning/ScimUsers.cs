@@ -123,8 +123,7 @@ internal sealed partial class ProvisioningApi
                 {
                     throw Denied();
                 }
-                if (await db.Users.AnyAsync(user => user.UpstreamIdentities.Any(identity =>
-                    identity.SubjectId == externalId && (identity.ProviderId == provider.Id || identity.Issuer == directory.Issuer)), ct))
+                if (await db.HasIdentityConflictAsync(provider.Id, directory.Issuer!, externalId, ct))
                 {
                     throw Conflict();
                 }

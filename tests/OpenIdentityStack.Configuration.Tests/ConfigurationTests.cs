@@ -14,6 +14,120 @@ public sealed class ConfigurationTests
     private static Snapshot Empty => new(new(Manifest.Version), [], []);
     private const string issuer = "https://issuer.example.test/";
 
+    [Theory]
+    [InlineData("com.example.app:/callback", "https://example.test/logout")]
+    [InlineData("https://example.test/callback", "com.example.app:/logout")]
+    public async Task Inventory_ExcludesUnportableNativeApplicationsAndTheirGrants(string callback, string logout)
+    {
+        Snapshot live = await NativeInventoryAsync(callback, logout, ["orders:order:read"], []);
+        live.Excluded.ShouldContain("application/native");
+        live.Manifest.Applications.ShouldBeEmpty();
+        live.Manifest.Grants.ShouldBeEmpty();
+        live.Manifest.Resources.Single().Scope.ShouldBe("orders.api");
+        live.Observed.ContainsKey("grant/native/orders.api").ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Inventory_ProtectsWildcardCeilingsWithoutExcludingTheirApplication(bool delegated)
+    {
+        string[] wildcard = ["orders:order:*"];
+        Snapshot live = await NativeInventoryAsync("https://example.test/callback", "https://example.test/logout",
+            delegated ? wildcard : [], delegated ? [] : wildcard);
+        const string key = "grant/native/orders.api";
+        live.Manifest.Applications.Single().ClientId.ShouldBe("native");
+        live.Manifest.Grants.ShouldBeEmpty();
+        live.Excluded.ShouldContain(key);
+        live.Observed.ContainsKey(key).ShouldBeFalse();
+        Manifest desired = live.Manifest with { Grants = [new("native", "orders.api", ["orders:order:read"], [])] };
+        Plan plan = Planning.Review(issuer, Validation.Normalize(desired), live, null);
+        plan.Steps.Single(step => step.Key == key).Action.ShouldBe("protected");
+    }
+
+    [Fact]
+    public async Task Inventory_ExcludesSpaceDelimitedRolesAndRetainsPortableRoles()
+    {
+        Snapshot live = await NativeInventoryAsync("https://example.test/callback", "https://example.test/logout", ["orders:order:read"], []);
+        live.Excluded.ShouldContain("role/support team");
+        live.Manifest.Roles.Single().Name.ShouldBe("support");
+        live.Manifest.Grants.Single().Scope.ShouldBe("orders.api");
+    }
+
+    [Fact]
+    public async Task Inventory_ReservesDependenciesOfDisabledNamespaces()
+    {
+        Snapshot live = await NativeInventoryAsync("https://example.test/callback", "https://example.test/logout", ["orders:order:read"], [], "Disabled");
+        live.Excluded.ShouldContain("namespace/orders");
+        live.Excluded.ShouldContain("resource/orders.api");
+        live.Excluded.ShouldContain("application/native");
+        live.Excluded.ShouldContain("grant/native/orders.api");
+        live.Manifest.Namespaces.ShouldBeEmpty();
+        live.Manifest.Resources.ShouldBeEmpty();
+        live.Manifest.Applications.ShouldBeEmpty();
+        live.Manifest.Grants.ShouldBeEmpty();
+        live.Manifest.Roles.Single().Name.ShouldBe("support");
+    }
+
+    private static async Task<Snapshot> NativeInventoryAsync(string callback, string logout, string[] delegated, string[] application,
+        string catalogStatus = "Active")
+    {
+        var id = Guid.NewGuid();
+        var resource = Guid.NewGuid();
+        var catalog = Guid.NewGuid();
+        var native = new ApplicationSummary(id, "native", "Native", "Native", "Public", "Active");
+        using var handler = new FixtureHandler(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/admin/application-permissions/applications" => Response(HttpStatusCode.OK,
+                new PagedResult<RegisteredApplication>([new(catalog, "orders", "Orders")], 25, 1, 1, 1)),
+            var p when p == $"/api/admin/application-permissions/applications/{catalog}" => Response(HttpStatusCode.OK,
+                new RegistrationDetails(catalog, "orders", "Orders", "1.0.0", catalogStatus, 1, [new("order:read", "Read")])),
+            "/api/admin/applications/resources" => Response(HttpStatusCode.OK, new ProtectedResource[]
+                { new(resource, "urn:example:orders", "orders.api", "Orders", ["orders"], true, false, 1) }),
+            "/api/admin/roles" => Response(HttpStatusCode.OK, new PagedResult<Role>([
+                new(Guid.NewGuid(), "support team", "Support team", [], true), new(Guid.NewGuid(), "support", "Support", [], true)], 25, 1, 2, 1)),
+            "/api/admin/applications" => Response(HttpStatusCode.OK, new PagedResult<ApplicationSummary>([native], 25, 1, 1, 1)),
+            var p when p == $"/api/admin/applications/{id}" => Response(HttpStatusCode.OK,
+                new ApplicationDetails(id, "native", "Native", "Native", "Public", "Active", ["authorization_code"],
+                    ["orders.api"], [callback], [logout], true, false, false)),
+            var p when p == $"/api/admin/applications/{id}/resource-grants" => Response(HttpStatusCode.OK,
+                new ResourceGrant[] { new(resource, delegated, application, 1) }),
+            _ => throw new InvalidOperationException()
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri(issuer) };
+        return await Inventory.ReadAsync(http, TestContext.Current.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData("orders-reader")]
+    [InlineData("Orders reader")]
+    public void RoleNamesAndLabels_RespectStorageLimits(string field)
+    {
+        Document.Parse(Sample.Replace(field, new string('a', 100), StringComparison.Ordinal), false);
+        string oversized = Sample.Replace(field, new string('a', 101), StringComparison.Ordinal);
+        Should.Throw<ConfigurationException>(() => Document.Parse(oversized, false)).Message.ShouldContain("$.roles");
+    }
+
+    [Theory]
+    [InlineData("https://example.test/callback", "orders:order:*")]
+    [InlineData("com.example.app:/callback", "orders:order:read")]
+    [InlineData("https://example.test/callback", "orders:order:read")]
+    [InlineData("https://example.test/callback", "*")]
+    public async Task Plan_BlocksDetachmentEvenWhenTheGrantOrApplicationIsExcluded(string callback, string ceiling)
+    {
+        Snapshot live = await NativeInventoryAsync(callback, "https://example.test/logout", [ceiling], []);
+        Resource resource = live.Manifest.Resources.Single();
+        var replacement = new Catalog("reports", "Reports", "1.0.0", [new("report:read", "Read")]);
+        Manifest desired = new(Manifest.Version)
+        {
+            Namespaces = [replacement],
+            Resources = [resource with { PermissionNamespaces = ["reports"] }]
+        };
+        Plan plan = Planning.Review(issuer, Validation.Normalize(desired), live, null);
+        plan.Steps.Single(s => s.Key == "resource/orders.api").Action.ShouldBe("conflict");
+        Planning.Review(issuer, live.Manifest, live, null).Steps.ShouldAllBe(s => s.Action == "unchanged");
+    }
+
     [Fact]
     public void EquivalentYamlAndJson_WithDifferentOrdering_NormalizeToTheSameDocument()
     {

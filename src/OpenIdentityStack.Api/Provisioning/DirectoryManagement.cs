@@ -153,6 +153,16 @@ internal sealed partial class ProvisioningApi
         List<DirectoryMembershipChange> changes = [];
         var desired = mapping.Members.Select(x => x.UserId).ToHashSet();
         var actual = mapping.Contributions.ToDictionary(x => x.UserId, x => x.GroupId);
+        // A different mapping may have been reapproved after a role changed.
+        // Match effective role lookup against the current access of each previous group.
+        var previousGroups = new Dictionary<GroupId, (string Name, string? Fingerprint)>();
+        foreach (GroupId id in actual.Values.Distinct())
+        {
+            Group? group = await db.Groups.AsNoTracking().SingleOrDefaultAsync(g => g.Id == id, ct);
+            if (group is null) { continue; }
+            DirectoryAccess resolved = await DirectoryAccess.ResolveAsync(db, group, ct);
+            previousGroups.Add(id, (group.Name, resolved.Fingerprint));
+        }
         foreach (UserId user in desired.Union(actual.Keys).OrderBy(x => x.Value))
         {
             GroupId? old = actual.TryGetValue(user, out GroupId previous) ? previous : null;
@@ -161,11 +171,13 @@ internal sealed partial class ProvisioningApi
             Result<IReadOnlyList<RoleDto>> current = await effectiveRoles.HandleWithSourcesAsync(user, sources, ct);
             if (current.IsFailure) { throw new ProvisioningFailure(409, "Check current role assignments."); }
             string? withdrawn = null;
-            if (old is { } local && !await db.Set<GroupMembership>().AnyAsync(x => x.GroupId == local && x.UserId == user, ct)
-                && !await db.DirectoryGroups.AnyAsync(x => x.Id != mapping.Id && x.LocalId == local && x.ApprovedAccess == mapping.ApprovedAccess
-                    && x.Members.Any(m => m.UserId == user) && x.Contributions.Any(m => m.UserId == user && m.GroupId == local), ct))
+            if (old is { } local && previousGroups.TryGetValue(local, out (string Name, string? Fingerprint) group)
+                && !await db.Set<GroupMembership>().AnyAsync(x => x.GroupId == local && x.UserId == user, ct)
+                && !(group.Fingerprint is { } fingerprint && await db.DirectoryGroups.AnyAsync(x =>
+                    x.Id != mapping.Id && x.LocalId == local && x.ApprovedAccess == fingerprint &&
+                    x.Members.Any(m => m.UserId == user) && x.Contributions.Any(m => m.UserId == user && m.GroupId == local), ct)))
             {
-                withdrawn = await db.Groups.Where(g => g.Id == local).Select(g => g.Name).SingleOrDefaultAsync(ct);
+                withdrawn = group.Name;
             }
             var before = current.Value.SelectMany(r => r.Permissions).ToHashSet(StringComparer.Ordinal);
             var retained = sources.Where(x => x.Direct || x.Groups.Any(name => name != withdrawn)).Select(x => x.Role).ToHashSet(StringComparer.Ordinal);

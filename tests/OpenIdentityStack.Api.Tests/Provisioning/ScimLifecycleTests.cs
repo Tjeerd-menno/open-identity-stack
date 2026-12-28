@@ -277,6 +277,24 @@ public sealed class ScimLifecycleTests
         string loginMapping = "/api/admin/provisioning/" + loginGroup;
         await ApplyAsync(loginMapping, await PreviewAsync(loginMapping, local.Id.Value), local.Id.Value);
         using (HttpClient repeat = Browser()) { await LoginAsync(repeat, true); }
+        // Only the login mapping is reapproved after a role change. Removing the
+        // stale SCIM mapping must preserve both currently granted permissions.
+        await fixture.ExecuteDbContextAsync(async db =>
+        {
+            Role reader = await db.Roles.SingleAsync(r => r.Name == "directory-reader");
+            reader.SetPermissions(["users:read", "users:write"]);
+            await db.SaveChangesAsync();
+        });
+        (await HasRoleAsync()).ShouldBeFalse();
+        await ApplyAsync(loginMapping, await PreviewAsync(loginMapping, local.Id.Value), local.Id.Value);
+        JsonNode staleRemoval = await PreviewAsync(mapping, null);
+        staleRemoval["changes"]![0]!["removed"]!.AsArray().ShouldBeEmpty();
+        staleRemoval["changes"]![0]!["retained"]!.AsArray().Count.ShouldBe(2);
+        JsonNode liveRemoval = await PreviewAsync(loginMapping, null);
+        liveRemoval["changes"]![0]!["removed"]!.AsArray().Count.ShouldBe(2);
+        await ApplyAsync(mapping, staleRemoval, null);
+        (await HasRoleAsync()).ShouldBeTrue();
+        await ApplyAsync(mapping, await PreviewAsync(mapping, local.Id.Value), local.Id.Value);
         issuer.AdditionalClaims["hasgroups"] = true;
         using (HttpClient incomplete = Browser()) { await LoginAsync(incomplete, false); }
         issuer.AdditionalClaims.Clear();
