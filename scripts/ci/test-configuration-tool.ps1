@@ -18,6 +18,8 @@ $cases = @(
     $sample.Replace('openidentitystack.io/v1', 'openidentitystack.io/v2')
     $sample.Replace('orders:order:process', '*')
     $sample.Replace('SinglePage', 'MachineToMachine')
+    $sample.Replace('orders-reader', ('r' * 101))
+    $sample.Replace('Orders reader', ('R' * 101))
     $sample.Replace('"apiVersion":', '"password":"seeded-secret","apiVersion":')
 )
 try {

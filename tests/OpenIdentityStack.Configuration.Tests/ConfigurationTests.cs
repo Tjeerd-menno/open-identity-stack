@@ -98,6 +98,36 @@ public sealed class ConfigurationTests
         return await Inventory.ReadAsync(http, TestContext.Current.CancellationToken);
     }
 
+    [Theory]
+    [InlineData("orders-reader")]
+    [InlineData("Orders reader")]
+    public void RoleNamesAndLabels_RespectStorageLimits(string field)
+    {
+        Document.Parse(Sample.Replace(field, new string('a', 100), StringComparison.Ordinal), false);
+        string oversized = Sample.Replace(field, new string('a', 101), StringComparison.Ordinal);
+        Should.Throw<ConfigurationException>(() => Document.Parse(oversized, false)).Message.ShouldContain("$.roles");
+    }
+
+    [Theory]
+    [InlineData("https://example.test/callback", "orders:order:*")]
+    [InlineData("com.example.app:/callback", "orders:order:read")]
+    [InlineData("https://example.test/callback", "orders:order:read")]
+    [InlineData("https://example.test/callback", "*")]
+    public async Task Plan_BlocksDetachmentEvenWhenTheGrantOrApplicationIsExcluded(string callback, string ceiling)
+    {
+        Snapshot live = await NativeInventoryAsync(callback, "https://example.test/logout", [ceiling], []);
+        Resource resource = live.Manifest.Resources.Single();
+        var replacement = new Catalog("reports", "Reports", "1.0.0", [new("report:read", "Read")]);
+        Manifest desired = new(Manifest.Version)
+        {
+            Namespaces = [replacement],
+            Resources = [resource with { PermissionNamespaces = ["reports"] }]
+        };
+        Plan plan = Planning.Review(issuer, Validation.Normalize(desired), live, null);
+        plan.Steps.Single(s => s.Key == "resource/orders.api").Action.ShouldBe("conflict");
+        Planning.Review(issuer, live.Manifest, live, null).Steps.ShouldAllBe(s => s.Action == "unchanged");
+    }
+
     [Fact]
     public void EquivalentYamlAndJson_WithDifferentOrdering_NormalizeToTheSameDocument()
     {

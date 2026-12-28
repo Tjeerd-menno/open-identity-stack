@@ -90,8 +90,9 @@ internal static class Validation
 
     internal static void ValidateBusinessRole(BusinessRole role, string path, HashSet<string> permissions)
     {
-        Label(role.DisplayName, path, 120);
-        Check(Identifier(role.Name) && !role.Name.Any(char.IsAsciiLetterUpper), path + ".name", "expected a lowercase role name.");
+        Label(role.DisplayName, path, 100);
+        Check(Identifier(role.Name) && role.Name.Length <= 100 && !role.Name.Any(char.IsAsciiLetterUpper),
+            path + ".name", "expected a lowercase role name of at most 100 characters.");
         Set(role.Permissions, path + ".permissions", permissions.Contains);
     }
 

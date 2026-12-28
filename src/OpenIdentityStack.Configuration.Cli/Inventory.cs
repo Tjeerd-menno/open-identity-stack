@@ -14,6 +14,8 @@ internal static class Inventory
         var roles = new List<BusinessRole>();
         var applications = new List<Client>();
         var grants = new List<Grant>();
+        var dependencies = new HashSet<(string Scope, string Namespace)>();
+        var excludedAudiences = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (RegisteredApplication row in await PagesAsync("namespaces", api.ListRegistrationsAsync, token))
         {
@@ -43,6 +45,7 @@ internal static class Inventory
             if (resource.IsAdministrative || !IsPortable(() => Validation.ValidateResource(candidate, key, portableCatalogs)))
             {
                 excluded.Add(key);
+                excludedAudiences.Add(resource.Audience);
                 continue;
             }
             observed.Add(key, new(resource.Id, resource.Revision));
@@ -72,6 +75,15 @@ internal static class Inventory
             if (app.Id != row.Id || app.ClientId != row.ClientId || ceilings.Any(g => !byId.ContainsKey(g.ResourceId)))
             {
                 throw new ConfigurationException("Application or resource changed while reading. Retry.");
+            }
+            // Read dependencies before excluding anything from the portable export.
+            foreach (ResourceGrant grant in ceilings)
+            {
+                string scope = byId[grant.ResourceId].Scope;
+                foreach (string permission in grant.DelegatedPermissions.Concat(grant.ApplicationPermissions))
+                {
+                    dependencies.Add((scope, permission.Split(':', 2)[0]));
+                }
             }
             string key = $"application/{app.ClientId}";
             var candidate = new Client(app.ClientId, app.DisplayName, app.Profile, app.ClientType, app.AllowedGrantTypes,
@@ -110,7 +122,7 @@ internal static class Inventory
             Namespaces = catalogs.ToArray(), Resources = resources.ToArray(), Roles = roles.ToArray(),
             Applications = applications.ToArray(), Grants = grants.ToArray()
         });
-        return new(manifest, observed, excluded);
+        return new(manifest, observed, excluded) { GrantDependencies = dependencies, ExcludedAudiences = excludedAudiences };
     }
 
     // Only portable-format validation failures can exclude individual entries.
