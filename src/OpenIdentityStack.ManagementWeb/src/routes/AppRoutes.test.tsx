@@ -143,8 +143,9 @@ it('restricts email templates to settings administrators', async () => {
   expect(mockApi.settings.getMailTemplates).not.toHaveBeenCalled();
 });
 
-it('requires every provisioning read permission before fetching the directory', async () => {
-  const auth = makeAuth({ permissions: ['users:read', 'groups:read', 'roles:read'] });
+it.each(['audit-logs:read', 'application-permissions:read'])('blocks provisioning without %s', async (missing) => {
+  const permissions = ['users:read', 'groups:read', 'roles:read', 'audit-logs:read', 'application-permissions:read'];
+  const auth = makeAuth({ permissions: permissions.filter(key => key !== missing) });
   renderManagementWeb(<AppRoutes />, { auth, initialEntries: ['/provisioning'] });
   expect(await screen.findByText('Access denied')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Provisioning' })).not.toBeInTheDocument();
@@ -159,7 +160,7 @@ it.each([false, true])('reviews provisioning impact with apply permission %s', a
   });
   mockApi.provisioning.history.mockResolvedValue({ events: [], lastSuccess: null });
   mockApi.provisioning.preview.mockResolvedValue({ revision: 'r1', permissions: ['roles:read'], changes: [] });
-  const auth = makeAuth({ permissions: ['users:read', 'groups:read', 'roles:read', 'audit-logs:read', 'groups:write',
+  const auth = makeAuth({ permissions: ['users:read', 'groups:read', 'roles:read', 'audit-logs:read', 'application-permissions:read', 'groups:write',
     'groups:manage-members', ...(canApply ? ['roles:assign'] : [])] });
   renderManagementWeb(<AppRoutes />, { auth, initialEntries: ['/provisioning'] });
   await user.click(await screen.findByRole('combobox', { name: 'External group' }));

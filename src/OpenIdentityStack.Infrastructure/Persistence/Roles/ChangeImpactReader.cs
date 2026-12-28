@@ -10,6 +10,19 @@ using OpenIdentityStack.Infrastructure.Persistence.Groups;
 
 namespace OpenIdentityStack.Infrastructure.Persistence.Roles;
 
+public static class PermissionImpactCatalog
+{
+    public static async Task<string[]> ReadAsync(OpenIdentityStackDbContext db, CancellationToken cancellationToken)
+    {
+        List<string> registered = await (from permission in db.ApplicationPermissions
+            join application in db.RegisteredApplications on permission.RegisteredApplicationId equals application.Id
+            where permission.RemovedAt == null && application.Status == ApplicationLifecycleStatus.Active
+            select permission.FullPermissionKey).ToListAsync(cancellationToken);
+        return Permissions.GetAllPermissions().Concat(registered)
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+    }
+}
+
 internal sealed class ChangeImpactReader(OpenIdentityStackDbContext db) : IChangeImpactReader
 {
     private const int pageSize = 50;
@@ -91,12 +104,8 @@ internal sealed class ChangeImpactReader(OpenIdentityStackDbContext db) : IChang
         var affectedApprovals = approvals.Where(item => affectedGroups.Contains(item.GroupId));
         bool directoryChange = await affectedApprovals.AnyAsync(cancellationToken);
         var changed = PermissionGrantIndex.Create(mappingChange ? selected.Permissions : [target]);
-        List<string> registered = await (from permission in db.ApplicationPermissions
-            join application in db.RegisteredApplications on permission.RegisteredApplicationId equals application.Id
-            where permission.RemovedAt == null && application.Status == ApplicationLifecycleStatus.Active
-            select permission.FullPermissionKey).ToListAsync(cancellationToken);
-        string[] candidates = Permissions.GetAllPermissions().Concat(registered).Where(key => directoryChange || changed.Covers(key))
-            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        string[] catalog = await PermissionImpactCatalog.ReadAsync(db, cancellationToken);
+        string[] candidates = directoryChange ? catalog : catalog.Where(changed.Covers).ToArray();
         if (candidates.Length == 0) { return new("No active catalog permissions match this grant.", 0, []); }
 
         IQueryable<GroupMembership> memberships = db.Set<GroupMembership>().AsNoTracking();
@@ -130,7 +139,7 @@ internal sealed class ChangeImpactReader(OpenIdentityStackDbContext db) : IChang
                     mapped.TryGetValue(item.GroupId, out (Role[] Roles, string? Approval) state) && state.Approval is not null &&
                     state.Approval == item.ApprovedAccess).Select(item => item.GroupId);
                 IEnumerable<Role> assigned = direct[user].Select(id => byId.GetValueOrDefault(id)).OfType<Role>()
-                    .Where(role => role.IsActive).Concat(memberOf[user].Union(directoryGroups).SelectMany(id => mapped[id].Roles));
+                    .Where(role => role.IsActive).Concat(memberOf[user].Union(directoryGroups).SelectMany(id => mapped.GetValueOrDefault(id).Roles ?? []));
                 return PermissionGrantIndex.Create(assigned.DistinctBy(role => role.Id).SelectMany(role => Grants(role, after)));
             }
 

@@ -11,6 +11,7 @@ using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Persistence.Groups;
+using OpenIdentityStack.Infrastructure.Persistence.Roles;
 
 namespace OpenIdentityStack.Api.Provisioning;
 
@@ -54,6 +55,7 @@ internal sealed partial class ProvisioningApi
             api.HistoryAsync(source, correlation, ct)).WithName("GetDirectoryHistory").Produces<DirectoryHistory>();
         group.MapPost("/{id:guid}/preview", (Guid id, DirectoryMappingRequest request, ProvisioningApi api,
             CancellationToken ct) => api.MappingAsync(id, request, null, null, ct))
+            .RequireAuthorization(Permissions.ApplicationPermissions.Read)
             .WithName("PreviewDirectoryMapping").Produces<DirectoryPreview>().Produces(404);
         group.MapPost("/{id:guid}/apply", (Guid id, DirectoryMappingRequest request, ProvisioningApi api,
             [FromHeader(Name = AdministrativeActorContext.ApprovalHeader)] string? administrativeApproval,
@@ -62,7 +64,7 @@ internal sealed partial class ProvisioningApi
             http.Items[typeof(ProvisioningApi)] = true;
             return api.MappingAsync(id, request, approval, actor, ct, http.Response.Headers["X-Correlation-ID"].ToString());
         })
-            .RequireAuthorization(Permissions.Groups.ManageMembers, Permissions.Groups.Write, Permissions.Roles.Assign)
+            .RequireAuthorization(Permissions.ApplicationPermissions.Read, Permissions.Groups.ManageMembers, Permissions.Groups.Write, Permissions.Roles.Assign)
             .WithName("ApplyDirectoryMapping").Produces<DirectoryPreview>().Produces(404).Produces(409)
             .Produces<AdministrativeApprovalProblemDetails>(403, "application/problem+json");
     }
@@ -151,6 +153,7 @@ internal sealed partial class ProvisioningApi
         CancellationToken ct)
     {
         List<DirectoryMembershipChange> changes = [];
+        string[] catalog = await PermissionImpactCatalog.ReadAsync(db, ct);
         var desired = mapping.Members.Select(x => x.UserId).ToHashSet();
         var actual = mapping.Contributions.ToDictionary(x => x.UserId, x => x.GroupId);
         // A different mapping may have been reapproved after a role changed.
@@ -179,13 +182,21 @@ internal sealed partial class ProvisioningApi
             {
                 withdrawn = group.Name;
             }
-            var before = current.Value.SelectMany(r => r.Permissions).ToHashSet(StringComparer.Ordinal);
+            var before = PermissionGrantIndex.Create(current.Value.SelectMany(r => r.Permissions));
             var retained = sources.Where(x => x.Direct || x.Groups.Any(name => name != withdrawn)).Select(x => x.Role).ToHashSet(StringComparer.Ordinal);
-            var after = current.Value.Where(r => retained.Contains(r.Name)).SelectMany(r => r.Permissions).ToHashSet(StringComparer.Ordinal);
-            if (next.HasValue) { after.UnionWith(access.Permissions); }
+            var after = PermissionGrantIndex.Create(current.Value.Where(r => retained.Contains(r.Name)).SelectMany(r => r.Permissions)
+                .Concat(next.HasValue ? access.Permissions : []));
+            List<string> added = [], removed = [], kept = [];
+            foreach (string key in catalog)
+            {
+                bool had = before.Covers(key);
+                bool has = after.Covers(key);
+                if (had && has) { kept.Add(key); }
+                else if (had) { removed.Add(key); }
+                else if (has) { added.Add(key); }
+            }
             changes.Add(new(user.Value, old == next ? null : next?.Value, old == next ? null : old?.Value,
-                after.Except(before).Order(StringComparer.Ordinal).ToArray(), before.Except(after).Order(StringComparer.Ordinal).ToArray(),
-                before.Intersect(after).Order(StringComparer.Ordinal).ToArray()));
+                added.ToArray(), removed.ToArray(), kept.ToArray()));
         }
         return changes.ToArray();
     }

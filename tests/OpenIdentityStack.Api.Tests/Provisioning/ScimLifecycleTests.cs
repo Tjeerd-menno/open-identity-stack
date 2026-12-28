@@ -269,6 +269,29 @@ public sealed class ScimLifecycleTests
         await ApplyAsync(mapping, plan, local.Id.Value);
         (await HasRoleAsync()).ShouldBeTrue();
         await ApplyAsync(mapping, plan, local.Id.Value, HttpStatusCode.Conflict);
+        // A direct wildcard covers the narrower directory grant in both directions.
+        Role wildcard = Role.Create("direct-users", "Direct", null).Value;
+        wildcard.SetPermissions(["users:*"]);
+        await fixture.ExecuteDbContextAsync(async db =>
+        {
+            db.Roles.Add(wildcard);
+            db.RoleAssignments.Add(RoleAssignment.ForUser(uid, wildcard.Id).Value);
+            await db.SaveChangesAsync();
+        });
+        JsonNode coveredRemoval = await PreviewAsync(mapping, null);
+        coveredRemoval["changes"]![0]!["removed"]!.AsArray().ShouldBeEmpty();
+        coveredRemoval["changes"]![0]!["retained"]!.AsArray().Select(key => key!.ToString()).ShouldContain("users:read");
+        await ApplyAsync(mapping, coveredRemoval, null);
+        JsonNode coveredAddition = await PreviewAsync(mapping, local.Id.Value);
+        coveredAddition["changes"]![0]!["added"]!.AsArray().ShouldBeEmpty();
+        coveredAddition["changes"]![0]!["retained"]!.AsArray().Select(key => key!.ToString()).ShouldContain("users:read");
+        await fixture.ExecuteDbContextAsync(async db =>
+        {
+            db.RoleAssignments.Remove(await db.RoleAssignments.SingleAsync(a => a.UserId == uid && a.RoleId == wildcard.Id));
+            await db.SaveChangesAsync();
+        });
+        await ApplyAsync(mapping, coveredAddition, local.Id.Value, HttpStatusCode.Conflict);
+        await ApplyAsync(mapping, await PreviewAsync(mapping, local.Id.Value), local.Id.Value);
         // Simulate drift without editing the directory's authoritative membership.
         await fixture.ExecuteDbContextAsync(async db => { await db.DirectoryContributions.ExecuteDeleteAsync(); });
         (await HasRoleAsync()).ShouldBeFalse();
