@@ -43,7 +43,7 @@ internal static class Planning
     {
         if (live.Excluded.Contains(key))
         {
-            return ("protected", "Reserved, administrative or inactive object. Use the existing human approval workflow.");
+            return ("protected", "Reserved, administrative, inactive or unsupported object. Review it in administration.");
         }
         if (after is Resource target && live.Manifest.Resources.Any(r => r.Audience == target.Audience && r.Scope != target.Scope))
         {

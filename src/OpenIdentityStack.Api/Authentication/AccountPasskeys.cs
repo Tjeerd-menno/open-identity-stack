@@ -67,7 +67,7 @@ public partial class AccountController
     }
 
     [HttpPost("~/Account/Passkeys/Options")]
-    [ValidateAntiForgeryToken, EnableRateLimiting("InteractiveLogin")]
+    [ValidateAntiForgeryToken, EnableRateLimiting("PasskeyOptions")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> PasskeyOptions([FromServices] IPasskeyHandler<AccountUser> handler,
         [FromServices] OpenIdentityStackDbContext db, [FromForm] bool register, [FromForm] string? password, CancellationToken ct)
@@ -127,7 +127,7 @@ public partial class AccountController
     }
 
     [HttpPost("~/Account/Passkeys/Finish")]
-    [ValidateAntiForgeryToken, EnableRateLimiting("InteractiveLogin"), RequestSizeLimit(131072)]
+    [ValidateAntiForgeryToken, EnableRateLimiting("PasskeyFinish"), RequestSizeLimit(131072)]
     public async Task<IActionResult> FinishPasskey([FromServices] IPasskeyHandler<AccountUser> handler,
         [FromServices] OpenIdentityStackDbContext db, [FromServices] IUserStore<AccountUser> store,
         [FromForm] string? credential, [FromForm] string? returnUrl, CancellationToken ct)
@@ -194,7 +194,7 @@ public partial class AccountController
     }
 
     [HttpPost("~/Account/Passkeys/Remove")]
-    [Authorize(AuthenticationSchemes = "Cookies"), ValidateAntiForgeryToken, EnableRateLimiting("InteractiveLogin")]
+    [Authorize(AuthenticationSchemes = "Cookies"), ValidateAntiForgeryToken, EnableRateLimiting("ManageFactor")]
     public async Task<IActionResult> RemovePasskey([FromServices] OpenIdentityStackDbContext db,
         [FromForm] string id, [FromForm] string? password, CancellationToken ct)
     {
@@ -208,7 +208,7 @@ public partial class AccountController
     }
 
     [HttpPost("~/Account/Passkeys/RemovePassword")]
-    [Authorize(AuthenticationSchemes = "Cookies"), ValidateAntiForgeryToken, EnableRateLimiting("InteractiveLogin")]
+    [Authorize(AuthenticationSchemes = "Cookies"), ValidateAntiForgeryToken, EnableRateLimiting("ManageFactor")]
     public async Task<IActionResult> RemovePassword([FromServices] OpenIdentityStackDbContext db, CancellationToken ct)
     {
         AccountUser? account = await this.CurrentLocalAccountAsync(db, ct);

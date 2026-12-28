@@ -14,6 +14,41 @@ public sealed class ConfigurationTests
     private static Snapshot Empty => new(new(Manifest.Version), [], []);
     private const string issuer = "https://issuer.example.test/";
 
+    [Theory]
+    [InlineData("com.example.app:/callback", "https://example.test/logout")]
+    [InlineData("https://example.test/callback", "com.example.app:/logout")]
+    public async Task Inventory_ExcludesUnportableNativeApplicationsAndTheirGrants(string callback, string logout)
+    {
+        var id = Guid.NewGuid();
+        var resource = Guid.NewGuid();
+        var catalog = Guid.NewGuid();
+        var native = new ApplicationSummary(id, "native", "Native", "Native", "Public", "Active");
+        using var handler = new FixtureHandler(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/admin/application-permissions/applications" => Response(HttpStatusCode.OK,
+                new PagedResult<RegisteredApplication>([new(catalog, "orders", "Orders")], 25, 1, 1, 1)),
+            var p when p == $"/api/admin/application-permissions/applications/{catalog}" => Response(HttpStatusCode.OK,
+                new RegistrationDetails(catalog, "orders", "Orders", "1.0.0", "Active", 1, [new("order:read", "Read")])),
+            "/api/admin/applications/resources" => Response(HttpStatusCode.OK, new ProtectedResource[]
+                { new(resource, "urn:example:orders", "orders.api", "Orders", ["orders"], true, false, 1) }),
+            "/api/admin/roles" => Response(HttpStatusCode.OK, new PagedResult<Role>([], 25, 1, 0, 0)),
+            "/api/admin/applications" => Response(HttpStatusCode.OK, new PagedResult<ApplicationSummary>([native], 25, 1, 1, 1)),
+            var p when p == $"/api/admin/applications/{id}" => Response(HttpStatusCode.OK,
+                new ApplicationDetails(id, "native", "Native", "Native", "Public", "Active", ["authorization_code"],
+                    ["orders.api"], [callback], [logout], true, false, false)),
+            var p when p == $"/api/admin/applications/{id}/resource-grants" => Response(HttpStatusCode.OK,
+                new ResourceGrant[] { new(resource, ["orders:order:read"], [], 1) }),
+            _ => throw new InvalidOperationException()
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri(issuer) };
+        Snapshot live = await Inventory.ReadAsync(http, TestContext.Current.CancellationToken);
+        live.Excluded.ShouldContain("application/native");
+        live.Manifest.Applications.ShouldBeEmpty();
+        live.Manifest.Grants.ShouldBeEmpty();
+        live.Manifest.Resources.Single().Scope.ShouldBe("orders.api");
+        live.Observed.ContainsKey("grant/native/orders.api").ShouldBeFalse();
+    }
+
     [Fact]
     public void EquivalentYamlAndJson_WithDifferentOrdering_NormalizeToTheSameDocument()
     {

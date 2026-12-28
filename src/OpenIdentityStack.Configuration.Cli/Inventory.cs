@@ -59,6 +59,7 @@ internal static class Inventory
             roles.Add(new(role.Name, role.DisplayName, role.Permissions));
         }
 
+        var portableResources = resources.ToDictionary(resource => resource.Scope, StringComparer.Ordinal);
         foreach (ApplicationSummary row in await PagesAsync("applications", api.ListApplicationsAsync, token))
         {
             ApplicationDetails app = Read(await api.GetApplicationAsync(row.Id, token), "application details");
@@ -74,9 +75,21 @@ internal static class Inventory
                 excluded.Add(key);
                 continue;
             }
+            var candidate = new Client(app.ClientId, app.DisplayName, app.Profile, app.ClientType, app.AllowedGrantTypes,
+                app.AllowedScopes, app.RedirectUris, app.PostLogoutRedirectUris, app.RequirePkce, app.RequireConsent);
+            try
+            {
+                Validation.ValidateClient(candidate, key, portableResources);
+            }
+            catch (ConfigurationException)
+            {
+                // A server-valid client (for example a native custom URI) may be outside v1.
+                // Reserve its key and omit its dependent grants together.
+                excluded.Add(key);
+                continue;
+            }
             observed.Add(key, new(row.Id, null));
-            applications.Add(new(app.ClientId, app.DisplayName, app.Profile, app.ClientType, app.AllowedGrantTypes,
-                app.AllowedScopes, app.RedirectUris, app.PostLogoutRedirectUris, app.RequirePkce, app.RequireConsent));
+            applications.Add(candidate);
             foreach (ResourceGrant grant in ceilings)
             {
                 string scope = byId[grant.ResourceId].Scope;

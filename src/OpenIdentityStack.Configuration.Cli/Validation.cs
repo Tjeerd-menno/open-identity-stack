@@ -89,7 +89,7 @@ internal static class Validation
         };
     }
 
-    private static void ValidateClient(Client app, string path, Dictionary<string, Resource> resources)
+    internal static void ValidateClient(Client app, string path, Dictionary<string, Resource> resources)
     {
         Check(Identifier(app.ClientId), path + ".clientId", "invalid client ID.");
         Label(app.DisplayName, path, 255);
