@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+    <PackageReference Include="Shouldly" />
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+    <ProjectReference Include="../../src/OpenIdentityStack.Configuration.Cli/OpenIdentityStack.Configuration.Cli.csproj" />
+    <Compile Include="../TestSeedHelpers/RepositoryFiles.cs" Link="Shared/RepositoryFiles.cs" />
+  </ItemGroup>
+</Project>

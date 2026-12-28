@@ -1,0 +1,198 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
+using OpenIdentityStack.Admin.Client;
+using OpenIdentityStack.Configuration.Cli;
+using OpenIdentityStack.TestSupport;
+
+namespace OpenIdentityStack.Configuration.Tests;
+
+public sealed class ConfigurationTests
+{
+    private static string Sample => RepositoryFiles.ReadAllText("contracts", "configuration", "examples", "identity.json");
+    private static Manifest Desired => Document.Parse(Sample, false);
+    private static Snapshot Empty => new(new(Manifest.Version), [], []);
+    private const string issuer = "https://issuer.example.test/";
+
+    [Fact]
+    public void EquivalentYamlAndJson_WithDifferentOrdering_NormalizeToTheSameDocument()
+    {
+        Manifest yaml = Document.Parse(RepositoryFiles.ReadAllText("contracts", "configuration", "examples", "identity.yaml"), true);
+        Document.Json(yaml).ShouldBe(Document.Json(Desired));
+        Document.Json(Validation.Normalize(yaml with { Applications = yaml.Applications.Reverse().ToArray() })).ShouldBe(Document.Json(Desired));
+    }
+
+    [Theory]
+    [InlineData("openidentitystack.io/v1", "unknown", "apiVersion")]
+    [InlineData("orders:order:process", "orders:order:*", "applicationPermissions")]
+    [InlineData("orders:order:process", "missing:order:read", "applicationPermissions")]
+    [InlineData("orders:order:read", "*", "permissions")]
+    [InlineData("order:process", "order:read", "permissions")]
+    [InlineData("orders-spa", "orders-worker", "applications")]
+    [InlineData("SinglePage", "MachineToMachine", "clientType")]
+    [InlineData("orders.api", "ois.admin", "resources")]
+    [InlineData("\"openid\"", "\"undeclared\"", "allowedScopes")]
+    [InlineData("1.0.0", "latest", "version")]
+    [InlineData("\"requirePkce\": true", "\"requirePkce\": false", "requirePkce")]
+    [InlineData("\"requirePkce\": true", "\"requirePkce\": true, \"requirePkce\": true", "applications")]
+    [InlineData("\"orders:order:read\"", "null", "permissions")]
+    public void StrictValidation_ReturnsAPath(string oldText, string replacement, string expected)
+    {
+        string json = Sample.Replace(oldText, replacement, StringComparison.Ordinal);
+        Should.Throw<ConfigurationException>(() => Document.Parse(json, false)).Message.ShouldContain(expected);
+    }
+
+    [Theory]
+    [InlineData("password: seeded-secret")]
+    [InlineData("privateKey: seeded-secret")]
+    [InlineData("initialCredential: seeded-secret")]
+    [InlineData("$ref: https://seeded-secret.example.test")]
+    [InlineData("roles: &seeded-secret []")]
+    [InlineData("roles: *seeded-secret")]
+    [InlineData("roles: []\nroles: [seeded-secret]")]
+    [InlineData("roles: []\n---\nseeded-secret")]
+    public async Task Validation_RejectsUnsafeInputWithoutEchoingTheValueOrCallingHttp(string invalid)
+    {
+        string file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.yaml");
+        try
+        {
+            await File.WriteAllTextAsync(file, $"apiVersion: {Manifest.Version}\n{invalid}");
+            using var handler = new FixtureHandler(_ => throw new InvalidOperationException());
+            using var http = new HttpClient(handler);
+            using var output = new StringWriter(CultureInfo.InvariantCulture);
+            int status = await Program.RunAsync(["config", "validate", file], output, output, http, TestContext.Current.CancellationToken);
+            status.ShouldBe(1);
+            output.ToString().ShouldNotContain("seeded-secret");
+            handler.Calls.ShouldBe(0);
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Theory]
+    [InlineData("--token", "seeded-secret")]
+    [InlineData("--issuer", "http://issuer.test/")]
+    [InlineData("--issuer", "https://issuer.test/?token=seeded-secret")]
+    [InlineData("--token-env", "OIS_MISSING_TOKEN_FIXTURE")]
+    public async Task Export_RejectsImplicitOrUnsafeCredentials(string key, string value)
+    {
+        using var output = new StringWriter(CultureInfo.InvariantCulture);
+        int status = await Program.RunAsync(["config", "export", key, value], output, output, null, TestContext.Current.CancellationToken);
+        status.ShouldBe(1);
+        output.ToString().ShouldNotContain("seeded-secret");
+    }
+
+    [Fact]
+    public void Plan_OrdersDependencies_AndIgnoresUnmanagedObjects()
+    {
+        Plan first = Planning.Review(issuer, Desired, Empty, null);
+        Document.Json(first).ShouldBe(Document.Json(Planning.Review(issuer, Desired, Empty, null)));
+        first.Steps.Select(s => s.Key).ShouldBe(["namespace/orders", "resource/orders.api", "role/orders-reader",
+            "application/orders-spa", "application/orders-worker", "grant/orders-spa/orders.api", "grant/orders-worker/orders.api"]);
+        Manifest subset = Desired with { Applications = [Desired.Applications[0]], Grants = [] };
+        Plan plan = Planning.Review(issuer, subset, Empty with { Manifest = Desired }, null);
+        plan.Steps.ShouldAllBe(s => s.Action == "unchanged");
+        plan.Unmanaged.ShouldContain("application/orders-worker");
+        plan.Unmanaged.ShouldContain("grant/orders-worker/orders.api");
+    }
+
+    [Fact]
+    public void Plan_BlocksImmutableAndProtectedChanges_AndShowsExplicitRevocations()
+    {
+        Manifest live = Desired;
+        live.Resources[0] = live.Resources[0] with { Audience = "urn:original" };
+        live.Applications[0] = live.Applications[0] with { Profile = "Native" };
+        Manifest desired = Desired;
+        desired.Grants[0] = desired.Grants[0] with { Revoke = true, DelegatedPermissions = [] };
+        Plan plan = Planning.Review(issuer, desired, new(live, [], ["role/orders-reader"]), null);
+        plan.Steps.Single(s => s.Key == "application/orders-spa").Action.ShouldBe("conflict");
+        plan.Steps.Single(s => s.Key == "resource/orders.api").Action.ShouldBe("conflict");
+        plan.Steps.Single(s => s.Key == "role/orders-reader").Action.ShouldBe("protected");
+        Step removal = plan.Steps.Single(s => s.Action == "revoke");
+        removal.ReducesAccess.ShouldBeTrue();
+        removal.Removed.ShouldBe(["delegated orders:order:read"]);
+    }
+
+    [Fact]
+    public async Task Apply_RejectsProtectedOrEditedPlansBeforeAnyWrites()
+    {
+        using var handler = new FixtureHandler(_ => throw new InvalidOperationException());
+        using var http = new HttpClient(handler) { BaseAddress = new Uri(issuer) };
+        var api = new AdminClient(http);
+        Plan original = Planning.Review(issuer, Desired, Empty, Guid.NewGuid());
+        Plan blocked = Planning.Review(issuer, Desired, Empty with { Excluded = ["application/orders-worker"] }, original.OwnerGroup);
+        Plan[] changes = [original with { Issuer = "https://other.example.test/" }, original with { ManifestDigest = "edited" },
+            original with { OwnerGroup = Guid.NewGuid() }, original with { Steps = [] }];
+        foreach (Plan change in changes)
+        {
+            await Should.ThrowAsync<ConfigurationException>(() => Deployment.ApplyAsync(api, Empty, original, Document.Json(change),
+                true, false, TextWriter.Null, TestContext.Current.CancellationToken));
+        }
+        await Should.ThrowAsync<ConfigurationException>(() => Deployment.ApplyAsync(api, Empty, blocked, Document.Json(blocked),
+            true, false, TextWriter.Null, TestContext.Current.CancellationToken));
+        handler.Calls.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task PartialFailure_StopsAndResumesWithoutCreatingTheNamespaceAgain()
+    {
+        using var handler = new FixtureHandler(request =>
+        {
+            request.Headers.Contains("X-OIS-Administrative-Approval").ShouldBeFalse();
+            return request.RequestUri!.AbsolutePath.EndsWith("/resources", StringComparison.Ordinal)
+                ? Response(HttpStatusCode.Forbidden, new { detail = "seeded-secret" })
+                : Response(HttpStatusCode.Created, new RegisteredApplication(Guid.NewGuid(), "orders", "Orders"));
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri(issuer) };
+        using var output = new StringWriter(CultureInfo.InvariantCulture);
+        Plan plan = Planning.Review(issuer, Desired, Empty, Guid.NewGuid());
+        (await Deployment.ApplyAsync(new(http), Empty, plan, Document.Json(plan), false, false, output, TestContext.Current.CancellationToken)).ShouldBe(1);
+        handler.Calls.ShouldBe(2);
+        output.ToString().ShouldContain("applied namespace/orders 201");
+        output.ToString().ShouldContain("failed resource/orders.api 403");
+        output.ToString().ShouldContain("pending grant/orders-worker/orders.api");
+        output.ToString().ShouldNotContain("seeded-secret");
+        Manifest partial = new(Manifest.Version) { Namespaces = Desired.Namespaces };
+        Plan retry = Planning.Review(issuer, Desired, Empty with { Manifest = partial }, plan.OwnerGroup);
+        retry.Steps[0].Action.ShouldBe("unchanged");
+        retry.Steps[1].Action.ShouldBe("create");
+    }
+
+    [Theory]
+    [InlineData(403)]
+    [InlineData(502)]
+    [InlineData(200)]
+    public async Task Export_DoesNotPublishPartialResultsOrErrorBodies_WhenAPageFails(int status)
+    {
+        using var handler = new FixtureHandler(request =>
+        {
+            request.Method.ShouldBe(HttpMethod.Get);
+            if (request.RequestUri!.Query.Contains("page=1", StringComparison.Ordinal))
+            {
+                return Response(HttpStatusCode.OK, new PagedResult<RegisteredApplication>(
+                    Enumerable.Range(0, 25).Select(n => new RegisteredApplication(Guid.NewGuid(), $"app-{n}", "App")).ToArray(), 25, 1, 26, 2));
+            }
+            return Response((HttpStatusCode)status, new { page = 2, pageSize = 25, totalCount = 26, totalPages = 2, items = Array.Empty<object>(), detail = "seeded-secret" });
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri(issuer) };
+        using var output = new StringWriter(CultureInfo.InvariantCulture);
+        using var error = new StringWriter(CultureInfo.InvariantCulture);
+        (await Program.RunAsync(["config", "export"], output, error, http, TestContext.Current.CancellationToken)).ShouldBe(1);
+        handler.Calls.ShouldBe(2);
+        output.ToString().ShouldBeEmpty();
+        error.ToString().ShouldNotContain("seeded-secret");
+        error.ToString().ShouldContain("namespaces");
+    }
+
+    private static HttpResponseMessage Response<T>(HttpStatusCode status, T body) => new(status) { Content = JsonContent.Create(body) };
+
+    private sealed class FixtureHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        internal int Calls { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return Task.FromResult(respond(request));
+        }
+    }
+}

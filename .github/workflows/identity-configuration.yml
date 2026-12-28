@@ -1,0 +1,56 @@
+name: Identity configuration
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/identity-configuration.yml'
+      - 'contracts/configuration/**'
+      - 'docs/administration/identity-configuration.md'
+      - 'scripts/ci/test-configuration-tool.ps1'
+      - 'src/OpenIdentityStack.Configuration.Cli/**'
+      - 'src/OpenIdentityStack.Admin.Client/**'
+      - 'tests/OpenIdentityStack.Configuration.Tests/**'
+      - 'tests/OpenIdentityStack.Api.Tests/Admin/ConfigurationDeploymentTests.cs'
+      - 'Directory.*.props'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "11.0.x"
+      - run: dotnet pack src/OpenIdentityStack.Configuration.Cli -c Release -o artifacts/tools
+      - run: dotnet tool install OpenIdentityStack.Configuration.Cli --version 1.0.0 --source ./artifacts/tools --tool-path ./artifacts/installed
+      - shell: pwsh
+        run: ./scripts/ci/test-configuration-tool.ps1
+      - run: dotnet build tests/OpenIdentityStack.Configuration.Tests
+      - run: dotnet tests/OpenIdentityStack.Configuration.Tests/bin/Debug/net11.0/OpenIdentityStack.Configuration.Tests.dll
+
+  disposable-deployment:
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "11.0.x"
+      - run: dotnet build tests/OpenIdentityStack.Api.Tests
+      - name: Deploy twice, compare independent exports, detect drift and reconcile
+        run: dotnet tests/OpenIdentityStack.Api.Tests/bin/Debug/net11.0/OpenIdentityStack.Api.Tests.dll -class OpenIdentityStack.Api.Tests.Admin.ConfigurationDeploymentTests -showLiveOutput

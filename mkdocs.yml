@@ -62,6 +62,7 @@ nav:
   - Administration:
       - Overview: administration/index.md
       - Applications: admin-applications.md
+      - Identity configuration as code: administration/identity-configuration.md
       - Users and roles: administration/users-and-roles.md
       - Groups and delegation: administration/groups-and-delegation.md
       - Client applications: administration/clients.md

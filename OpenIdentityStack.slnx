@@ -15,6 +15,7 @@
     <Project Path="src/OpenIdentityStack.Api/OpenIdentityStack.Api.csproj" />
     <Project Path="src/OpenIdentityStack.AppHost/OpenIdentityStack.AppHost.csproj" />
     <Project Path="src/OpenIdentityStack.Application/OpenIdentityStack.Application.csproj" />
+    <Project Path="src/OpenIdentityStack.Configuration.Cli/OpenIdentityStack.Configuration.Cli.csproj" />
     <Project Path="src/OpenIdentityStack.DbMigrator/OpenIdentityStack.DbMigrator.csproj" />
     <Project Path="src/OpenIdentityStack.Domain/OpenIdentityStack.Domain.csproj" />
     <Project Path="src/OpenIdentityStack.Infrastructure/OpenIdentityStack.Infrastructure.csproj" />
@@ -26,6 +27,7 @@
     <Project Path="tests/OpenIdentityStack.Api.Tests/OpenIdentityStack.Api.Tests.csproj" />
     <Project Path="tests/OpenIdentityStack.Api.UnitTests/OpenIdentityStack.Api.UnitTests.csproj" />
     <Project Path="tests/OpenIdentityStack.Application.Tests/OpenIdentityStack.Application.Tests.csproj" />
+    <Project Path="tests/OpenIdentityStack.Configuration.Tests/OpenIdentityStack.Configuration.Tests.csproj" />
     <Project Path="tests/OpenIdentityStack.Conformance.Runner/OpenIdentityStack.Conformance.Runner.csproj" />
     <Project Path="tests/OpenIdentityStack.Contract.Tests/OpenIdentityStack.Contract.Tests.csproj" />
     <Project Path="tests/OpenIdentityStack.Domain.Tests/OpenIdentityStack.Domain.Tests.csproj" />

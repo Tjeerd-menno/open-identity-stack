@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>ois</ToolCommandName>
+    <Version>1.0.0</Version>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>Validate, export, review and deploy portable OpenIdentityStack identity configuration.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OpenIdentityStack.Application/OpenIdentityStack.Application.csproj" />
+    <ProjectReference Include="../OpenIdentityStack.Admin.Client/OpenIdentityStack.Admin.Client.csproj" />
+    <PackageReference Include="YamlDotNet" />
+    <None Include="../../docs/administration/identity-configuration.md" Pack="true" PackagePath="README.md" />
+    <InternalsVisibleTo Include="OpenIdentityStack.Api.Tests" />
+    <InternalsVisibleTo Include="OpenIdentityStack.Configuration.Tests" />
+  </ItemGroup>
+</Project>
