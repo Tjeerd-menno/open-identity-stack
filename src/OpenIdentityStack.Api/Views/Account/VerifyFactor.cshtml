@@ -2,6 +2,7 @@
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["Title"] = "Verify authenticator";
+    var target = ViewData["Invitation"] is true ? Url.Action("VerifyActivation", "MyAccount") : Url.Action("VerifyFactor", "Account");
 }
 <main class="container">
     <h1>Verify authenticator</h1>
@@ -12,7 +13,7 @@
         <p><code>@Model.Key</code></p>
         <p>Enter a code from your new authenticator to activate it, then sign in again.</p>
     }
-    <form method="post" action="@Url.Action("VerifyFactor", "Account")">
+    <form method="post" action="@target">
         @Html.AntiForgeryToken()
         <div class="form-group">
             <label for="code">Six-digit code</label>
@@ -25,7 +26,7 @@
     {
         <details>
             <summary>Lost your authenticator?</summary>
-            <form method="post" action="@Url.Action("VerifyFactor", "Account")">
+            <form method="post" action="@target">
                 @Html.AntiForgeryToken()
                 <label for="recovery">Single-use recovery code</label>
                 <input id="recovery" name="code" type="text" autocomplete="off" required />

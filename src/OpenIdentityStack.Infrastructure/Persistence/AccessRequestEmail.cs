@@ -15,5 +15,8 @@ internal sealed class AccessRequestEmail
     public string? Recipient { get; set; }
     public string? LastError { get; set; }
     public string? TemplateTestKind { get; init; }
+    public Guid? ActionRevision { get; init; }
+    public string? ProtectedAccountMessage { get; set; }
+    public bool AccountMail { get; init; }
     public string? ProtectedTestMessage { get; set; }
 }

@@ -46,6 +46,11 @@ internal sealed class PasskeyStore(OpenIdentityStackDbContext db, IConfiguration
         return record is null ? null : Decode(record);
     }
 
+    // Activation stages an insert in the same commit as the invitation and account.
+    internal void StageRegistration(User user, UserPasskeyInfo passkey) =>
+        db.Passkeys.Add(new PasskeyRecord { Id = Key(passkey.CredentialId), UserId = user.Id, SecurityVersion = user.SecurityVersion,
+            Credential = JsonSerializer.Serialize(passkey), RelyingParty = AccountPasskeys.Origin(configuration)?.IdnHost });
+
     public async Task AddOrUpdatePasskeyAsync(User user, UserPasskeyInfo passkey, CancellationToken cancellationToken)
     {
         string key = Key(passkey.CredentialId);
@@ -53,8 +58,7 @@ internal sealed class PasskeyStore(OpenIdentityStackDbContext db, IConfiguration
         PasskeyRecord? existing = db.Passkeys.Local.SingleOrDefault(item => item.Id == key && item.UserId == user.Id);
         if (existing is null)
         {
-            db.Passkeys.Add(new PasskeyRecord { Id = key, UserId = user.Id, SecurityVersion = user.SecurityVersion,
-                Credential = JsonSerializer.Serialize(passkey), RelyingParty = AccountPasskeys.Origin(configuration)?.IdnHost });
+            this.StageRegistration(user, passkey);
         }
         else
         {

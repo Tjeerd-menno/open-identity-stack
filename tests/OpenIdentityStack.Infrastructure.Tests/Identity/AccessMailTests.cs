@@ -346,6 +346,51 @@ public sealed class AccessMailTests(SqliteTestFixture fixture) : IClassFixture<S
         await transaction.RollbackAsync();
     }
 
+    [Fact]
+    public async Task AccountMail_UsesTrustedIssuerAndSingleUsePurposeAndNeverLeaksTheLinkIntoHistory()
+    {
+        await fixture.ClearAllDataAsync();
+        await using OpenIdentityStackDbContext db = this.CreateContext();
+        await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx = await db.Database.BeginTransactionAsync();
+        IDateTimeProvider clock = Substitute.For<IDateTimeProvider>();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        clock.UtcNow.Returns(now);
+        var sender = new RecordingSender { FailOnce = true };
+        var settings = new AccessMailSettings(db, this.settings, this.testKeys, sender);
+        IConfigurationRoot configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["OpenIddict:Issuer"] = "https://issuer.example.test"
+        }).Build();
+        var mail = new AccountMail(db, this.testKeys, configuration, clock);
+        User user = User.CreateLocal("review@example.test", "Reviewer", "stored-hash", clock).Value;
+        user.VerifyEmail(clock).IsSuccess.ShouldBeTrue();
+        db.Users.Add(user);
+        (await mail.IssueAsync(user, AccountPurpose.Recovery, user.Email, CancellationToken.None)).ShouldBeTrue();
+        await db.SaveChangesAsync();
+        (await mail.IssueAsync(user, AccountPurpose.Recovery, user.Email, CancellationToken.None)).ShouldBeFalse();
+        AccessMailWorker worker = this.Worker(sender);
+        await worker.ProcessAsync(db, CancellationToken.None);
+        MailDelivery failed = (await settings.HistoryAsync("failed", 1, CancellationToken.None)).Items.Single();
+        failed.Kind.ShouldBe("Account security");
+        failed.NextRetryAt.ShouldNotBeNull();
+        (await settings.RetryAsync(failed.Id, failed.Failures, CancellationToken.None)).IsSuccess.ShouldBeTrue();
+        await worker.ProcessAsync(db, CancellationToken.None);
+        string body = sender.Messages.Single().Body;
+        body.ShouldContain("https://issuer.example.test/Account/Reset#");
+        string code = body.Split('#')[1].Split('\n')[0];
+        (await mail.FindAsync(AccountPurpose.Email, code, CancellationToken.None)).ShouldBeNull();
+        (await mail.FindAsync(AccountPurpose.Recovery, code, CancellationToken.None)).ShouldNotBeNull();
+        (await db.AccessRequestEmails.AsNoTracking().SingleAsync()).ProtectedAccountMessage.ShouldBeNull();
+        clock.UtcNow.Returns(now.AddMinutes(15));
+        (await mail.FindAsync(AccountPurpose.Recovery, code, CancellationToken.None)).ShouldBeNull();
+        (await mail.IssueAsync(user, AccountPurpose.Recovery, user.Email, CancellationToken.None)).ShouldBeTrue();
+        await db.SaveChangesAsync();
+        clock.UtcNow.Returns(now);
+        (await mail.FindAsync(AccountPurpose.Recovery, code, CancellationToken.None)).ShouldBeNull();
+        user.PasswordHash.ShouldBe("stored-hash");
+        await tx.RollbackAsync();
+    }
+
     private OpenIdentityStackDbContext CreateContext() => new(new DbContextOptionsBuilder<OpenIdentityStackDbContext>(fixture.Options)
         .AddInterceptors(new AccessMailInterceptor(this.settings)).Options);
 

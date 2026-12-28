@@ -51,7 +51,18 @@ public sealed class UpstreamIdentity : IEquatable<UpstreamIdentity>
     public IdentityAssociationEvidence AssociationEvidence { get; private set; }
 
     /// <summary>Gets whether authentication is prohibited until independent association evidence exists.</summary>
-    public bool IsQuarantined => this.AssociationEvidence != IdentityAssociationEvidence.NewAccountProvisioning || string.IsNullOrWhiteSpace(this.Issuer);
+    public bool IsQuarantined => this.AssociationEvidence is not (IdentityAssociationEvidence.NewAccountProvisioning or IdentityAssociationEvidence.UserConfirmed) || string.IsNullOrWhiteSpace(this.Issuer);
+
+    internal static Result<UpstreamIdentity> Confirm(UpstreamProvider provider, string subject, string issuer)
+    {
+        if (!provider.IsActive || string.IsNullOrWhiteSpace(issuer) || issuer != provider.BoundIssuer)
+        {
+            return UpstreamProviderErrors.IdentityBindingRejected;
+        }
+        Result<UpstreamIdentity> result = Create(provider.Id, provider.Name, subject, null, issuer);
+        if (result.IsSuccess) { result.Value.AssociationEvidence = IdentityAssociationEvidence.UserConfirmed; }
+        return result;
+    }
 
     /// <summary>Creates an identity for a newly provisioned account, never an existing account association.</summary>
     internal static Result<UpstreamIdentity> CreateForNewAccount(UpstreamProviderId providerId, string providerName, string subjectId, string? email, string issuer)
@@ -181,4 +192,5 @@ public enum IdentityAssociationEvidence
 {
     Unknown = 0,
     NewAccountProvisioning = 1,
+    UserConfirmed = 2,
 }

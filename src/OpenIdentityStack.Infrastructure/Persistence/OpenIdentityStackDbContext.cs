@@ -37,6 +37,7 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
     /// </summary>
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
 
+    public DbSet<AccountAction> AccountActions => this.Set<AccountAction>();
     public DbSet<User> Users => this.Set<User>();
     public DbSet<RoleAccessRequest> RoleAccessRequests => this.Set<RoleAccessRequest>();
     internal DbSet<OpenIdentityStack.Infrastructure.Identity.AccessMailOptions> AccessMailSettings =>
@@ -102,6 +103,13 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<AccountAction>(action =>
+        {
+            action.HasKey(a => new { a.UserId, a.Purpose });
+            action.HasIndex(a => a.Revision).IsUnique();
+            action.Property(a => a.Revision).IsConcurrencyToken();
+            action.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
         modelBuilder.Entity<RoleAssignment>().HasQueryFilter(assignment =>
             assignment.ExpiresAtUnixSeconds == null || assignment.ExpiresAtUnixSeconds > this.CurrentUnixSeconds);
         modelBuilder.Entity<RoleAssignment>().Property(assignment => assignment.ExpiresAtUnixSeconds).IsConcurrencyToken();

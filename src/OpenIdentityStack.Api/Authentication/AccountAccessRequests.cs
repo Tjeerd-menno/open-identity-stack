@@ -90,7 +90,7 @@ public partial class AccountController
                                              join role in db.Roles on request.RoleId equals role.Id
                                              where request.UserId == id
                                              select new AccessHistory(role.DisplayName, request)).ToListAsync(ct);
-        var excluded = effective.Value.Select(role => role.Id).ToHashSet();
+        var excluded = effective.Value.Where(role => role.AssignedUntil is null).Select(role => role.Id).ToHashSet();
         excluded.UnionWith(history.Where(entry => entry.Request.Approved is null).Select(entry => entry.Request.RoleId.Value));
         List<Role> custom = await db.Roles.AsNoTracking().Where(role => role.IsActive && !role.IsSystemRole)
             .OrderBy(role => role.DisplayName).ToListAsync(ct);

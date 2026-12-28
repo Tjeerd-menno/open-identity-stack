@@ -88,6 +88,7 @@ nav:
       - Overview: security.md
       - OIDC and IAM assessment: security/oidc-iam-conformance-assessment.md
       - Identity boundary rollout: security/identity-boundary-rollout.md
+      - My Account: security/my-account.md
       - Email verification evidence: security/email-verification-evidence.md
       - Unrestricted administration: security/unrestricted-administration.md
       - Administrative client access: security/administrative-client-access.md

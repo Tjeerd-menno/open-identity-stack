@@ -13,6 +13,8 @@ public sealed class AdministrativeApprovalContractTests
     [InlineData("enableUser")]
     [InlineData("resetUserPassword")]
     [InlineData("resetAuthenticator")]
+    [InlineData("requirePasswordChange")]
+    [InlineData("updateInvitation")]
     [InlineData("assignRoleToUser")]
     [InlineData("addGroupMember")]
     [InlineData("createGroupMapping")]

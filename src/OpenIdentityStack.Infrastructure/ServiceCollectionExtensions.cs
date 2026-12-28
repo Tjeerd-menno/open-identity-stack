@@ -204,9 +204,11 @@ public static class ServiceCollectionExtensions
             .Validate(options => !options.Enabled || options.IsValid(), "Check access request SMTP, sender, administrators and HTTPS page URLs.")
             .ValidateOnStart();
         services.AddSingleton<AccessMailInterceptor>();
+        services.AddSingleton<AccountNoticeInterceptor>();
         services.ConfigureDbContext<OpenIdentityStackDbContext>((provider, options) =>
-            options.AddInterceptors(provider.GetRequiredService<AccessMailInterceptor>()));
+            options.AddInterceptors(provider.GetRequiredService<AccessMailInterceptor>(), provider.GetRequiredService<AccountNoticeInterceptor>()));
         services.AddSingleton<IAccessMailSender, SmtpAccessMailSender>();
+        services.AddScoped<AccountMail>();
         services.AddScoped<IAccessMailSettings, AccessMailSettings>();
         services.AddHostedService<AccessMailWorker>();
     }

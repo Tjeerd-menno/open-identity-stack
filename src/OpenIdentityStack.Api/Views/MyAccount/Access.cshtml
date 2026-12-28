@@ -1,0 +1,35 @@
+@model OpenIdentityStack.Api.Authentication.AccessPage
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Personal access";
+}
+<main class="container">
+    <a href="@Url.Action("Home")">My Account</a>
+    <h1>Personal access</h1>
+    <h2>Effective roles</h2>
+    @if (Model.Roles.Length == 0) { <p>No effective roles.</p> }
+    @foreach (var role in Model.Roles)
+    {
+        <h3>@role.Name</h3>
+        @if (role.Source.Direct)
+        {
+            <p>@(role.Until is { } expiry ? $"Temporary assignment until {expiry:u}" : "Assigned directly")</p>
+        }
+        @foreach (string group in role.Source.Groups) { <p>Inherited through @group</p> }
+    }
+    <a href="@Url.Action("AccessRequests","Account")">Request or renew access and review decisions</a>
+    <h2>Application consent</h2>
+    <p>Withdrawal ends this application's authorized access. Assigned roles and temporary grants stay in place.</p>
+    @if (Model.Consents.Count == 0) { <p>No applications with your consent.</p> }
+    @foreach (var app in Model.Consents)
+    {
+        <h3>@app.Name</h3>
+        <p>Scopes · @string.Join(", ", app.Scopes)</p>
+        <form method="post" action="@Url.Action("Withdraw")">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="application" value="@app.Application" />
+            <label><input type="checkbox" name="confirm" value="true" required /> Confirm withdrawal for @app.Name</label>
+            <button type="submit" class="btn-primary">Withdraw consent</button>
+        </form>
+    }
+</main>

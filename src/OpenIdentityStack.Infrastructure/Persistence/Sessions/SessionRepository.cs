@@ -69,6 +69,11 @@ public sealed class SessionRepository : ISessionRepository
     public async Task AddAsync(UserSession session, CancellationToken cancellationToken = default)
     {
         await this.context.UserSessions.AddAsync(session, cancellationToken);
+        string actor = session.UserId.Value.ToString();
+        this.context.AuditLogEntries.Add(new Audit.AuditLogEntry
+        {
+            UserId = actor, Action = "Account.SignedIn", EntityType = "User", EntityId = actor, Timestamp = session.CreatedAt
+        });
         await this.context.SaveChangesAsync(cancellationToken);
     }
 

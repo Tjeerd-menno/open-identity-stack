@@ -200,6 +200,11 @@ public partial class AccountController : Controller
 
         // Consume the authenticated external ticket before any validation or JIT denial can return.
         await this.HttpContext.SignOutAsync("ExternalCookie");
+        if (authenticateResult.Properties?.GetString(ExternalIdentityProperties.LinkIntent) is not null)
+        {
+            await this.audit.LogAsync("federation", "Account.LinkCallbackDenied", "User", "unknown");
+            return this.BadRequest();
+        }
         ClaimsPrincipal externalUser = authenticateResult.Principal;
         string? verifiedEvidenceEmail = null;
         authenticateResult.Properties?.Items.TryGetValue(ExternalIdentityProperties.VerifiedEmail, out verifiedEvidenceEmail);
@@ -213,6 +218,12 @@ public partial class AccountController : Controller
             ?? externalUser.FindFirstValue("name")
             ?? externalUser.FindFirstValue("preferred_username");
 
+        string? validatedSubject = authenticateResult.Properties?.GetString(ExternalIdentityProperties.ValidatedSubject);
+        if (validatedSubject is not null && validatedSubject != subjectId)
+        {
+            await this.audit.LogAsync("federation", "Federation.SubjectBindingRejected", "UpstreamProvider", "unknown");
+            return this.RedirectToAction(nameof(Login), new { returnUrl, error = "external_auth_failed" });
+        }
         if (string.IsNullOrEmpty(subjectId))
         {
             return this.RedirectToAction(nameof(Login), new { returnUrl, error = "no_subject_claim" });
@@ -361,6 +372,7 @@ public partial class AccountController : Controller
             return this.View(model);
         }
 
+        if (result.Value.RequiresPasswordChange) { return this.RedirectToAction("FirstSignIn", "MyAccount"); }
         LocalRequirement requirement = this.administrativeMfa.Local.ForReturnUrl(returnUrl);
         if (emergencyProof is null && (requirement != LocalRequirement.Password || model.UseAuthenticator))
         {

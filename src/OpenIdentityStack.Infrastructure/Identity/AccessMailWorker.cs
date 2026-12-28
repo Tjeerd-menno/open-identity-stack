@@ -44,12 +44,12 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
         AccessMailOptions initial = await db.AccessMailSettings.AsNoTracking().SingleOrDefaultAsync(ct) ?? settings.Value;
         List<AccessRequestEmail> batch = await db.AccessRequestEmails.AsNoTracking()
             .Where(item => item.AvailableAt <= now && (item.Status == "pending" || item.Status == "failed") &&
-                (initial.Enabled || item.RequestId == null))
+                (initial.Enabled || (item.RequestId == null && !item.AccountMail)))
             .OrderBy(item => item.AvailableAt).ThenBy(item => item.QueuedAt).Take(50).ToListAsync(ct);
         foreach (AccessRequestEmail email in batch)
         {
             AccessMailOptions options = await db.AccessMailSettings.AsNoTracking().SingleOrDefaultAsync(ct) ?? settings.Value;
-            if (!options.Enabled && email.RequestId.HasValue) { continue; }
+            if (!options.Enabled && (email.RequestId.HasValue || email.AccountMail)) { continue; }
             // Compare-and-swap a two-minute lease so a crashed replica cannot strand a message.
             IQueryable<AccessRequestEmail> row = db.AccessRequestEmails.Where(item => item.Id == email.Id);
             long started = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -71,7 +71,7 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
             {
                 int failures = email.Failures + 1;
                 this.DeliveryFailed(email.Id, failures);
-                long retry = email.RequestId is null || error is MailTemplateRenderException ? long.MaxValue :
+                long retry = (email.RequestId is null && !email.AccountMail) || error is MailTemplateRenderException ? long.MaxValue :
                     DateTimeOffset.UtcNow.AddMinutes(1 << Math.Min(6, failures - 1)).ToUnixTimeSeconds();
                 string detail = MailFailure.Describe(error);
                 await owned.ExecuteUpdateAsync(setters => setters.SetProperty(item => item.AvailableAt, retry)
@@ -84,6 +84,7 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
             long? sent = accepted ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() : null;
             string? reason = accepted ? email.LastError : "Recipient removed or request no longer eligible.";
             await owned.ExecuteUpdateAsync(setters => setters.SetProperty(item => item.AvailableAt, long.MaxValue)
+                .SetProperty(item => item.ProtectedAccountMessage, (string?)null)
                 .SetProperty(item => item.ProtectedTestMessage, (string?)null)
                 .SetProperty(item => item.Status, accepted ? "sent" : "skipped")
                 .SetProperty(item => item.Recipient, email.Recipient).SetProperty(item => item.SentAt, sent)
@@ -93,6 +94,18 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
 
     private async Task<bool> DeliverAsync(OpenIdentityStackDbContext db, AccessRequestEmail email, AccessMailOptions options, CancellationToken ct)
     {
+        if (email.AccountMail)
+        {
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (email.ProtectedAccountMessage is null || email.Recipient is null ||
+                (email.ActionRevision is Guid revision && !await db.AccountActions.AnyAsync(
+                    action => action.Revision == revision && action.ExpiresAt > now && db.Users.Any(user =>
+                        user.Id == action.UserId && user.SecurityVersion == action.SecurityVersion), ct))) { return false; }
+            string payload = AccountMail.Protector(protection, email).Unprotect(email.ProtectedAccountMessage);
+            MailContent content = JsonSerializer.Deserialize<MailContent>(payload)!;
+            await sender.SendAsync(options, email.Recipient, content.Subject, content.Body, ct);
+            return true;
+        }
         if (email.Administrator.Length > 0 && !options.Administrators.Contains(email.Administrator, StringComparer.OrdinalIgnoreCase))
         {
             return false;

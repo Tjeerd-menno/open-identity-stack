@@ -16,7 +16,7 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228182339_NativeLocalAuthentication";
+    public override string LastMigrationId => "20261228184559_SelfServiceAccounts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1192,6 +1192,13 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(2048)
                     .HasColumnType("character varying(2048)");
 
+                b.Property<Guid>("ProfileRevision")
+                    .IsConcurrencyToken()
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("RequiresPasswordChange")
+                    .HasColumnType("boolean");
+
                 b.Property<long>("SecurityVersion")
                     .IsConcurrencyToken()
                     .HasColumnType("bigint");
@@ -1381,6 +1388,12 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
+                b.Property<bool>("AccountMail")
+                    .HasColumnType("boolean");
+
+                b.Property<Guid?>("ActionRevision")
+                    .HasColumnType("uuid");
+
                 b.Property<string>("Administrator")
                     .IsRequired()
                     .HasColumnType("text");
@@ -1395,6 +1408,9 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint");
 
                 b.Property<string>("LastError")
+                    .HasColumnType("text");
+
+                b.Property<string>("ProtectedAccountMessage")
                     .HasColumnType("text");
 
                 b.Property<string>("ProtectedTestMessage")
@@ -1431,6 +1447,42 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Status", "QueuedAt");
 
                 b.ToTable("AccessRequestEmails");
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.AccountAction", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Purpose")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Destination")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<long>("ExpiresAt")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("Proof")
+                    .HasColumnType("text");
+
+                b.Property<long>("RequestedAt")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid>("Revision")
+                    .IsConcurrencyToken()
+                    .HasColumnType("uuid");
+
+                b.Property<long>("SecurityVersion")
+                    .HasColumnType("bigint");
+
+                b.HasKey("UserId", "Purpose");
+
+                b.HasIndex("Revision")
+                    .IsUnique();
+
+                b.ToTable("AccountActions");
             });
 
         modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.AdministrativeAuthorityRevision", b =>
@@ -1964,6 +2016,15 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("RequestId")
                     .OnDelete(DeleteBehavior.Cascade);
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.AccountAction", b =>
+            {
+                b.HasOne("OpenIdentityStack.Domain.Users.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.FactorRecoveryCode", b =>

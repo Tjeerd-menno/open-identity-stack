@@ -15,6 +15,7 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.HasKey(u => u.Id);
 
+        builder.Property(u => u.ProfileRevision).IsConcurrencyToken();
         builder.Property(u => u.CredentialRevision).IsConcurrencyToken();
         builder.Property(u => u.EmailEvidenceRevision).IsConcurrencyToken();
 

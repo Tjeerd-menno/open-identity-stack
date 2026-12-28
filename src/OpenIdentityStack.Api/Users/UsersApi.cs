@@ -33,6 +33,8 @@ internal static class UsersApi
             .WithName("GetIdentityMigrationInventory")
             .WithSummary("Inventories retained federation links and migration blockers; candidate credentials do not prove ownership");
 
+        group.MapOnboarding();
+
         // User CRUD
         group.MapPost(string.Empty, CreateUser)
             .RequireAuthorization(Permissions.Users.Write)

@@ -1,0 +1,16 @@
+@model string
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Set up a passkey";
+}
+<main class="container">
+    <h1>Set up a passkey</h1>
+    <p>Verify your identity on this device to activate your account. Complete setup within three minutes or reopen your invitation.</p>
+    <form method="post" action="@Url.Action("VerifyActivation")" data-passkey data-creation-options="@Model">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="btn-primary">Create passkey and activate</button>
+        <p role="status"></p>
+        <noscript>Enable JavaScript in a browser with passkey support to continue.</noscript>
+    </form>
+    <script defer src="~/passkeys.js"></script>
+</main>

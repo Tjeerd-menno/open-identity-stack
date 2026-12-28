@@ -15,6 +15,25 @@ beforeEach(() => {
 });
 
 describe('UsersPage', () => {
+  it('sends an invitation without asking for a password', async () => {
+    const user = userEvent.setup();
+    mockApi.users.inviteUser.mockResolvedValue({ displayName: 'Ada' });
+    renderManagementWeb(<UsersPage />, { auth: makeAuth({ permissions: ['users:read', 'users:write'] }) });
+    await user.click(await screen.findByRole('button', { name: 'Invite user' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByLabelText(/password/i)).not.toBeInTheDocument();
+    await user.type(dialog.getByLabelText(/full name/i), 'Ada');
+    await user.type(dialog.getByLabelText(/email/i), 'ada@example.test');
+    await user.click(dialog.getByRole('button', { name: 'Send invitation' }));
+    await waitFor(() => expect(mockApi.users.inviteUser).toHaveBeenCalledWith({ displayName: 'Ada', email: 'ada@example.test' }));
+  });
+
+  it.each([['users:read'], ['users:write']])('hides invitation with only %s', async (permission) => {
+    renderManagementWeb(<UsersPage />, { auth: makeAuth({ permissions: [permission] }) });
+    await screen.findByText('Ada Lovelace');
+    expect(screen.queryByRole('button', { name: 'Invite user' })).not.toBeInTheDocument();
+  });
+
   it('blocks deletion while quarantined evidence must be retained', async () => {
     mockApi.users.getUserUpstreamIdentities.mockResolvedValue([{ providerId: 'p1', subject: 'legacy', isQuarantined: true }]);
     const user = userEvent.setup();

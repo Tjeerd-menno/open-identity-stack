@@ -35,6 +35,13 @@ public sealed partial class User : AggregateRoot<UserId>
         }
     }
 
+    public Guid ProfileRevision { get; private set; } = Guid.NewGuid();
+
+    public bool RequiresPasswordChange { get; private set; }
+
+    public bool OwnsProfile() => (this.HasPassword() || this.IsPasswordless) &&
+        this.upstreamIdentities.All(link => link.AssociationEvidence == IdentityAssociationEvidence.UserConfirmed);
+
     public Guid CredentialRevision { get; private set; }
 
     public Guid EmailEvidenceRevision { get; private set; }
@@ -459,6 +466,7 @@ public sealed partial class User : AggregateRoot<UserId>
         }
 
         this.DisplayName = displayName.Trim();
+        this.ProfileRevision = Guid.NewGuid();
         this.SetModified(dateTimeProvider.UtcNow);
 
         return Result.Success();
@@ -476,6 +484,7 @@ public sealed partial class User : AggregateRoot<UserId>
         }
 
         ApplyProfileData(profile);
+        this.ProfileRevision = Guid.NewGuid();
         this.SetModified(dateTimeProvider.UtcNow);
         return Result.Success();
     }
@@ -503,7 +512,7 @@ public sealed partial class User : AggregateRoot<UserId>
     /// <summary>
     /// Checks if the user can authenticate.
     /// </summary>
-    public bool CanAuthenticate() => this.Status == UserStatus.Active;
+    public bool CanAuthenticate() => this.Status == UserStatus.Active && !this.RequiresPasswordChange;
 
     public void AdvanceSecurityVersion(IDateTimeProvider dateTimeProvider)
     {

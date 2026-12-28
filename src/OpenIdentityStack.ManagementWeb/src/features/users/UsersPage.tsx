@@ -16,7 +16,7 @@ import { ConfirmModal } from '@/components/ConfirmModal';
 import { PageHeader, StatusBadge } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { usersDelete, usersDisable, usersWrite } from '@/lib/generated-permissions';
+import { usersDelete, usersDisable, usersRead, usersWrite } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
 import { formatRelativeTime, getInitials } from '@/lib/format';
 
@@ -31,6 +31,8 @@ export function UsersPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const changePageSize = (size: number) => { setPageSize(size); setPage(1); };
+  const canInvite = canWrite && hasPermission(auth.permissions, usersRead);
+  const [inviteOpened, inviteControls] = useDisclosure(false);
   const [createOpened, createControls] = useDisclosure(false);
   const [pendingDelete, setPendingDelete] = useState<UserListItem | null>(null);
 
@@ -87,9 +89,12 @@ export function UsersPage() {
         title="Users"
         actions={
           canWrite ? (
-            <Button leftSection={<Icon name="user-plus" size={16} />} onClick={createControls.open}>
-              Add user
-            </Button>
+            <Group gap="xs">
+              {canInvite && <Button variant="default" onClick={inviteControls.open}>Invite user</Button>}
+              <Button leftSection={<Icon name="user-plus" size={16} />} onClick={createControls.open}>
+                Add user
+              </Button>
+            </Group>
           ) : undefined
         }
       />
@@ -119,6 +124,7 @@ export function UsersPage() {
         emptyTitle="No users found"
       />
 
+      {inviteOpened && canInvite && <CreateUserModal invite onClose={inviteControls.close} />}
       {createOpened && <CreateUserModal onClose={createControls.close} />}
       <ConfirmModal
         opened={pendingDelete !== null}
@@ -228,19 +234,21 @@ function createUserColumns({
   ];
 }
 
-function CreateUserModal({ onClose }: { onClose: () => void }) {
+function CreateUserModal({ onClose, invite = false }: { onClose: () => void; invite?: boolean }) {
   const queryClient = useQueryClient();
   const form = useForm({
     initialValues: { email: '', displayName: '', password: '' },
     validate: {
       email: (value) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? null : 'Enter a valid email'),
       displayName: (value) => (value.trim().length > 0 ? null : 'Required'),
-      password: (value) => (value.length >= 12 ? null : 'Use at least 12 characters'),
+      password: (value) => (invite || value.length >= 12 ? null : 'Use at least 12 characters'),
     },
   });
 
   const mutation = useMutation({
-    mutationFn: (values: typeof form.values) => api.users.createUser(values),
+    mutationFn: async (values: typeof form.values) => invite
+      ? api.users.inviteUser({ displayName: values.displayName, email: values.email })
+      : api.users.createUser(values),
     onSuccess: (user) => {
       notifications.show({ message: `Created ${user.displayName}`, color: 'green' });
       void queryClient.invalidateQueries({ queryKey: ['users'] });
@@ -250,7 +258,7 @@ function CreateUserModal({ onClose }: { onClose: () => void }) {
   });
 
   return (
-    <Modal opened onClose={onClose} title="Add user" centered>
+    <Modal opened onClose={onClose} title={invite ? 'Invite user' : 'Add user'} centered>
       <form onSubmit={form.onSubmit((values) => mutation.mutate(values))}>
         <Stack gap="md">
           <TextInput label="Full name" placeholder="Grace Hopper" required {...form.getInputProps('displayName')} />
@@ -261,18 +269,18 @@ function CreateUserModal({ onClose }: { onClose: () => void }) {
             required
             {...form.getInputProps('email')}
           />
-          <PasswordInput
+          {invite ? <Text size="sm">The account stays inactive until setup is complete. The invitation expires in 24 hours.</Text> : <PasswordInput
             label="Temporary password"
             description="The user should change this at first sign-in."
             required
             {...form.getInputProps('password')}
-          />
+          />}
           <Group justify="flex-end" gap="sm" mt="xs">
             <Button variant="default" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" loading={mutation.isPending}>
-              Create user
+              {invite ? 'Send invitation' : 'Create user'}
             </Button>
           </Group>
         </Stack>

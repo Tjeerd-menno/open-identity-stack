@@ -110,6 +110,12 @@ public sealed class FederatedAdministrativeSignInTests
         using HttpResponseMessage localLogin = await browser.GetAsync(upstreamCallback.Headers.Location);
         localLogin.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         localLogin.Headers.Location!.OriginalString.ShouldBe(authorize);
+        string profile = await browser.GetStringAsync("/Account");
+        profile.ShouldContain("read-only");
+        using HttpResponseMessage edit = await MyAccountTests.PostAsync(browser, "/Account/Profile", profile,
+            ("revision", MyAccountTests.Field(profile, "revision")), ("displayName", "Changed"));
+        edit.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await browser.GetStringAsync("/Account")).ShouldContain("Operator");
         using HttpResponseMessage authorization = await browser.GetAsync(localLogin.Headers.Location);
         authorization.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         Uri managementCallback = authorization.Headers.Location!;
@@ -133,6 +139,124 @@ public sealed class FederatedAdministrativeSignInTests
         JsonNode currentUser = (await browser.GetFromJsonAsync<JsonNode>("/api/me"))!;
         currentUser["subject"]!.GetValue<string>().ShouldBe(user.Id.Value.ToString());
         currentUser["permissions"]!.AsArray().Select(value => value!.GetValue<string>()).ShouldContain(Permissions.Users.Read);
+    }
+
+    [Theory]
+    [InlineData("success")]
+    [InlineData("wrong-issuer")]
+    [InlineData("conflict")]
+    public async Task Link_RequiresIndependentProofAndConfirmationAndSupportsRevocation(string scenario)
+    {
+        await using var fixture = new AppHostFixture($"account-link-{Guid.NewGuid():N}");
+        await fixture.InitializeAsync();
+        UpstreamProvider provider = UpstreamProvider.Create("staff", "Staff identity", Upstream, UpstreamClient).Value;
+        const string address = "operator@example.test";
+        string password = $"Aa1!{Guid.NewGuid():N}";
+        Guid owner = await fixture.CreateTestUserAsync(address, "Local owner", password);
+        if (scenario == "wrong-issuer") { provider.BindIssuer("https://elsewhere.example", Upstream).IsSuccess.ShouldBeTrue(); }
+        await fixture.ExecuteDbContextAsync(async db =>
+        {
+            db.UpstreamProviders.Add(provider);
+            if (scenario == "conflict")
+            {
+                db.Users.Add(User.ProvisionFederated("existing@example.test", "Existing", provider.Id, provider.Name, "operator", Upstream).Value);
+            }
+            await db.SaveChangesAsync();
+        });
+        using var rsa = RSA.Create(2048);
+        var signingKey = new RsaSecurityKey(rsa) { KeyId = "test-issuer" };
+        var issuer = new TestIssuer(signingKey, TrustedAcr);
+        using var backchannel = new HttpClient(issuer);
+        await using WebApplicationFactory<Program> host = fixture.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.PostConfigure<OpenIdConnectOptions>(provider.Name, options =>
+            {
+                var metadata = new OpenIdConnectConfiguration
+                {
+                    Issuer = Upstream, AuthorizationEndpoint = Upstream + "/authorize",
+                    TokenEndpoint = Upstream + "/token", UserInfoEndpoint = Upstream + "/userinfo"
+                };
+                metadata.SigningKeys.Add(new RsaSecurityKey(rsa.ExportParameters(false)) { KeyId = signingKey.KeyId });
+                options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(metadata);
+                options.Backchannel = backchannel;
+            })));
+        var browserOptions = new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://issuer.example.com"), AllowAutoRedirect = false
+        };
+        using HttpClient browser = host.CreateClient(browserOptions);
+        const string login = "/Account/Login";
+        const string connections = "/Account/Connections";
+        using HttpResponseMessage local = await MyAccountTests.PostAsync(browser, login, await browser.GetStringAsync(login),
+            ("Email", address), ("Password", password));
+        local.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        async Task<Uri> UpstreamAsync(HttpClient client, Uri challenge)
+        {
+            Dictionary<string, StringValues> query = QueryHelpers.ParseQuery(challenge.Query);
+            issuer.Nonce = query["nonce"].Single()!;
+            using HttpResponseMessage response = await client.PostAsync(query["redirect_uri"].Single(),
+                new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["code"] = "upstream-code", ["state"] = query["state"].Single()!
+                }));
+            response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+            return response.Headers.Location!;
+        }
+        foreach (string decision in new[] { "cancel", "confirm" })
+        {
+            using HttpResponseMessage start = await MyAccountTests.PostAsync(browser, connections + "/Start",
+                await browser.GetStringAsync(connections), ("name", provider.Name));
+            start.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+            Uri challenge = start.Headers.Location!;
+            QueryHelpers.ParseQuery(challenge.Query)["prompt"].ToString().ShouldBe("login");
+            Uri callback = await UpstreamAsync(browser, challenge);
+            if (scenario == "wrong-issuer")
+            {
+                (await browser.GetAsync(callback)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+                await fixture.ExecuteDbContextAsync(async db =>
+                    (await db.Users.FindAsync(new UserId(owner)))!.UpstreamIdentities.ShouldBeEmpty());
+                return;
+            }
+            string confirmation = await browser.GetStringAsync(callback);
+            confirmation.ShouldContain("Connect Staff identity?");
+            string revision = MyAccountTests.Field(confirmation, "revision");
+            await fixture.ExecuteDbContextAsync(async db =>
+                (await db.Users.FindAsync(new UserId(owner)))!.UpstreamIdentities.ShouldBeEmpty());
+            using HttpResponseMessage response = await MyAccountTests.PostAsync(browser, connections + "/Confirm",
+                confirmation, ("revision", revision), ("decision", decision));
+            if (decision == "confirm" && scenario == "conflict")
+            {
+                response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+                await fixture.ExecuteDbContextAsync(async db =>
+                {
+                    (await db.Users.FindAsync(new UserId(owner)))!.UpstreamIdentities.ShouldBeEmpty();
+                    (await db.Users.SingleAsync(u => u.Email == "existing@example.test")).UpstreamIdentities.Count.ShouldBe(1);
+                });
+                return;
+            }
+            response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+            using HttpResponseMessage replay = await MyAccountTests.PostAsync(browser, connections + "/Confirm",
+                confirmation, ("revision", revision), ("decision", "confirm"));
+            replay.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }
+
+        using HttpClient second = host.CreateClient(browserOptions);
+        using HttpResponseMessage external = await second.GetAsync("/Account/ExternalLogin?provider=staff&returnUrl=/Account");
+        Uri localCallback = await UpstreamAsync(second, external.Headers.Location!);
+        (await second.GetAsync(localCallback)).StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (await second.GetStringAsync("/Account")).ShouldContain("Local owner");
+        using HttpResponseMessage blocked = await MyAccountTests.PostAsync(second, connections + "/Remove",
+            await second.GetStringAsync(connections), ("provider", provider.Id.Value.ToString()), ("confirm", "true"));
+        blocked.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using HttpResponseMessage removed = await MyAccountTests.PostAsync(browser, connections + "/Remove",
+            await browser.GetStringAsync(connections), ("provider", provider.Id.Value.ToString()), ("confirm", "true"));
+        removed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await second.GetAsync("/Account")).StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        await fixture.ExecuteDbContextAsync(async db =>
+        {
+            User account = (await db.Users.FindAsync(new UserId(owner)))!;
+            account.UpstreamIdentities.ShouldBeEmpty();
+            account.HasPassword().ShouldBeTrue();
+        });
     }
 
     private sealed class TestIssuer(SecurityKey key, string acr) : HttpMessageHandler

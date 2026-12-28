@@ -1,0 +1,11 @@
+@model string
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Account update";
+}
+<main class="container">
+    <h1>Account update</h1>
+    <p role="alert">@Model</p>
+    <a href="@Url.Action("Home")">My Account</a>
+    <a href="@Url.Action("Login","Account",new { fresh = true, returnUrl = Url.Action("Home") })">Sign in again</a>
+</main>
