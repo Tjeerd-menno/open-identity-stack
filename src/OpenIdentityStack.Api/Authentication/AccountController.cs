@@ -80,6 +80,8 @@ public partial class AccountController : Controller
         {
             await this.HttpContext.SignOutAsync("Cookies");
             await this.HttpContext.SignOutAsync("ExternalCookie");
+            // Generate anonymous antiforgery tokens for the next request, after the cookies are gone.
+            this.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
             this.HttpContext.Response.Cookies.Delete(
                 SessionManagementDefaults.SessionCookieName,
                 SessionManagementDefaults.CreateSessionCookieOptions());

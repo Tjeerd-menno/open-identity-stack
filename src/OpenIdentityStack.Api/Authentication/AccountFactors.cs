@@ -64,7 +64,7 @@ public partial class AccountController
     }
 
     [HttpPost("~/Account/Authenticator")]
-    [Authorize(AuthenticationSchemes = "Cookies"), ValidateAntiForgeryToken, EnableRateLimiting("InteractiveLogin")]
+    [Authorize(AuthenticationSchemes = "Cookies"), ValidateAntiForgeryToken, EnableRateLimiting("ManageFactor")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> ManageAuthenticator([FromServices] OpenIdentityStackDbContext db,
         [FromForm] string operation, [FromForm] string? password, CancellationToken ct)
@@ -96,7 +96,7 @@ public partial class AccountController
         this.View("VerifyFactor", AuthenticatorSetup.Create(account, key));
 
     [HttpPost("~/Account/Authenticator/Verify")]
-    [ValidateAntiForgeryToken, EnableRateLimiting("InteractiveLogin"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ValidateAntiForgeryToken, EnableRateLimiting("VerifyFactor"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> VerifyFactor([FromForm] string? code, [FromForm] string? operation, CancellationToken ct)
     {
         (AccountUser, LocalChallenge, string)? pending = await this.Factors.ConsumeAsync(this.HttpContext, ct);

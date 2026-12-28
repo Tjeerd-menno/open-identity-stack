@@ -15,6 +15,8 @@ namespace OpenIdentityStack.Api.Configuration;
 public static class RateLimitingConfiguration
 {
     public const string CheckSessionPolicy = "CheckSession";
+    private static readonly string[] interactivePolicies =
+        ["InteractiveLogin", "ManageFactor", "VerifyFactor", "PasskeyOptions", "PasskeyFinish"];
 
     public static IServiceCollection AddConfiguredRateLimiting(
         this IServiceCollection services,
@@ -25,15 +27,19 @@ public static class RateLimitingConfiguration
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.AddPolicy("InteractiveLogin", httpContext =>
-                RateLimitPartition.GetFixedWindowLimiter(
-                    GetClientPartitionKey(httpContext, "login"),
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = disableRateLimiting ? int.MaxValue : 5,
-                        Window = TimeSpan.FromMinutes(5),
-                        QueueLimit = 0
-                    }));
+            // A successful enrollment and recovery involves multiple independent proofs.
+            foreach (string policy in interactivePolicies)
+            {
+                options.AddPolicy(policy, httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        GetClientPartitionKey(httpContext, policy),
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = disableRateLimiting ? int.MaxValue : 5,
+                            Window = TimeSpan.FromMinutes(5),
+                            QueueLimit = 0
+                        }));
+            }
 
             options.AddPolicy("TokenEndpoint", httpContext =>
                 RateLimitPartition.GetFixedWindowLimiter(
