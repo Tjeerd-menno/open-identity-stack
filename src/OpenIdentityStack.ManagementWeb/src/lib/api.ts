@@ -42,8 +42,32 @@ const client = createAdminApiClient({
   onAdministrativeApprovalRequired: (error) => administrativeApprovalHandler?.(error) ?? Promise.resolve(false),
 });
 
+type DirectoryInventory = {
+  groups: { id: string; source: string; externalId: string; displayName: string; localGroupId: string | null; revision: number }[];
+  targets: { id: string; name: string }[];
+  sources: string[];
+};
+type DirectoryHistory = {
+  lastSuccess: string | null;
+  events: { id: string; timestamp: string; status: number; reason: string; operation: string; correlationId: string }[];
+};
+type MappingPreview = {
+  revision: string;
+  conflict: string | null;
+  permissions: string[];
+  changes: { userId: string; addGroup: string | null; removeGroup: string | null; added: string[]; removed: string[]; retained: string[] }[];
+};
+
 /** Typed access to every Admin API domain, backed by the shared client. */
 export const api = {
+  provisioning: {
+    inventory: () => client.get<DirectoryInventory>('/api/admin/provisioning'),
+    history: (source: string, correlation: string) => client.get<DirectoryHistory>('/api/admin/provisioning/history', { source, correlation }),
+    preview: (id: string, localGroupId: string | null) =>
+      client.post<MappingPreview>(`/api/admin/provisioning/${id}/preview`, { localGroupId }),
+    apply: (id: string, localGroupId: string | null, revision: string) =>
+      client.post<MappingPreview>(`/api/admin/provisioning/${id}/apply`, { localGroupId, revision }),
+  },
   administrativeAccess: createAdministrativeAccessContract(client),
   users: createUsersContract(client),
   groups: createGroupsContract(client),

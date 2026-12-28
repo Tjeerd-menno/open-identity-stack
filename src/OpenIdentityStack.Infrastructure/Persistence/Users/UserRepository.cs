@@ -24,6 +24,9 @@ public sealed class UserRepository : IUserRepository
     }
 
     /// <inheritdoc />
+    public Task<bool> IsDirectoryManagedAsync(UserId userId, CancellationToken cancellationToken) =>
+        this.dbContext.DirectoryUsers.AnyAsync(x => x.UserId == userId, cancellationToken);
+
     public async Task<User?> GetByIdAsync(UserId id, CancellationToken cancellationToken = default)
     {
         return await this.dbContext.Users

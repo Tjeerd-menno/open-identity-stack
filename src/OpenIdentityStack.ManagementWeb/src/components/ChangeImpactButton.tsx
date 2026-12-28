@@ -34,7 +34,6 @@ export function ChangeImpactButton(props: Props) {
 
 function ImpactResults({ subjectId, change, target, label }: Props) {
   const [page, setPage] = useState(1);
-  const adding = change.startsWith('add-');
   const { data, error, isFetching, refetch } = useQuery({
     queryKey: ['change-impact', subjectId, change, target, page],
     queryFn: () => api.roles.previewImpact(subjectId, change, target, page),
@@ -46,13 +45,13 @@ function ImpactResults({ subjectId, change, target, label }: Props) {
       <Text fw={600}>{actions[change]} · {label}</Text>
       <Button type="button" variant="default" size="xs" loading={isFetching} onClick={() => void refetch()}>Refresh</Button>
     </Group>
-    <Text size="sm">Only active users are included. Application token limits are evaluated separately.</Text>
+    <Text size="sm">Only active users are included. Changing a role or mapping can suspend directory access until the mapping is approved again. Application token limits are evaluated separately.</Text>
     {error ? <Alert color="red">{getApiErrorMessage(error)}</Alert> : !data ? <RowPlaceholders rows={4} columns={2} height={36} />
       : data.notice ? <Alert>{data.notice}</Alert> : !data.totalCount ? <Alert>No active users would gain or lose permissions.</Alert> : <>
-        <Text fw={600} size="sm">{data.totalCount} {data.totalCount === 1 ? 'user' : 'users'} would {adding ? 'gain' : 'lose'} access</Text>
+        <Text fw={600} size="sm">{data.totalCount} {data.totalCount === 1 ? 'user' : 'users'} would have different access</Text>
         <Table.ScrollContainer minWidth={440}>
           <Table>
-            <Table.Thead><Table.Tr><Table.Th>User</Table.Th><Table.Th>{adding ? 'Permissions gained' : 'Permissions lost'}</Table.Th></Table.Tr></Table.Thead>
+            <Table.Thead><Table.Tr><Table.Th>User</Table.Th><Table.Th>Affected permissions</Table.Th></Table.Tr></Table.Thead>
             <Table.Tbody>{data.users.map((user) => <Table.Tr key={user.id}>
               <Table.Td><Text size="sm" fw={600}>{user.displayName}</Text><Text size="xs" c="dimmed">{user.email || user.id}</Text></Table.Td>
               <Table.Td><Text size="sm" ff="monospace" style={{ overflowWrap: 'anywhere' }}>{user.permissions.join(', ')}</Text></Table.Td>

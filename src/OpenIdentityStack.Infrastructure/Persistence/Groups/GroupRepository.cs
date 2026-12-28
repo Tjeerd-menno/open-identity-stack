@@ -40,11 +40,29 @@ internal sealed class GroupRepository : IGroupRepository
 
     public async Task<IReadOnlyList<Group>> GetGroupsForUserAsync(UserId userId, CancellationToken cancellationToken = default)
     {
-        return await this.dbContext.Groups
-            .AsNoTracking()
-            .Include(g => g.Mappings) // Needed for token generation/effective roles
-            .Where(g => g.Memberships.Any(m => m.UserId == userId))
-            .ToListAsync(cancellationToken);
+        var approvals = from directory in this.dbContext.DirectoryGroups
+                        from contribution in directory.Contributions
+                        where contribution.UserId == userId && contribution.GroupId == directory.LocalId
+                            && directory.Members.Any(m => m.UserId == userId)
+                        select new { contribution.GroupId, directory.ApprovedAccess };
+        var assignments = await this.dbContext.Groups.AsNoTracking()
+            .Where(g => g.Memberships.Any(m => m.UserId == userId) || approvals.Any(a => a.GroupId == g.Id))
+            .Select(g => new
+            {
+                Group = g,
+                Manual = g.Memberships.Any(m => m.UserId == userId),
+                Approvals = approvals.Where(a => a.GroupId == g.Id).Select(a => a.ApprovedAccess).ToList()
+            }).ToListAsync(cancellationToken);
+        List<Group> groups = [];
+        foreach (var assignment in assignments)
+        {
+            if (assignment.Manual || (await DirectoryAccess.ResolveAsync(this.dbContext, assignment.Group, cancellationToken)).Fingerprint is { } approved
+                && assignment.Approvals.Contains(approved, StringComparer.Ordinal))
+            {
+                groups.Add(assignment.Group);
+            }
+        }
+        return groups;
     }
 
     public async Task<(IReadOnlyList<Group> Items, int TotalCount)> ListAsync(int page, int pageSize, string? search, CancellationToken cancellationToken = default)

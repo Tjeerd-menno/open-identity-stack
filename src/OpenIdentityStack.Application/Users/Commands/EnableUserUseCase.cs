@@ -43,6 +43,11 @@ public sealed class EnableUserUseCase : IEnableUserUseCase
         Result result = user.Enable(this.dateTimeProvider);
         if (result.IsFailure)
         {
+            if (user.DirectoryDisabled)
+            {
+                await this.auditLog.LogAsync(command.ActorId, "User.DirectoryEnableDenied", "User", user.Id.Value.ToString(),
+                    "The directory must release its hold before local activation.", cancellationToken);
+            }
             return result.Error;
         }
 

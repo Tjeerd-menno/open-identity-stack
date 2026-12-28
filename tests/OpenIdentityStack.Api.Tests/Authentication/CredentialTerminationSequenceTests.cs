@@ -266,7 +266,7 @@ public sealed class CredentialTerminationSequenceTests(AppHostFixture fixture)
         (await refreshed.Content.ReadFromJsonAsync<JsonNode>())!["error"]!.GetValue<string>().ShouldBe("invalid_grant");
     }
 
-    private static async Task<(string Code, string Verifier)> ObtainCodeAsync(HttpClient browser, string clientId)
+    internal static async Task<(string Code, string Verifier)> ObtainCodeAsync(HttpClient browser, string clientId)
     {
         string verifier = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         using HttpResponseMessage authorization = await browser.GetAsync(await BuildAuthorizeUrlAsync(clientId, null, verifier));
@@ -276,7 +276,7 @@ public sealed class CredentialTerminationSequenceTests(AppHostFixture fixture)
         return (code, verifier);
     }
 
-    private static Task<HttpResponseMessage> ExchangeCodeAsync(HttpClient browser, string clientId, string code, string verifier) =>
+    internal static Task<HttpResponseMessage> ExchangeCodeAsync(HttpClient browser, string clientId, string code, string verifier) =>
         browser.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["grant_type"] = "authorization_code",
@@ -287,7 +287,7 @@ public sealed class CredentialTerminationSequenceTests(AppHostFixture fixture)
             ["code_verifier"] = verifier
         }));
 
-    private static async Task<string> BuildAuthorizeUrlAsync(string clientId, string? prompt = null, string? verifier = null)
+    internal static async Task<string> BuildAuthorizeUrlAsync(string clientId, string? prompt = null, string? verifier = null)
     {
         verifier ??= WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         var parameters = new Dictionary<string, string>

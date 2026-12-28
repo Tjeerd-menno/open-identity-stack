@@ -38,7 +38,7 @@ it('shows who would lose a role permission without updating the role', async () 
   ] });
   renderRole(['*']);
   await user.click(await screen.findByRole('button', { name: /Preview impact.*users:read/ }));
-  expect(await screen.findByText('1 user would lose access')).toBeVisible();
+  expect(await screen.findByText('1 user would have different access')).toBeVisible();
   expect(screen.getByText('Alice')).toBeVisible();
   expect(mockApi.roles.previewImpact).toHaveBeenCalledWith('r1', 'remove-permission', 'users:read', 1);
   expect(mockApi.roles.updateRole).not.toHaveBeenCalled();

@@ -28,6 +28,13 @@ public sealed class DeleteUserUseCase : IDeleteUserUseCase
             return UserErrors.NotFound;
         }
 
+        if (await this.userRepository.IsDirectoryManagedAsync(user.Id, cancellationToken))
+        {
+            await this.auditLog.LogAsync(command.ActorId, "User.DirectoryRetentionDenied", "User", user.Id.Value.ToString(),
+                "The source account and its federation evidence must be retained.", cancellationToken);
+            return DomainError.Forbidden("User.DirectoryManaged", "This account is managed by a directory. Deactivate it through its source.");
+        }
+
         if (user.UpstreamIdentities.Any(identity => identity.IsQuarantined))
         {
             await this.auditLog.LogAsync(command.ActorId, "User.QuarantinedIdentityDeletionDenied", "User",

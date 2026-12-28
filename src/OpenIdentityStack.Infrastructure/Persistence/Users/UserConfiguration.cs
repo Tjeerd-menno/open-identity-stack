@@ -17,6 +17,8 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.Property(u => u.ProfileRevision).IsConcurrencyToken();
         builder.Property(u => u.CredentialRevision).IsConcurrencyToken();
+        builder.Property(u => u.DirectoryDisabled).IsConcurrencyToken();
+        builder.Property(u => u.LocalSuspension).IsConcurrencyToken();
         builder.Property(u => u.EmailEvidenceRevision).IsConcurrencyToken();
 
         builder.Property(u => u.Id)

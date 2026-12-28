@@ -10,6 +10,7 @@ import { vi } from 'vitest';
  *   });
  */
 export const mockApi = {
+  provisioning: { inventory: vi.fn(), history: vi.fn(), preview: vi.fn(), apply: vi.fn() },
   users: {
     getUsers: vi.fn(),
     getUser: vi.fn(),

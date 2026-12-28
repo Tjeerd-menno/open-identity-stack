@@ -143,6 +143,38 @@ it('restricts email templates to settings administrators', async () => {
   expect(mockApi.settings.getMailTemplates).not.toHaveBeenCalled();
 });
 
+it.each(['audit-logs:read', 'application-permissions:read'])('blocks provisioning without %s', async (missing) => {
+  const permissions = ['users:read', 'groups:read', 'roles:read', 'audit-logs:read', 'application-permissions:read'];
+  const auth = makeAuth({ permissions: permissions.filter(key => key !== missing) });
+  renderManagementWeb(<AppRoutes />, { auth, initialEntries: ['/provisioning'] });
+  expect(await screen.findByText('Access denied')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Provisioning' })).not.toBeInTheDocument();
+  expect(mockApi.provisioning.inventory).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('reviews provisioning impact with apply permission %s', async (canApply) => {
+  const user = userEvent.setup();
+  mockApi.provisioning.inventory.mockResolvedValue({
+    sources: ['staff'], targets: [{ id: 'ops', name: 'Operations' }],
+    groups: [{ source: 'staff', id: '1', externalId: 'aa', displayName: 'Staff', localGroupId: 'ops', revision: 1 }],
+  });
+  mockApi.provisioning.history.mockResolvedValue({ events: [], lastSuccess: null });
+  mockApi.provisioning.preview.mockResolvedValue({ revision: 'r1', permissions: ['roles:read'], changes: [] });
+  const auth = makeAuth({ permissions: ['users:read', 'groups:read', 'roles:read', 'audit-logs:read', 'application-permissions:read', 'groups:write',
+    'groups:manage-members', ...(canApply ? ['roles:assign'] : [])] });
+  renderManagementWeb(<AppRoutes />, { auth, initialEntries: ['/provisioning'] });
+  await user.click(await screen.findByRole('combobox', { name: 'External group' }));
+  await user.click(await screen.findByText('Staff · aa'));
+  await user.click(await screen.findByText('Preview impact'));
+  expect(await screen.findByText('No current members.')).toBeInTheDocument();
+  if (canApply) {
+    await user.click(screen.getByText('Approve and apply'));
+    await waitFor(() => expect(mockApi.provisioning.apply).toHaveBeenCalledWith('1', 'ops', 'r1'));
+  } else {
+    expect(screen.queryByText('Approve and apply')).not.toBeInTheDocument();
+  }
+});
+
 it('hides email settings from metrics-only readers', async () => {
   const auth = makeAuth({ permissions: ['system:metrics'] });
   renderManagementWeb(<AppRoutes />, { auth, initialEntries: ['/settings/email'] });

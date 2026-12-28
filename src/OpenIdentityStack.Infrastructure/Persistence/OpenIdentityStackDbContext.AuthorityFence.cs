@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage;
+using OpenIdentityStack.Domain.ApplicationPermissions;
 using OpenIdentityStack.Domain.Groups;
 using OpenIdentityStack.Domain.Resources;
 using OpenIdentityStack.Domain.Roles;
@@ -50,7 +51,11 @@ public partial class OpenIdentityStackDbContext
 
     private bool NeedsAuthorityFence() => this.ChangeTracker.Entries().Any(entry =>
         entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted &&
-        (entry.Entity is Role or RoleAssignment or Group or GroupMapping or GroupMembership or AuthenticationSettingsEntity
+        (entry.Entity is Role or RoleAssignment or Group or GroupMapping or GroupMembership or DirectoryGroup or DirectoryMember or DirectoryContribution or AuthenticationSettingsEntity
+            || entry.Entity is DelegatedMaintainer { PrincipalType: OwnerType.Group }
+            || entry.Entity is RegisteredApplication application && (application.OwnerType == OwnerType.Group
+                && entry.State != EntityState.Modified || Changed(entry, nameof(application.OwnerType), nameof(application.OwnerId)))
+            || entry.Entity is UpstreamIdentity && entry.State == EntityState.Deleted
             // Issuing an assisted credential must commit against the approver's captured revision.
             || entry.State == EntityState.Added && entry.Entity is LocalChallenge { Purpose: "assisted" }
             || entry.Entity is User && (entry.State != EntityState.Modified || Changed(entry, nameof(User.Status), nameof(User.PasswordHash), "CredentialRevision"))
@@ -80,6 +85,10 @@ public partial class OpenIdentityStackDbContext
         {
             if (this.ExpectedAuthority().ExecuteUpdate(update => update.SetProperty(value => value.Revision, value => value.Revision + 1)) != 1)
             { throw new AdministrativeAuthorityConcurrencyException("Administrative authority changed; repeat the operation against current authority."); }
+            foreach ((UserId user, IQueryable<DirectoryGroup> groups) in this.DisconnectedGroups())
+            {
+                WithdrawLoginAccess(user, groups.ToArray());
+            }
             int result = base.SaveChanges(acceptAllChangesOnSuccess);
             if (savepoint is not null) { transaction.ReleaseSavepoint(savepoint); }
             owned?.Commit();
@@ -111,6 +120,10 @@ public partial class OpenIdentityStackDbContext
         {
             if (await this.ExpectedAuthority().ExecuteUpdateAsync(update => update.SetProperty(value => value.Revision, value => value.Revision + 1), cancellationToken) != 1)
             { throw new AdministrativeAuthorityConcurrencyException("Administrative authority changed; repeat the operation against current authority."); }
+            foreach ((UserId user, IQueryable<DirectoryGroup> groups) in this.DisconnectedGroups())
+            {
+                WithdrawLoginAccess(user, await groups.ToArrayAsync(cancellationToken));
+            }
             int result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
             if (savepoint is not null) { await transaction.ReleaseSavepointAsync(savepoint, cancellationToken); }
             if (owned is not null) { await owned.CommitAsync(cancellationToken); }

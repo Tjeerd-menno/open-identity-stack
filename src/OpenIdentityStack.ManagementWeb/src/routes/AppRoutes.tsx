@@ -6,9 +6,10 @@ import { Icon } from '@/components/Icon';
 import { CenteredState } from '@/components/primitives';
 import { useAuth } from '@/lib/auth-context';
 import { crudRoutePolicies } from '@/lib/generated-crud-route-policies';
-import { accessRequestPermissions, hasAnyPermission, hasEveryPermission } from '@/lib/permissions';
+import { provisioningPermissions, accessRequestPermissions, hasAnyPermission, hasEveryPermission } from '@/lib/permissions';
 
 // Feature pages are lazily loaded so each route ships as its own chunk instead of in the initial bundle.
+const ProvisioningPage = lazy(() => import('@/features/provisioning/ProvisioningPage'));
 const AccessRequestsPage = lazy(() => import('@/features/users/AccessRequestsPage'));
 const MailTemplatesPage = lazy(() => import('@/features/settings/MailTemplatesPage'));
 const MailHistoryPage = lazy(() => import('@/features/settings/MailHistoryPage'));
@@ -125,6 +126,9 @@ export function AppRoutes() {
       <Route element={<AppShell />}>
         <Route element={<LazyPageOutlet />}>
           <Route index element={<OverviewPage />} />
+          <Route path="provisioning" element={
+            <RequirePermissions permissions={provisioningPermissions} requireAll><ProvisioningPage /></RequirePermissions>
+          } />
           <Route path="access-requests" element={
             <RequirePermissions permissions={accessRequestPermissions} requireAll><AccessRequestsPage /></RequirePermissions>
           } />

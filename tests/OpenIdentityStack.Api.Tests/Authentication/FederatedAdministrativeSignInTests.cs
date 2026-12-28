@@ -166,9 +166,16 @@ public sealed class FederatedAdministrativeSignInTests
         using var rsa = RSA.Create(2048);
         var signingKey = new RsaSecurityKey(rsa) { KeyId = "test-issuer" };
         var issuer = new TestIssuer(signingKey, TrustedAcr);
+        issuer.AdditionalClaims["groups"] = new[] { "engineering" };
         using var backchannel = new HttpClient(issuer);
         await using WebApplicationFactory<Program> host = fixture.WithWebHostBuilder(builder =>
-            builder.ConfigureTestServices(services => services.PostConfigure<OpenIdConnectOptions>(provider.Name, options =>
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Provisioning:Sources:0:Id"] = "logins",
+                ["Provisioning:Sources:0:ProviderId"] = provider.Id.Value.ToString(),
+                ["Provisioning:Sources:0:Issuer"] = Upstream,
+                ["Provisioning:Sources:0:GroupClaim"] = "groups"
+            })).ConfigureTestServices(services => services.PostConfigure<OpenIdConnectOptions>(provider.Name, options =>
             {
                 var metadata = new OpenIdConnectConfiguration
                 {
@@ -247,6 +254,9 @@ public sealed class FederatedAdministrativeSignInTests
         using HttpResponseMessage blocked = await MyAccountTests.PostAsync(second, connections + "/Remove",
             await second.GetStringAsync(connections), ("provider", provider.Id.Value.ToString()), ("confirm", "true"));
         blocked.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        await fixture.ExecuteDbContextAsync(async db =>
+            (await db.DirectoryGroups.AnyAsync(group => group.LoginProviderId == provider.Id.Value &&
+                group.Members.Any(member => member.UserId == new UserId(owner)))).ShouldBeTrue());
         using HttpResponseMessage removed = await MyAccountTests.PostAsync(browser, connections + "/Remove",
             await browser.GetStringAsync(connections), ("provider", provider.Id.Value.ToString()), ("confirm", "true"));
         removed.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -256,11 +266,13 @@ public sealed class FederatedAdministrativeSignInTests
             User account = (await db.Users.FindAsync(new UserId(owner)))!;
             account.UpstreamIdentities.ShouldBeEmpty();
             account.HasPassword().ShouldBeTrue();
+            (await db.DirectoryGroups.AnyAsync(group => group.Members.Any())).ShouldBeFalse();
         });
     }
 
-    private sealed class TestIssuer(SecurityKey key, string acr) : HttpMessageHandler
+    internal sealed class TestIssuer(SecurityKey key, string acr) : HttpMessageHandler
     {
+        public Dictionary<string, object> AdditionalClaims { get; } = [];
         public string? Nonce { private get; set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -276,7 +288,7 @@ public sealed class FederatedAdministrativeSignInTests
             {
                 Issuer = Upstream, Audience = UpstreamClient, Expires = DateTime.UtcNow.AddMinutes(5),
                 SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.RsaSha256),
-                Claims = new Dictionary<string, object>
+                Claims = new Dictionary<string, object>(this.AdditionalClaims)
                 {
                     ["sub"] = "operator", ["nonce"] = Nonce!, ["acr"] = acr,
                     ["auth_time"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), ["email"] = "operator@example.test"
