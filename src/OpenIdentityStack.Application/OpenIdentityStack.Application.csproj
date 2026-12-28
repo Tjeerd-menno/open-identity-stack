@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\OpenIdentityStack.Domain\OpenIdentityStack.Domain.csproj" />
@@ -10,6 +10,7 @@
     <InternalsVisibleTo Include="OpenIdentityStack.Application.Tests" />
     <InternalsVisibleTo Include="OpenIdentityStack.Architecture.Tests" />
     <InternalsVisibleTo Include="OpenIdentityStack.Api.Tests" />
+    <InternalsVisibleTo Include="IntegrationIssuer" />
     <InternalsVisibleTo Include="OpenIdentityStack.Api.UnitTests" />
     <InternalsVisibleTo Include="OpenIdentityStack.ManagementWeb.E2ETests" />
     <!-- Castle creates this assembly when tests substitute internal repository ports. -->

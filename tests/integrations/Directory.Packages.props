@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="OpenIdentityStack.AspNetCore" Version="1.0.0" />
+    <PackageVersion Include="OpenIdentityStack.Client" Version="1.0.0" />
+    <PackageVersion Include="OpenIdentityStack.Admin.Client" Version="1.0.0" />
+    <PackageVersion Include="OpenIdentityStack.Testing" Version="1.0.0" />
+    <PackageVersion Include="Microsoft.Playwright" Version="1.65.2" />
+  </ItemGroup>
+</Project>

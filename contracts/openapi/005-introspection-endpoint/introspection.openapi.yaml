@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: OpenIdentityStack Token Introspection Contract
-  version: 0.1.0
+  version: 1.0.0
   description: OAuth 2.0 token introspection endpoint with caller-filtered permission metadata.
 paths:
   /connect/introspect:
@@ -10,7 +10,8 @@ paths:
       description: Authenticated API callers validate a token and receive active state plus authorization metadata relevant to the caller.
       operationId: introspectToken
       security:
-        - clientCredentials: []
+        - clientSecretBasic: []
+      x-alternative-client-authentication: client_secret_post
       requestBody:
         required: true
         content:
@@ -18,7 +19,12 @@ paths:
             schema:
               type: object
               required: [token]
+              dependentRequired:
+                client_id: [client_secret]
+                client_secret: [client_id]
               properties:
+                client_id: { type: string, description: Required with client_secret_post. }
+                client_secret: { type: string, writeOnly: true, description: Required with client_secret_post. }
                 token:
                   type: string
                   description: Access token to introspect.
@@ -40,19 +46,34 @@ paths:
           description: Caller exceeded introspection rate limits.
 components:
   securitySchemes:
-    clientCredentials:
-      type: oauth2
-      flows:
-        clientCredentials:
-          tokenUrl: /connect/token
-          scopes: {}
+    clientSecretBasic:
+      type: http
+      scheme: basic
   schemas:
     IntrospectionResponse:
       type: object
       required: [active]
+      if:
+        properties:
+          active: { const: true }
+      then:
+        required: [iss, sub, aud, exp, token_type, ois.actor_type, permissions]
       properties:
         active:
           type: boolean
+        iss: { type: string, format: uri }
+        aud:
+          oneOf:
+            - { type: string }
+            - type: array
+              items: { type: string }
+        exp: { type: integer, format: int64 }
+        iat: { type: integer, format: int64 }
+        nbf: { type: integer, format: int64 }
+        client_id: { type: string }
+        token_type: { type: string }
+        token_usage: { type: string }
+        ois.actor_type: { type: string, enum: [user, application] }
         sub:
           type: string
           description: Token subject when active and available.

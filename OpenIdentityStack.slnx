@@ -7,6 +7,10 @@
     <File Path="README.md" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/OpenIdentityStack.AspNetCore/OpenIdentityStack.AspNetCore.csproj" />
+    <Project Path="src/OpenIdentityStack.Client/OpenIdentityStack.Client.csproj" />
+    <Project Path="src/OpenIdentityStack.Admin.Client/OpenIdentityStack.Admin.Client.csproj" />
+    <Project Path="src/OpenIdentityStack.Testing/OpenIdentityStack.Testing.csproj" />
     <Project Path="src/OpenIdentityStack.Analyzers/OpenIdentityStack.Analyzers.csproj" />
     <Project Path="src/OpenIdentityStack.Api/OpenIdentityStack.Api.csproj" />
     <Project Path="src/OpenIdentityStack.AppHost/OpenIdentityStack.AppHost.csproj" />
