@@ -55,6 +55,20 @@ public sealed class ResetPasswordUseCaseTests
     }
 
     [Fact]
+    public async Task DirectoryManagedResetIsDeniedAndAuditedWithoutAddingCredentials()
+    {
+        User user = User.CreateFederated("alex@example.test", "Alex", this._dateTimeProvider).Value;
+        this._userRepository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+        this._userRepository.IsDirectoryManagedAsync(user.Id, Arg.Any<CancellationToken>()).Returns(true);
+        Result<ResetPasswordResult> result = await this._sut.ExecuteAsync(new(user.Id, "replacement", "operator"));
+        result.Error.Code.ShouldBe("Forbidden.User.DirectoryManaged");
+        user.HasPassword().ShouldBeFalse();
+        this._passwordHasher.DidNotReceive().HashPassword(Arg.Any<string>());
+        await this._auditLog.Received(1).LogAsync("operator", "User.PasswordResetDenied", "User",
+            user.Id.Value.ToString(), "Directory-managed account", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task PasswordlessResetIsDeniedAndAuditedWithoutChangingCredentials()
     {
         User user = CreateActiveUser(UserId.Create());

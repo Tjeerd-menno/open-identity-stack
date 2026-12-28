@@ -246,6 +246,15 @@ public partial class AccountController : Controller
             return this.RedirectToAction(nameof(Login), new { returnUrl, error = "external_auth_failed" });
         }
 
+        // Reject untrusted group snapshots before JIT can create a user or bind a provider.
+        Provisioning.ProvisioningApi? directory = this.HttpContext.RequestServices?.GetService<Provisioning.ProvisioningApi>();
+        Provisioning.ProvisioningApi.LoginEvidence? snapshot = null;
+        if (directory is not null)
+        {
+            (bool allowed, snapshot) = await directory.ValidateLoginAsync(authenticateResult.Properties, providerGuid, issuer, subjectId);
+            if (!allowed) { return this.RedirectToAction(nameof(Login), new { returnUrl, error = "external_auth_failed" }); }
+        }
+
         // Existing and new identities pass the same issuer-bound authentication checks.
         var jitCommand = new JitProvisionUserCommand(UpstreamProviderId.From(providerGuid), subjectId, email, name, issuer, authority,
             !string.IsNullOrWhiteSpace(email) && string.Equals(verifiedEvidenceEmail?.Trim(), email.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -266,6 +275,11 @@ public partial class AccountController : Controller
         {
             await this.audit.LogAsync("federation", "Federation.AccountAssociationDenied", "User", user.Id.Value.ToString(),
                 $"Local account is not active. Provider: {providerGuid}.");
+            return this.RedirectToAction(nameof(Login), new { returnUrl, error = "external_auth_failed" });
+        }
+
+        if (snapshot is not null && !await directory!.SynchronizeLoginAsync(snapshot, user.Id, this.HttpContext.RequestAborted))
+        {
             return this.RedirectToAction(nameof(Login), new { returnUrl, error = "external_auth_failed" });
         }
 

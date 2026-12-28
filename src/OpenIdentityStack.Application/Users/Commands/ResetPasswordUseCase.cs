@@ -66,6 +66,13 @@ public sealed class ResetPasswordUseCase : IResetPasswordUseCase
             return approvalResult.Error;
         }
 
+        if (await this.userRepository.IsDirectoryManagedAsync(user.Id, cancellationToken))
+        {
+            await this.auditLog.LogAsync(command.ActorId, "User.PasswordResetDenied", "User", user.Id.Value.ToString(),
+                "Directory-managed account", cancellationToken);
+            return DomainError.Forbidden("User.DirectoryManaged", "This account is managed by a directory.");
+        }
+
         if (user.IsPasswordless)
         {
             await this.auditLog.LogAsync(command.ActorId, "User.PasswordResetDenied", "User", user.Id.Value.ToString(),

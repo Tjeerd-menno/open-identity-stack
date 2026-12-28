@@ -110,6 +110,7 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
             action.Property(a => a.Revision).IsConcurrencyToken();
             action.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
         });
+        ConfigureProvisioning(modelBuilder);
         modelBuilder.Entity<RoleAssignment>().HasQueryFilter(assignment =>
             assignment.ExpiresAtUnixSeconds == null || assignment.ExpiresAtUnixSeconds > this.CurrentUnixSeconds);
         modelBuilder.Entity<RoleAssignment>().Property(assignment => assignment.ExpiresAtUnixSeconds).IsConcurrencyToken();

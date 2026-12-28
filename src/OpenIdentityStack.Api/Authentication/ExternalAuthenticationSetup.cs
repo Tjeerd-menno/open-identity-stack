@@ -122,6 +122,11 @@ public sealed partial class DynamicAuthenticationSchemeService : IDynamicAuthent
                     string? acr = context.SecurityToken.Payload.GetValueOrDefault("acr") as string;
                     string? subject = context.SecurityToken.Payload.GetValueOrDefault("sub") as string;
                     context.Properties.SetString(ExternalIdentityProperties.ValidatedSubject, subject);
+                    if (this.serviceProvider.GetService<IConfiguration>() is { } configuration)
+                    {
+                        Provisioning.ProvisioningApi.CaptureGroups(configuration, context.Properties,
+                            provider.Id.Value, issuer, subject, context.SecurityToken.Payload);
+                    }
                     bool hasAssurance = !string.IsNullOrWhiteSpace(acr) && !string.IsNullOrWhiteSpace(subject);
                     context.Properties.SetString(ExternalIdentityProperties.ValidatedAcr, hasAssurance ? acr : null);
                     context.Properties.SetString(ExternalIdentityProperties.AssuranceSubject, hasAssurance ? subject : null);

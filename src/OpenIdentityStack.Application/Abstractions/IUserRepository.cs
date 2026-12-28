@@ -8,6 +8,8 @@ namespace OpenIdentityStack.Application.Abstractions;
 /// </summary>
 internal interface IUserRepository
 {
+    Task<bool> IsDirectoryManagedAsync(UserId userId, CancellationToken cancellationToken);
+
     /// <summary>
     /// Gets a user by their unique identifier.
     /// </summary>

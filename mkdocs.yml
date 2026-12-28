@@ -68,6 +68,7 @@ nav:
       - Client applications: administration/clients.md
       - Service accounts: administration/service-accounts.md
       - Federation providers: administration/federation.md
+      - Directory provisioning: administration/provisioning.md
       - Sessions: administration/sessions.md
   - Management Web:
       - Overview: management-web.md

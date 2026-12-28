@@ -17,7 +17,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useAuth } from '@/lib/auth-context';
 import { crudRoutePolicies } from '@/lib/generated-crud-route-policies';
-import { accessRequestPermissions, hasAnyPermission, hasEveryPermission } from '@/lib/permissions';
+import { provisioningPermissions, accessRequestPermissions, hasAnyPermission, hasEveryPermission } from '@/lib/permissions';
 import { getInitials } from '@/lib/format';
 import { useThemePreference } from './ThemeProvider';
 import { Icon, type IconName } from './Icon';
@@ -34,6 +34,7 @@ const NAV: NavItem[] = [
   { label: 'Overview', to: '/', icon: 'layout-dashboard' },
   { label: 'Users', to: '/users', icon: 'users', permissions: [crudRoutePolicies.users] },
   { label: 'Access requests', to: '/access-requests', icon: 'list-checks', permissions: accessRequestPermissions, requireAll: true },
+  { label: 'Provisioning', to: '/provisioning', icon: 'globe', permissions: provisioningPermissions, requireAll: true },
   { label: 'Groups', to: '/groups', icon: 'users-round', permissions: [crudRoutePolicies.groups] },
   { label: 'Roles', to: '/roles', icon: 'shield', permissions: [crudRoutePolicies.roles] },
   {

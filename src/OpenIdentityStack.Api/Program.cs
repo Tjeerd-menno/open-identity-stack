@@ -9,6 +9,7 @@ using Scalar.AspNetCore;
 using OpenIdentityStack.Api.Diagnostics;
 using OpenIdentityStack.Api.Authorization;
 using OpenIdentityStack.Api.Admin;
+using OpenIdentityStack.Api.Provisioning;
 using OpenIdentityStack.Api.Applications;
 using OpenIdentityStack.Api.Audit;
 using OpenIdentityStack.Api.CurrentUser;
@@ -37,6 +38,7 @@ builder.AddPostgreSqlHealthCheck("openidentitystack");
 
 // Add Application services
 builder.Services.AddApplication();
+builder.Services.AddScoped<ProvisioningApi>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<AdministrativeMfaPolicy>();
@@ -193,6 +195,7 @@ if (app.Environment.IsDevelopment())
 app.UseAuthentication();
 app.Use(AssistedRecovery.AuditDenialsAsync);
 app.Use(OnboardingEndpoints.AuditDeniedAsync);
+app.Use(ProvisioningApi.AuditManagementDenialAsync);
 app.UseAuthorization();
 app.UseMiddleware<AdministrativeApprovalOutcomeMiddleware>();
 
@@ -208,6 +211,8 @@ app.MapUsersApi();
 app.MapPublicProfilesApi();
 app.MapRolesApi();
 app.MapIdentityHealthApi();
+ProvisioningApi.Map(app);
+ProvisioningApi.MapManagement(app);
 app.MapAccessRequestsApi();
 app.MapGroupsApi();
 app.MapSessionsApi();

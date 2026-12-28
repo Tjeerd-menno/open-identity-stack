@@ -16,7 +16,7 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228184559_SelfServiceAccounts";
+    public override string LastMigrationId => "20261228194704_AddDirectoryProvisioning";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1102,6 +1102,10 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                     .IsConcurrencyToken()
                     .HasColumnType("uuid");
 
+                b.Property<bool>("DirectoryDisabled")
+                    .IsConcurrencyToken()
+                    .HasColumnType("boolean");
+
                 b.Property<string>("DisplayName")
                     .IsRequired()
                     .HasMaxLength(256)
@@ -1133,6 +1137,10 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTimeOffset?>("LastLoginAt")
                     .HasColumnType("timestamp with time zone");
+
+                b.Property<bool>("LocalSuspension")
+                    .IsConcurrencyToken()
+                    .HasColumnType("boolean");
 
                 b.Property<string>("Locale")
                     .HasMaxLength(35)
@@ -1506,6 +1514,124 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.DirectoryContribution", b =>
+            {
+                b.Property<Guid>("ExternalGroupId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("GroupId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("ExternalGroupId", "UserId");
+
+                b.HasIndex("GroupId");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("DirectoryContributions");
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.DirectoryGroup", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("ApprovedAccess")
+                    .HasColumnType("text");
+
+                b.Property<string>("DisplayName")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("ExternalId")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("FromLogin")
+                    .HasColumnType("boolean");
+
+                b.Property<Guid?>("LocalId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("LoginProviderId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("NormalizedName")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<long>("Revision")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("LocalId");
+
+                b.HasIndex("Source", "ExternalId")
+                    .IsUnique();
+
+                b.ToTable("DirectoryGroups");
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.DirectoryMember", b =>
+            {
+                b.Property<Guid>("ExternalGroupId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("ExternalGroupId", "UserId");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("DirectoryMember");
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.DirectoryUser", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("Deleted")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("ExternalId")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("NormalizedName")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("UserName")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("UserId");
+
+                b.HasIndex("Source", "ExternalId")
+                    .IsUnique();
+
+                b.HasIndex("Source", "NormalizedName")
+                    .IsUnique();
+
+                b.ToTable("DirectoryUsers");
+            });
+
         modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.FactorRecoveryCode", b =>
             {
                 b.Property<string>("Id")
@@ -1609,6 +1735,43 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UserId");
 
                 b.ToTable("Passkeys");
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.ProvisioningEvent", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("CorrelationId")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Operation")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("Status")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("Timestamp")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CorrelationId");
+
+                b.HasIndex("Source", "Timestamp");
+
+                b.ToTable("ProvisioningEvents");
             });
 
         modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization", b =>
@@ -2027,6 +2190,61 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.DirectoryContribution", b =>
+            {
+                b.HasOne("OpenIdentityStack.Infrastructure.Persistence.DirectoryGroup", null)
+                    .WithMany("Contributions")
+                    .HasForeignKey("ExternalGroupId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("OpenIdentityStack.Domain.Groups.Group", null)
+                    .WithMany()
+                    .HasForeignKey("GroupId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("OpenIdentityStack.Domain.Users.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.DirectoryGroup", b =>
+            {
+                b.HasOne("OpenIdentityStack.Domain.Groups.Group", null)
+                    .WithMany()
+                    .HasForeignKey("LocalId")
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.DirectoryMember", b =>
+            {
+                b.HasOne("OpenIdentityStack.Infrastructure.Persistence.DirectoryGroup", null)
+                    .WithMany("Members")
+                    .HasForeignKey("ExternalGroupId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("OpenIdentityStack.Domain.Users.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.DirectoryUser", b =>
+            {
+                b.HasOne("OpenIdentityStack.Domain.Users.User", "Account")
+                    .WithOne()
+                    .HasForeignKey("OpenIdentityStack.Infrastructure.Persistence.DirectoryUser", "UserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Account");
+            });
+
         modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.FactorRecoveryCode", b =>
             {
                 b.HasOne("OpenIdentityStack.Domain.Users.User", null)
@@ -2083,6 +2301,13 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("ChildGroups");
 
                 b.Navigation("Memberships");
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.DirectoryGroup", b =>
+            {
+                b.Navigation("Contributions");
+
+                b.Navigation("Members");
             });
 #pragma warning restore 612, 618
     }

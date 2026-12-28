@@ -167,6 +167,56 @@ public sealed partial class User : AggregateRoot<UserId>
     /// </summary>
     public bool MfaEnabled { get; private set; }
 
+    public bool DirectoryDisabled { get; private set; }
+
+    public bool LocalSuspension { get; private set; }
+
+    public Result SetDirectoryEnabled(bool enabled, IDateTimeProvider clock)
+    {
+        if (this.DirectoryDisabled == !enabled) { return Result.Success(); }
+        if (!enabled)
+        {
+            this.LocalSuspension = this.Status == UserStatus.Disabled;
+            if (!this.LocalSuspension)
+            {
+                Result result = this.Disable("Directory deactivated account", clock);
+                if (result.IsFailure) { return result; }
+            }
+            this.DirectoryDisabled = true;
+        }
+        else
+        {
+            this.DirectoryDisabled = false;
+            if (!this.LocalSuspension) { return this.Enable(clock); }
+            this.LocalSuspension = false;
+        }
+        this.SetModified(clock.UtcNow);
+        return Result.Success();
+    }
+
+    public Result UpdateDirectoryProfile(string email, string displayName, string? givenName, string? familyName, IDateTimeProvider clock)
+    {
+        UserProfileData profile = this.GetProfileData() with { GivenName = givenName, FamilyName = familyName };
+        Result validation = ValidateUserInput(email, displayName, profile);
+        if (validation.IsFailure) { return validation; }
+        string normalized = email.Trim().ToUpperInvariant();
+        if (this.Email == email.Trim() && this.DisplayName == displayName.Trim()
+            && this.GivenName == givenName && this.FamilyName == familyName) { return Result.Success(); }
+        if (this.NormalizedEmail != normalized)
+        {
+            foreach (EmailVerificationEvidence proof in this.emailVerificationEvidence) { proof.Withdraw(clock.UtcNow); }
+            this.EmailEvidenceRevision = Guid.NewGuid();
+            this.CredentialRevision = Guid.NewGuid();
+        }
+        this.Email = email.Trim();
+        this.NormalizedEmail = normalized;
+        this.DisplayName = displayName.Trim();
+        this.ApplyProfileData(profile);
+        this.ProfileRevision = Guid.NewGuid();
+        this.SetModified(clock.UtcNow);
+        return Result.Success();
+    }
+
     /// <summary>
     /// Gets the encrypted TOTP secret if MFA is enabled.
     /// </summary>
@@ -379,6 +429,12 @@ public sealed partial class User : AggregateRoot<UserId>
     {
         if (this.Status == UserStatus.Disabled)
         {
+            if (this.DirectoryDisabled && !this.LocalSuspension)
+            {
+                this.LocalSuspension = true;
+                this.SetModified(dateTimeProvider.UtcNow);
+                return Result.Success();
+            }
             return UserErrors.AlreadyDisabled;
         }
 
@@ -401,6 +457,10 @@ public sealed partial class User : AggregateRoot<UserId>
     /// </summary>
     public Result Enable(IDateTimeProvider dateTimeProvider)
     {
+        if (this.DirectoryDisabled)
+        {
+            return UserErrors.AccountDisabled;
+        }
         if (this.Status != UserStatus.Disabled)
         {
             return UserErrors.NotDisabled;
