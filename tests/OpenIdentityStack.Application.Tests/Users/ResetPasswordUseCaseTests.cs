@@ -55,6 +55,20 @@ public sealed class ResetPasswordUseCaseTests
     }
 
     [Fact]
+    public async Task PasswordlessResetIsDeniedAndAuditedWithoutChangingCredentials()
+    {
+        User user = CreateActiveUser(UserId.Create());
+        user.RemovePassword();
+        this._userRepository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+        Result<ResetPasswordResult> result = await this._sut.ExecuteAsync(new(user.Id, "replacement", "operator"));
+        result.Error.ShouldBe(UserErrors.Passwordless);
+        user.HasPassword().ShouldBeFalse();
+        this._passwordHasher.DidNotReceive().HashPassword(Arg.Any<string>());
+        await this._auditLog.Received(1).LogAsync("operator", "User.PasswordResetDenied", "User",
+            user.Id.Value.ToString(), "Passwordless account", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task ExecuteAsync_WithValidUser_ResetsPassword()
     {
         // Arrange

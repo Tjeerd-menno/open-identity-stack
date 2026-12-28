@@ -26,6 +26,7 @@ public static class Permissions
         public const string Delete = "users:delete";
         public const string Disable = "users:disable";
         public const string ResetPassword = "users:reset-password";
+        public const string ResetAuthenticator = "users:reset-authenticator";
         public const string All = "users:*";
     }
 
@@ -119,7 +120,7 @@ public static class Permissions
 
     private static readonly string[] allPermissions =
     [
-        Users.Read, Users.Write, Users.Delete, Users.Disable, Users.ResetPassword,
+        Users.Read, Users.Write, Users.Delete, Users.Disable, Users.ResetPassword, Users.ResetAuthenticator,
         Roles.Read, Roles.Write, Roles.Delete, Roles.Assign,
         Groups.Read, Groups.Write, Groups.Delete, Groups.ManageMembers,
         Applications.Read, Applications.Write, Applications.Delete,

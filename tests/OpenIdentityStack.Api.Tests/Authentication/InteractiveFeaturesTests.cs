@@ -10,7 +10,7 @@ using OpenIdentityStack.Api.Tests.Fixtures;
 namespace OpenIdentityStack.Api.Tests.Authentication;
 
 [Collection("AppHostFixtureCollection")]
-public sealed class InteractiveFeaturesTests(AppHostFixture fixture)
+public sealed partial class InteractiveFeaturesTests(AppHostFixture fixture)
 {
     private const string origin = "https://issuer.example.com";
     private readonly string password = $"Aa1!{Guid.NewGuid():N}";
@@ -69,6 +69,13 @@ public sealed class InteractiveFeaturesTests(AppHostFixture fixture)
         request.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var assertion = JsonDocument.Parse(await request.Content.ReadAsStringAsync());
         string proof = Credential(key, id, handle, assertion.RootElement.GetProperty("challenge").GetString()!, false);
+        using HttpResponseMessage cancelled = await PostAsync(browser, "/Account/Passkeys/Cancel", login);
+        cancelled.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        using HttpResponseMessage cancelledProof = await PostAsync(browser, "/Account/Passkeys/Finish", login, ("credential", proof));
+        cancelledProof.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using HttpResponseMessage retryLogin = await PostAsync(browser, "/Account/Passkeys/Options", login);
+        using var fresh = JsonDocument.Parse(await retryLogin.Content.ReadAsStringAsync());
+        proof = Credential(key, id, handle, fresh.RootElement.GetProperty("challenge").GetString()!, false);
         using HttpResponseMessage verified = await PostAsync(browser, "/Account/Passkeys/Finish", login, ("credential", proof), ("returnUrl", "/Account/Passkeys"));
         verified.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         string list = await browser.GetStringAsync("/Account/Passkeys");
@@ -117,7 +124,7 @@ public sealed class InteractiveFeaturesTests(AppHostFixture fixture)
         return client.PostAsync(path, new FormUrlEncodedContent(values));
     }
 
-    private static string Credential(ECDsa key, byte[] id, string handle, string challenge, bool create)
+    private static string Credential(ECDsa key, byte[] id, string handle, string challenge, bool create, bool verified = true, byte counter = 1)
     {
         byte[] clientData = JsonSerializer.SerializeToUtf8Bytes(new { type = create ? "webauthn.create" : "webauthn.get", challenge, origin });
         byte[] rp = SHA256.HashData(Encoding.UTF8.GetBytes("issuer.example.com"));
@@ -144,7 +151,7 @@ public sealed class InteractiveFeaturesTests(AppHostFixture fixture)
         }
         else
         {
-            byte[] data = [.. rp, 0x05, 0, 0, 0, 1];
+            byte[] data = [.. rp, verified ? (byte)0x05 : (byte)0x01, 0, 0, 0, counter];
             byte[] signed = [.. data, .. SHA256.HashData(clientData)];
             response["authenticatorData"] = WebEncoders.Base64UrlEncode(data);
             response["userHandle"] = handle;

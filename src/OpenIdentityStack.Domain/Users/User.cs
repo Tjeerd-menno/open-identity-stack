@@ -132,6 +132,23 @@ public sealed partial class User : AggregateRoot<UserId>
     /// Gets the hashed password. Null for federated-only users.
     /// </summary>
     public string? PasswordHash { get; private set; }
+    public bool IsPasswordless { get; private set; }
+
+    public void RemovePassword()
+    {
+        if (!this.HasPassword() || !this.CanAuthenticate()) { throw new InvalidOperationException("No active password."); }
+        this.PasswordHash = null;
+        this.IsPasswordless = true;
+        this.ChangeAuthenticator(null);
+    }
+
+    public void ChangeAuthenticator(string? protectedSeed)
+    {
+        this.MfaSecret = protectedSeed;
+        this.MfaEnabled = protectedSeed is not null;
+        this.SecurityVersion++;
+        this.CredentialRevision = Guid.NewGuid();
+    }
 
     /// <summary>
     /// Gets the current status of the user account.
@@ -406,6 +423,11 @@ public sealed partial class User : AggregateRoot<UserId>
     /// </summary>
     public Result SetPassword(string newPasswordHash, IDateTimeProvider dateTimeProvider)
     {
+        if (this.IsPasswordless)
+        {
+            return UserErrors.Passwordless;
+        }
+
         if (string.IsNullOrWhiteSpace(newPasswordHash))
         {
             return UserErrors.PasswordRequired;
@@ -873,6 +895,9 @@ public static class UserErrors
         DomainError.Validation(
             "User.PreferredUsernameInvalid",
             "PreferredUsername may only contain letters, digits, hyphens, underscores, and periods.");
+
+    public static readonly DomainError Passwordless =
+        DomainError.Forbidden("User.Passwordless", "Password reset is unavailable for passwordless accounts.");
 
     public static readonly DomainError PasswordRequired =
         DomainError.Validation("User.PasswordRequired", "Password is required for local users.");

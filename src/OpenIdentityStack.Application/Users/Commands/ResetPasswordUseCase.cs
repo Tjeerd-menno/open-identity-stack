@@ -66,6 +66,13 @@ public sealed class ResetPasswordUseCase : IResetPasswordUseCase
             return approvalResult.Error;
         }
 
+        if (user.IsPasswordless)
+        {
+            await this.auditLog.LogAsync(command.ActorId, "User.PasswordResetDenied", "User", user.Id.Value.ToString(),
+                "Passwordless account", cancellationToken);
+            return UserErrors.Passwordless;
+        }
+
         Result<ResetPasswordResult> resetResult = await this.transactionRunner.ExecuteAsync<ResetPasswordResult>(async transactionCancellationToken =>
         {
             string hashedPassword = this.passwordHasher.HashPassword(command.NewPassword);

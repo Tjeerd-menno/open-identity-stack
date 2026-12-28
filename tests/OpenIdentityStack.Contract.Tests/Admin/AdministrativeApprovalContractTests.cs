@@ -12,6 +12,7 @@ public sealed class AdministrativeApprovalContractTests
     [InlineData("addRolePermission")]
     [InlineData("enableUser")]
     [InlineData("resetUserPassword")]
+    [InlineData("resetAuthenticator")]
     [InlineData("assignRoleToUser")]
     [InlineData("addGroupMember")]
     [InlineData("createGroupMapping")]
@@ -85,6 +86,7 @@ public sealed class AdministrativeApprovalContractTests
     [InlineData("disableUser", "users:disable")]
     [InlineData("enableUser", "users:write")]
     [InlineData("resetUserPassword", "users:reset-password")]
+    [InlineData("resetAuthenticator", "users:reset-authenticator")]
     [InlineData("linkUpstreamIdentity", "users:write")]
     [InlineData("unlinkUpstreamIdentity", "users:write")]
     public void MutationDocumentsRuntimePermission(string operationId, string permission)

@@ -17,6 +17,22 @@ public sealed class UserTests
         this._dateTimeProvider.UtcNow.Returns(this._now);
     }
 
+    [Fact]
+    public void PasswordlessTransitionRevokesPreviousVersionAndBlocksPasswordReset()
+    {
+        User user = User.CreateBootstrap("alice@example.test", "Alice", "fixture", this._dateTimeProvider).Value;
+        user.ChangeAuthenticator("protected");
+        long oldVersion = user.SecurityVersion;
+        Guid oldRevision = user.CredentialRevision;
+        user.RemovePassword();
+        user.SecurityVersion.ShouldBe(oldVersion + 1);
+        user.CredentialRevision.ShouldNotBe(oldRevision);
+        user.HasPassword().ShouldBeFalse();
+        user.MfaEnabled.ShouldBeFalse();
+        user.SetPassword("replacement", this._dateTimeProvider).IsFailure.ShouldBeTrue();
+        user.HasPassword().ShouldBeFalse();
+    }
+
     #region CreateLocal Tests
 
     [Fact]

@@ -1,0 +1,35 @@
+@model OpenIdentityStack.Api.Authentication.AuthenticatorSummary
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Authenticator";
+}
+<main class="container">
+    <h1>Authenticator</h1>
+    @if (Model.Enabled)
+    {
+        <p>You have @Model.Remaining recovery codes left.</p>
+    }
+    @if (Model.Enabled && !Model.Fresh)
+    {
+        <p>Sign in again with your passkey or select the authenticator option at sign-in to make changes.</p>
+        <a href="@Url.Action("Login", "Account", new { fresh = true, returnUrl = "/Account/Authenticator" })">Confirm your identity</a>
+    }
+    else
+    {
+        <p>Adding, replacing or removing an authenticator signs you out and invalidates your recovery codes.</p>
+        <form method="post" action="@Url.Action("ManageAuthenticator", "Account")">
+            @Html.AntiForgeryToken()
+            <div class="form-group">
+                <label for="password">Current password (skip after a fresh passkey sign-in)</label>
+                <input type="password" id="password" name="password" autocomplete="current-password" />
+            </div>
+            <button type="submit" class="btn-primary" name="operation" value="enroll">@(Model.Enabled ? "Replace authenticator" : "Set up authenticator")</button>
+            @if (Model.Enabled)
+            {
+                <button type="submit" class="btn-secondary" name="operation" value="codes">Replace all recovery codes</button>
+                <button type="submit" class="btn-secondary" name="operation" value="remove">Remove authenticator</button>
+            }
+        </form>
+    }
+    <a href="@Url.Action("Login", "Account")">Back to sign-in</a>
+</main>

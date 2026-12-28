@@ -8,8 +8,14 @@ using OpenIdentityStack.Infrastructure.Persistence;
 namespace OpenIdentityStack.Api.Authentication;
 
 // Identity validates WebAuthn proofs. Account lifecycle and session creation stay with OpenIdentityStack.
-internal sealed class PasskeyStore(OpenIdentityStackDbContext db) : IUserPasskeyStore<User>
+internal sealed class PasskeyStore(OpenIdentityStackDbContext db, IConfiguration configuration) : IUserPasskeyStore<User>, IUserAuthenticatorKeyStore<User>
 {
+    // Request-scoped transient adapter for ASP.NET Identity's RFC 6238 validator.
+    internal string? AuthenticatorKey { get; set; }
+    public Task<string?> GetAuthenticatorKeyAsync(User user, CancellationToken cancellationToken) =>
+        Task.FromResult(this.AuthenticatorKey);
+    public Task SetAuthenticatorKeyAsync(User user, string key, CancellationToken cancellationToken) => throw new NotSupportedException();
+
     public static string Key(byte[] credentialId) => Convert.ToHexString(SHA256.HashData(credentialId));
     public static UserPasskeyInfo Decode(PasskeyRecord record) => JsonSerializer.Deserialize<UserPasskeyInfo>(record.Credential)!;
 
@@ -48,11 +54,12 @@ internal sealed class PasskeyStore(OpenIdentityStackDbContext db) : IUserPasskey
         if (existing is null)
         {
             db.Passkeys.Add(new PasskeyRecord { Id = key, UserId = user.Id, SecurityVersion = user.SecurityVersion,
-                Credential = JsonSerializer.Serialize(passkey) });
+                Credential = JsonSerializer.Serialize(passkey), RelyingParty = AccountPasskeys.Origin(configuration)?.IdnHost });
         }
         else
         {
             existing.Credential = JsonSerializer.Serialize(passkey);
+            existing.RelyingParty = AccountPasskeys.Origin(configuration)?.IdnHost;
             existing.Revision = Guid.NewGuid();
         }
 

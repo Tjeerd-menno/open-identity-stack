@@ -85,6 +85,52 @@ public sealed class AdministrativeMfaPolicyTests(AppHostFixture fixture)
         Assert.Null(rotated.EmergencyEvidence(account, certificate));
     }
 
+    [Fact]
+    public void LocalPolicyRequiresIssuerEvidenceOnlyWhenConfiguredAndRejectsDowngrades()
+    {
+        Create("Production", []).Local.Allows(Principal(), "legacy").ShouldBeTrue();
+        var settings = new Dictionary<string, string?>
+        {
+            ["LocalAuthentication:Baseline"] = "Password",
+            ["LocalAuthentication:Applications:protected"] = "Mfa",
+            ["LocalAuthentication:Applications:strict"] = "Passkey"
+        };
+        LocalAuthenticationPolicy policy = Create("Production", settings).Local;
+        policy.Allows(Principal(), "ordinary").ShouldBeFalse();
+        var session = new ClaimsPrincipal(new ClaimsIdentity([new Claim(LocalAuthenticationPolicy.Evidence, "password")]));
+        policy.Allows(session, "ordinary").ShouldBeTrue();
+        policy.Allows(session, "protected").ShouldBeFalse();
+        policy.ForReturnUrl("/connect/authorize?client_id=protected").ShouldBe(LocalRequirement.Mfa);
+        var totp = new ClaimsPrincipal(new ClaimsIdentity([new Claim(LocalAuthenticationPolicy.Evidence, LocalAuthenticationPolicy.Totp)]));
+        policy.Allows(totp, "protected").ShouldBeTrue();
+        policy.Allows(totp, "strict").ShouldBeFalse();
+        settings["LocalAuthentication:Baseline"] = "Passkey";
+        Assert.Throws<InvalidOperationException>(() => Create("Production", settings)).Message.ShouldContain("LocalAuthentication:Applications:protected");
+        settings["LocalAuthentication:Baseline"] = "Other";
+        Assert.Throws<InvalidOperationException>(() => Create("Production", settings)).Message.ShouldContain("LocalAuthentication:Baseline");
+    }
+
+    [Fact]
+    public void LocalAdministratorRequiresOptInAndEvidenceForTheCurrentlyApprovedOrigin()
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["AdministrativeMfa:AllowLocalPasskeys"] = "true",
+            ["Passkeys:Origin"] = "https://issuer.example.com"
+        };
+        AdministrativeMfaPolicy policy = Create("Production", settings);
+        var subject = Guid.NewGuid();
+        ClaimsPrincipal signed = Principal(policy.LocalPasskeyEvidence!);
+        policy.AllowsHuman(signed, subject).ShouldBeTrue();
+        foreach (string method in new[] { "password", "password-totp", "recovery", "passkey" })
+        {
+            policy.AllowsHuman(Principal(method), subject).ShouldBeFalse();
+        }
+        Create("Production", []).AllowsHuman(signed, subject).ShouldBeFalse();
+        settings["Passkeys:Origin"] = "https://other.example.com";
+        Create("Production", settings).AllowsHuman(signed, subject).ShouldBeFalse();
+    }
+
     private static AdministrativeMfaPolicy Create(string name, Dictionary<string, string?> settings, TimeProvider? clock = null)
     {
         IHostEnvironment environment = Substitute.For<IHostEnvironment>();

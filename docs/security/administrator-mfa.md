@@ -6,6 +6,10 @@ Production, staging, and custom environments enforce this policy. Development an
 
 ## Routine operators
 
+For installations without an upstream provider, follow [local sign-in and recovery](local-authentication.md#local-administrator-rehearsal). Routine passkey administration requires explicit deployment opt-in. The emergency account remains separate.
+
+### Federated operators
+
 The identity administrator must configure the upstream OIDC client to require phishing-resistant MFA, such as a hardware-backed passkey, and to return a distinct authentication context (`acr`) for that assurance level in the validated ID token. Verify with the provider owner which authentication and recovery methods qualify for that context. A provider that issues the same context for password-only sessions cannot serve as an administrator MFA provider.
 
 The deployment owner configures one exact context per trusted provider registration. Substitute the registration's immutable GUID, the precise issuer from discovery (including any trailing slash), and the provider's assurance value. The values below illustrate the configuration shape.

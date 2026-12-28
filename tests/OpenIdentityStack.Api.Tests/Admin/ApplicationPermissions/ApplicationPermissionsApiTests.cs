@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using OpenIdentityStack.Api.Tests.Fixtures;
 using OpenIdentityStack.Application.Authorization;
 using OpenIdentityStack.Domain.Common;
@@ -559,21 +563,17 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : Adm
 
     private sealed class RemoteManifestFixtureServer : IAsyncDisposable
     {
-        private readonly HttpListener listener;
-        private readonly CancellationTokenSource cancellationTokenSource = new();
-        private readonly Task listenTask;
+        private readonly WebApplication application;
         private readonly List<string> requestedTargets = [];
-        private string responseJson;
+        private volatile string responseJson;
 
-        private RemoteManifestFixtureServer(HttpListener listener, string baseUrl, string responseJson)
+        private RemoteManifestFixtureServer(WebApplication application, string responseJson)
         {
-            this.listener = listener;
-            this.BaseUrl = baseUrl;
+            this.application = application;
             this.responseJson = responseJson;
-            this.listenTask = Task.Run(this.ListenAsync);
         }
 
-        public string BaseUrl { get; }
+        public string BaseUrl => this.application.Urls.Single().Replace("127.0.0.1", "localhost", StringComparison.Ordinal);
 
         /// <summary>The raw request target (path and query) of every request the server received, in order.</summary>
         public IReadOnlyList<string> RequestedTargets
@@ -592,70 +592,34 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : Adm
             this.responseJson = updatedResponseJson;
         }
 
-        public static Task<RemoteManifestFixtureServer> StartAsync(string responseJson)
+        public static async Task<RemoteManifestFixtureServer> StartAsync(string responseJson)
         {
-            int port = GetFreePort();
-            string baseUrl = $"http://localhost:{port}";
-            var listener = new HttpListener();
-            listener.Prefixes.Add($"{baseUrl}/");
-            listener.Start();
-            return Task.FromResult(new RemoteManifestFixtureServer(listener, baseUrl, responseJson));
+            WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
+            builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
+            WebApplication app = builder.Build();
+            var server = new RemoteManifestFixtureServer(app, responseJson);
+            app.Run(server.RespondAsync);
+            await app.StartAsync();
+            return server;
         }
 
-        public async ValueTask DisposeAsync()
+        public ValueTask DisposeAsync() => this.application.DisposeAsync();
+
+        private async Task RespondAsync(HttpContext context)
         {
-            await this.cancellationTokenSource.CancelAsync();
-            this.listener.Stop();
-            this.listener.Close();
-            try
+            lock (this.requestedTargets)
             {
-                await this.listenTask;
+                this.requestedTargets.Add(context.Features.Get<IHttpRequestFeature>()?.RawTarget ?? string.Empty);
             }
-            catch (HttpListenerException)
-            {
-            }
-            catch (ObjectDisposedException)
-            {
-            }
-            finally
-            {
-                this.cancellationTokenSource.Dispose();
-            }
-        }
 
-        private async Task ListenAsync()
-        {
-            while (!this.cancellationTokenSource.IsCancellationRequested)
+            if (!string.Equals(context.Request.Path.Value, "/.well-known/permissions", StringComparison.Ordinal))
             {
-                HttpListenerContext context = await this.listener.GetContextAsync();
-                lock (this.requestedTargets)
-                {
-                    this.requestedTargets.Add(context.Request.RawUrl ?? string.Empty);
-                }
-
-                if (!string.Equals(context.Request.Url?.AbsolutePath, "/.well-known/permissions", StringComparison.Ordinal))
-                {
-                    context.Response.StatusCode = (int)HttpStatusCode.NotFound;
-                    context.Response.Close();
-                    continue;
-                }
-
-                byte[] body = System.Text.Encoding.UTF8.GetBytes(this.responseJson);
-                context.Response.StatusCode = (int)HttpStatusCode.OK;
-                context.Response.ContentType = "application/json";
-                context.Response.ContentLength64 = body.Length;
-                await context.Response.OutputStream.WriteAsync(body);
-                context.Response.Close();
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
             }
-        }
 
-        private static int GetFreePort()
-        {
-            var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-            listener.Start();
-            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            listener.Stop();
-            return port;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsync(this.responseJson);
         }
     }
 }

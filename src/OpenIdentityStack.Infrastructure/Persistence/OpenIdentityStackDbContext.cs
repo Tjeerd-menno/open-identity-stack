@@ -45,6 +45,8 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
     internal DbSet<AccessMailTemplateVersion> AccessMailTemplateVersions => this.Set<AccessMailTemplateVersion>();
     internal DbSet<AccessRequestEmail> AccessRequestEmails => this.Set<AccessRequestEmail>();
 
+    public DbSet<LocalChallenge> LocalChallenges => this.Set<LocalChallenge>();
+    public DbSet<FactorRecoveryCode> FactorRecoveryCodes => this.Set<FactorRecoveryCode>();
     public DbSet<PasskeyRecord> Passkeys => this.Set<PasskeyRecord>();
     public DbSet<PasskeyChallenge> PasskeyChallenges => this.Set<PasskeyChallenge>();
 
@@ -133,6 +135,9 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
         });
         modelBuilder.Entity<PasskeyRecord>().Property(key => key.Revision).IsConcurrencyToken();
         modelBuilder.Entity<PasskeyRecord>().HasOne<User>().WithMany().HasForeignKey(key => key.UserId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<LocalChallenge>().HasIndex(item => item.Expires);
+        modelBuilder.Entity<LocalChallenge>().HasOne<User>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<FactorRecoveryCode>().HasOne<User>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<PasskeyChallenge>().HasIndex(challenge => challenge.ExpiresAt);
 
         // Ignore domain event types - they are not persisted entities

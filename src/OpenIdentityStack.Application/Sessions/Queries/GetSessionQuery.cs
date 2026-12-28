@@ -21,7 +21,11 @@ public sealed record GetSessionResult(
     int ClientCount,
     DateTimeOffset LastActivityAt,
     DateTimeOffset ExpiresAt,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long UserSecurityVersion { get; init; }
+}
 
 /// <summary>
 /// Query handler for loading one session.
@@ -68,6 +72,6 @@ public sealed class GetSessionQueryHandler : IGetSessionQueryHandler
             session.ClientSessions.Count,
             session.LastActivityAt,
             session.ExpiresAt,
-            session.CreatedAt);
+            session.CreatedAt) { UserSecurityVersion = session.UserSecurityVersion };
     }
 }

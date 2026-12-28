@@ -51,6 +51,8 @@ public partial class OpenIdentityStackDbContext
     private bool NeedsAuthorityFence() => this.ChangeTracker.Entries().Any(entry =>
         entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted &&
         (entry.Entity is Role or RoleAssignment or Group or GroupMapping or GroupMembership or AuthenticationSettingsEntity
+            // Issuing an assisted credential must commit against the approver's captured revision.
+            || entry.State == EntityState.Added && entry.Entity is LocalChallenge { Purpose: "assisted" }
             || entry.Entity is User && (entry.State != EntityState.Modified || Changed(entry, nameof(User.Status), nameof(User.PasswordHash), "CredentialRevision"))
             // These later feature slices use the same save boundary; matching model names
             // keeps the fence independent of resource-domain contracts.

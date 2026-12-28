@@ -195,6 +195,15 @@ public class AuthorizationController : Controller
             return this.Redirect($"/Account/Login?returnUrl={Uri.EscapeDataString(returnUrl)}&fresh=true");
         }
 
+        if (!this.administrativeMfa.Local.Allows(user, request.ClientId))
+        {
+            await this.AuditLocalDenialAsync(userId.Value, "authorization");
+            if (promptNone) { return this.RejectUnavailableCredentials(Errors.InteractionRequired); }
+            string returnUrl = this.Request.PathBase + this.Request.Path + QueryString.Create(
+                this.Request.HasFormContentType ? this.Request.Form.ToList() : this.Request.Query.ToList());
+            return this.Redirect($"/Account/Login?returnUrl={Uri.EscapeDataString(returnUrl)}&fresh=true");
+        }
+
         if (!this.AllowsRequestedAccess(user, userId.Value, request.GetScopes(), request.GetResources()))
         {
             await this.AuditAdministrativeMfaDenialAsync(userId.Value, "authorization");
@@ -586,6 +595,12 @@ public class AuthorizationController : Controller
             }
             UserId? subjectId = TryParseUserId(result.Principal!.GetClaim(Claims.Subject) ?? string.Empty);
             if (subjectId is null) { return this.ResourceAccessDenied(Domain.Resources.ResourceAccessErrors.NotGranted); }
+            if (!this.administrativeMfa.Local.Allows(result.Principal, request.ClientId))
+            {
+                await this.AuditLocalDenialAsync(subjectId.Value,
+                    request.IsAuthorizationCodeGrantType() ? GrantTypes.AuthorizationCode : GrantTypes.RefreshToken);
+                return this.RejectUnavailableCredentials();
+            }
             if (!this.AllowsRequestedAccess(result.Principal, subjectId.Value, scopes, request.GetResources()))
             {
                 await this.AuditAdministrativeMfaDenialAsync(subjectId.Value,
@@ -762,6 +777,9 @@ public class AuthorizationController : Controller
     private bool AllowsRequestedAccess(ClaimsPrincipal principal, UserId userId, ImmutableArray<string> scopes, ImmutableArray<string> resources) =>
         (!scopes.Contains(AdministrativeTokenBoundary.Scope) && !resources.Contains(AdministrativeTokenBoundary.Audience))
         || this.administrativeMfa.AllowsHuman(principal, userId.Value);
+
+    private Task AuditLocalDenialAsync(UserId actor, string flow) =>
+        this.auditLog.LogAsync(actor.Value.ToString(), "Authentication.LocalPolicyDenied", "User", actor.Value.ToString(), flow);
 
     private Task AuditAdministrativeMfaDenialAsync(UserId actor, string flow) =>
         this.auditLog.LogAsync(actor.Value.ToString(), "Authentication.AdministrativeMfaDenied", "User", actor.Value.ToString(),

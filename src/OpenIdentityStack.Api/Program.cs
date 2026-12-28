@@ -191,6 +191,7 @@ if (app.Environment.IsDevelopment())
 
 // Authentication and Authorization middleware
 app.UseAuthentication();
+app.Use(AssistedRecovery.AuditDenialsAsync);
 app.UseAuthorization();
 app.UseMiddleware<AdministrativeApprovalOutcomeMiddleware>();
 

@@ -22,7 +22,8 @@ internal sealed record HumanAdministrativeSession(
 {
     public long ExpiresIn { get; init; }
 
-    public static async Task<HumanAdministrativeSession> SignInAsync(AppHostFixture fixture, string email, string password, IReadOnlyList<string> ceiling, HttpClient? browser = null, HttpClient? loginBrowser = null)
+    public static async Task<HumanAdministrativeSession> SignInAsync(AppHostFixture fixture, string email, string password, IReadOnlyList<string> ceiling, HttpClient? browser = null, HttpClient? loginBrowser = null,
+        Func<HttpClient, string, string, Task<HttpResponseMessage>>? signIn = null)
     {
         string clientId = $"human-admin-{Guid.NewGuid():N}";
         const string secret = "test-client-secret";
@@ -60,7 +61,9 @@ internal sealed record HumanAdministrativeSession(
         HttpResponseMessage page = await loginClient.GetAsync("/Account/Login");
         Match match = Regex.Match(await page.Content.ReadAsStringAsync(), "<input[^>]+name=\"__RequestVerificationToken\"[^>]+value=\"(?<value>[^\"]+)\"", RegexOptions.IgnoreCase);
         match.Success.ShouldBeTrue();
-        HttpResponseMessage login = await loginClient.PostAsync("/Account/Login", new FormUrlEncodedContent(new Dictionary<string, string>
+        HttpResponseMessage login = signIn is not null
+            ? await signIn(loginClient, await page.Content.ReadAsStringAsync(), "/connect/authorize?" + query)
+            : await loginClient.PostAsync("/Account/Login", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["Email"] = email, ["Password"] = password, ["returnUrl"] = "/connect/authorize?" + query,
             ["__RequestVerificationToken"] = WebUtility.HtmlDecode(match.Groups["value"].Value),
