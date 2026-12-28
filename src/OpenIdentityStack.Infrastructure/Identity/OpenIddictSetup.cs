@@ -199,7 +199,10 @@ public static class OpenIddictSetup
                 if (isDevelopmentLike)
                 {
                     aspNetCoreBuilder.DisableTransportSecurityRequirement();
-                    options.DisableAccessTokenEncryption();
+                    if (!configuration.GetValue<bool>("OpenIddict:EncryptDevelopmentAccessTokens"))
+                    {
+                        options.DisableAccessTokenEncryption();
+                    }
                 }
 
                 options.AddApplicationClientAuthentication();

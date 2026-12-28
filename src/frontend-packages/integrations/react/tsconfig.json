@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "strict": true,
+    "paths": { "@openidentitystack/client": ["../client/dist/index.d.ts"] },
+    "declaration": true,
+    "outDir": "dist",
+    "jsx": "react-jsx",
+    "skipLibCheck": true
+  },
+  "include": [
+    "index.ts"
+  ]
+}

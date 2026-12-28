@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="OpenIdentityStack.AspNetCore" />
+    <PackageReference Include="OpenIdentityStack.Client" />
+    <PackageReference Include="OpenIdentityStack.Admin.Client" />
+    <PackageReference Include="OpenIdentityStack.Testing" />
+    <PackageReference Include="Microsoft.Playwright" />
+  </ItemGroup>
+</Project>

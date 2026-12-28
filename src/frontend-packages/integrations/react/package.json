@@ -1,0 +1,19 @@
+{
+  "name": "@openidentitystack/react",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "peerDependencies": {
+    "@openidentitystack/client": "^1.0.0",
+    "react": "^19.0.0"
+  }
+}

@@ -217,6 +217,15 @@ public sealed class OpenIdentityStackTestSeeder : IAsyncDisposable
         await applicationManager.CreateAsync(descriptor, cancellationToken);
     }
 
+    public async Task RegisterResourceAsync(OpenIdentityStack.Domain.Resources.ProtectedResource resource)
+    {
+        using IServiceScope scope = _serviceProvider.CreateScope();
+        OpenIdentityStack.Application.Resources.IResourceAccessRepository repository =
+            scope.ServiceProvider.GetRequiredService<OpenIdentityStack.Application.Resources.IResourceAccessRepository>();
+        repository.AddResource(resource);
+        await repository.SaveChangesAsync("test-seeder", "ResourceCreated", resource.Id.ToString(), resource);
+    }
+
     public async Task GrantAdministrativeFixtureAccessAsync(string clientId, CancellationToken cancellationToken = default)
     {
         using IServiceScope scope = _serviceProvider.CreateScope();

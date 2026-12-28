@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Scoped principals for testing OpenIdentityStack authorization policies.</Description>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../OpenIdentityStack.AspNetCore/OpenIdentityStack.AspNetCore.csproj" />
+  </ItemGroup>
+</Project>

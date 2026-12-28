@@ -96,6 +96,8 @@ internal sealed class IntrospectionPermissionsHandler : IOpenIddictServerHandler
         }
 
         context.Claims.Remove("permission");
+        context.Claims[ResourceTokenActorTypes.ClaimType] = userId is null
+            ? ResourceTokenActorTypes.Application : ResourceTokenActorTypes.User;
         context.Claims["permissions"] = new OpenIddictParameter(result.Value.Permissions.Select(static permission => (string?)permission).ToImmutableArray());
     }
 }

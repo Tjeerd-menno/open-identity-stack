@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/OpenIdentityStack.Infrastructure/OpenIdentityStack.Infrastructure.csproj" />
+    <Compile Include="../TestSeedHelpers/OpenIdentityStackTestSeeder.cs" Link="OpenIdentityStackTestSeeder.cs" />
+  </ItemGroup>
+</Project>
