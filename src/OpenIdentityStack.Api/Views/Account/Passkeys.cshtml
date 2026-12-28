@@ -2,35 +2,66 @@
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["Title"] = "Manage passkeys";
+    bool confirmed = ViewData["Confirmed"] is true;
+    bool passwordless = ViewData["Passwordless"] is true;
 }
 <main class="container">
     <h1>Passkeys</h1>
     <p>@ViewData["Email"]</p>
-    <p>Use your device PIN, fingerprint or face to sign in. Confirm your password to add or remove a passkey.</p>
-    <form method="post" action="@Url.Action("FinishPasskey", "Account")" data-passkey="@Url.Action("PasskeyOptions", "Account")">
-        @Html.AntiForgeryToken()
-        <input type="hidden" name="register" value="true" />
-        <div class="form-group">
-            <label for="confirm-password">Current password</label>
-            <input id="confirm-password" type="password" name="password" autocomplete="current-password" required />
-        </div>
-        <button type="submit" class="btn-primary">Add a passkey</button>
-        <p role="status"></p>
-    </form>
-    @foreach (var key in Model)
+    <p>Use your device PIN, fingerprint or face to sign in.</p>
+    @if (!confirmed)
     {
-        <details>
-            <summary>Added @key.CreatedAt.UtcDateTime.ToString("u") · @key.Id[..8] @(key.Active ? "" : "(inactive)")</summary>
-            <form method="post" action="@Url.Action("RemovePasskey", "Account")">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="id" value="@key.Id" />
+        <p><a href="@Url.Action("Login", "Account", new { fresh = true, returnUrl = "/Account/Passkeys" })">Confirm with a passkey</a></p>
+    }
+    @if (passwordless)
+    {
+        <p>Keep at least two active passkeys. Add a replacement before removing a backup.</p>
+    }
+    else if (!confirmed)
+    {
+        <p>To confirm changes with your password, sign in with any enrolled authenticator first.</p>
+    }
+    @if (!passwordless || confirmed)
+    {
+        <form method="post" action="@Url.Action("FinishPasskey", "Account")" data-passkey="@Url.Action("PasskeyOptions", "Account")" data-cancel="@Url.Action("CancelPasskey", "Account")">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="register" value="true" />
+            @if (!confirmed)
+            {
                 <div class="form-group">
-                    <label for="password-@key.Id">Current password</label>
-                    <input type="password" name="password" id="password-@key.Id" autocomplete="current-password" required />
+                    <label for="confirm-password">Current password</label>
+                    <input id="confirm-password" type="password" name="password" autocomplete="current-password" required />
                 </div>
-                <button type="submit" class="btn-secondary">Remove this passkey</button>
-            </form>
-        </details>
+            }
+            <button type="submit" class="btn-primary">Add a passkey</button>
+            <p role="status"></p>
+        </form>
+        @foreach (var key in Model)
+        {
+            <details>
+                <summary>Added @key.CreatedAt.UtcDateTime.ToString("u") · @key.Id[..8] @(key.Active ? "" : "(inactive)")</summary>
+                <form method="post" action="@Url.Action("RemovePasskey", "Account")">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@key.Id" />
+                    @if (!confirmed)
+                    {
+                        <div class="form-group">
+                            <label for="password-@key.Id">Current password</label>
+                            <input type="password" name="password" id="password-@key.Id" autocomplete="current-password" required />
+                        </div>
+                    }
+                    <button type="submit" class="btn-secondary">Remove this passkey</button>
+                </form>
+            </details>
+        }
+    }
+    @if (confirmed && !passwordless && Model.Count(key => key.Active) >= 2)
+    {
+        <form method="post" action="@Url.Action("RemovePassword", "Account")">
+            @Html.AntiForgeryToken()
+            <p>Keep two passkeys on independently accessible devices. Removing your password also retires the authenticator and recovery codes and signs you out everywhere.</p>
+            <button type="submit" class="btn-secondary">Remove password and use passkeys only</button>
+        </form>
     }
     <p><a href="@Url.Action("Login", "Account")">Back to sign-in</a></p>
 </main>

@@ -5,6 +5,7 @@ export const usersWrite = "users:write" as const;
 export const usersDelete = "users:delete" as const;
 export const usersDisable = "users:disable" as const;
 export const usersResetPassword = "users:reset-password" as const;
+export const usersResetAuthenticator = "users:reset-authenticator" as const;
 export const usersAll = "users:*" as const;
 export const rolesRead = "roles:read" as const;
 export const rolesWrite = "roles:write" as const;

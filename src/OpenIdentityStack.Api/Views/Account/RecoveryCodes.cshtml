@@ -1,0 +1,14 @@
+@model string[]
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Save your recovery codes";
+}
+<main class="container">
+    <h1>Save your recovery codes</h1>
+    <p>Store these codes offline. Each works once after you enter your password. Your previous set no longer works.</p>
+    @foreach (string code in Model)
+    {
+        <p><code>@code</code></p>
+    }
+    <a href="@Url.Action("Authenticator", "Account")">I saved my codes</a>
+</main>

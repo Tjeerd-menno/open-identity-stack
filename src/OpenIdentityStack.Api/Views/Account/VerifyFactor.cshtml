@@ -1,0 +1,36 @@
+@model OpenIdentityStack.Api.Authentication.AuthenticatorSetup
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Verify authenticator";
+}
+<main class="container">
+    <h1>Verify authenticator</h1>
+    @if (Model is not null)
+    {
+        <p>Scan this QR code or enter the key manually. This key is shown once.</p>
+        <img src="data:image/png;base64,@Model.Qr" alt="Authenticator setup QR code" width="260" />
+        <p><code>@Model.Key</code></p>
+        <p>Enter a code from your new authenticator to activate it, then sign in again.</p>
+    }
+    <form method="post" action="@Url.Action("VerifyFactor", "Account")">
+        @Html.AntiForgeryToken()
+        <div class="form-group">
+            <label for="code">Six-digit code</label>
+            <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required />
+        </div>
+        <button type="submit" class="btn-primary">Verify</button>
+        <button type="submit" class="btn-secondary" name="operation" value="cancel" formnovalidate>Cancel and return to sign-in</button>
+    </form>
+    @if (Model is null)
+    {
+        <details>
+            <summary>Lost your authenticator?</summary>
+            <form method="post" action="@Url.Action("VerifyFactor", "Account")">
+                @Html.AntiForgeryToken()
+                <label for="recovery">Single-use recovery code</label>
+                <input id="recovery" name="code" type="text" autocomplete="off" required />
+                <button type="submit" class="btn-secondary" name="operation" value="recover">Replace authenticator</button>
+            </form>
+        </details>
+    }
+</main>

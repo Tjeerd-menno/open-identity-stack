@@ -16,6 +16,8 @@ using OpenIdentityStack.Api.Authentication;
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Infrastructure.Persistence;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json.Nodes;
 using OpenIdentityStack.Api.Tests.Fixtures;
 using OpenIdentityStack.Testing;
@@ -343,9 +345,24 @@ public class AppHostFixture : IAsyncLifetime
 
     private sealed class OpenIdentityStackApiFactory(string connectionString, bool usePostgres) : WebApplicationFactory<Program>
     {
+        // Independent instances of this test issuer must accept each other's tokens.
+        private static readonly string SigningCertificate = CreateTestCertificate("Signing");
+        private static readonly string EncryptionCertificate = CreateTestCertificate("Encryption");
+
+        private static string CreateTestCertificate(string purpose)
+        {
+            using var key = RSA.Create(2048);
+            var request = new CertificateRequest($"CN=Test {purpose}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            using X509Certificate2 certificate = request.CreateSelfSigned(now.AddMinutes(-1), now.AddDays(1));
+            return Convert.ToBase64String(certificate.Export(X509ContentType.Pfx));
+        }
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
+            builder.UseSetting("OpenIddict:Certificates:Signing:Base64", SigningCertificate);
+            builder.UseSetting("OpenIddict:Certificates:Encryption:Base64", EncryptionCertificate);
             builder.ConfigureAppConfiguration((_, configurationBuilder) =>
             {
                 configurationBuilder.AddInMemoryCollection(new Dictionary<string, string?>

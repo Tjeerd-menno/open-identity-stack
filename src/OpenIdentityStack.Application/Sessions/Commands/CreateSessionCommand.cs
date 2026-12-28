@@ -16,7 +16,10 @@ public sealed record CreateSessionCommand(
     string IpAddress,
     string UserAgent,
     TimeSpan? Duration = null,
-    long? ExpectedSecurityVersion = null);
+    long? ExpectedSecurityVersion = null,
+    string? AuthenticationMethod = null,
+    DateTimeOffset? AuthenticatedAt = null,
+    string? AuthenticationPolicy = null);
 
 /// <summary>
 /// Result of session creation.
@@ -95,7 +98,10 @@ public sealed class CreateSessionUseCase : ICreateSessionUseCase
             command.UserAgent,
             this.dateTimeProvider,
             command.Duration,
-            user.SecurityVersion);
+            user.SecurityVersion,
+            command.AuthenticationMethod,
+            command.AuthenticatedAt,
+            command.AuthenticationPolicy);
 
         if (sessionResult.IsFailure)
         {

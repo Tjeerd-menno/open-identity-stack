@@ -11,6 +11,7 @@ for (const form of document.querySelectorAll('form[data-passkey]')) {
     event.preventDefault();
     button.disabled = true;
     status.textContent = 'Follow the prompt on your device.';
+    let pending = false;
     try {
       const response = await fetch(form.dataset.passkey, { method: 'POST', body: new FormData(form), redirect: 'error' });
       if (form.elements.password) form.elements.password.value = '';
@@ -18,6 +19,7 @@ for (const form of document.querySelectorAll('form[data-passkey]')) {
         status.textContent = enrolling ? 'Check your password and try again.' : 'Passkey sign-in is unavailable. Try again later.';
         return;
       }
+      pending = true;
       const publicKey = PublicKeyCredential[parse](await response.json());
       const result = enrolling ? await navigator.credentials.create({ publicKey }) : await navigator.credentials.get({ publicKey });
       const credential = document.createElement('input');
@@ -27,6 +29,11 @@ for (const form of document.querySelectorAll('form[data-passkey]')) {
       form.append(credential);
       form.submit();
     } catch {
+      if (pending) {
+        const cancellation = new FormData();
+        cancellation.set('__RequestVerificationToken', form.elements.__RequestVerificationToken.value);
+        await fetch(form.dataset.cancel, { method: 'POST', body: cancellation, redirect: 'error' }).catch(() => {});
+      }
       status.textContent = 'The passkey request was cancelled or could not be completed. Try again.';
     } finally {
       button.disabled = false;

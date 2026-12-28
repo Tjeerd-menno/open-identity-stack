@@ -114,6 +114,11 @@ public sealed class TokenClaimProjectionService : ITokenClaimProjectionService
             identity.AddClaim(new Claim("permission", permission));
         }
 
+        if (request.Principal.FindSingleClaim(LocalAuthenticationPolicy.Evidence) is { } method)
+        {
+            identity.AddClaim(new Claim(LocalAuthenticationPolicy.Evidence, method.Value));
+        }
+
         foreach (string type in actorClaimTypes)
         {
             if (request.Principal.FindSingleClaim(type) is { } actorClaim)
@@ -250,7 +255,7 @@ public sealed class TokenClaimProjectionService : ITokenClaimProjectionService
             yield break;
         }
 
-        if (IsInternalTokenStateClaim(claim.Type))
+        if (claim.Type == LocalAuthenticationPolicy.Evidence || IsInternalTokenStateClaim(claim.Type))
         {
             yield break;
         }

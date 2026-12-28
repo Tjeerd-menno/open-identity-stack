@@ -18,8 +18,15 @@ public sealed class AdministrativeMfaPolicy
     public AdministrativeMfaPolicy(IHostEnvironment environment, IConfiguration configuration, TimeProvider clock)
     {
         this.clock = clock;
+        this.Local = new LocalAuthenticationPolicy(configuration);
+        if (configuration.GetValue<bool>("AdministrativeMfa:AllowLocalPasskeys"))
+        {
+            Uri origin = Authentication.AccountPasskeys.Origin(configuration) ??
+                throw new InvalidOperationException("AdministrativeMfa:AllowLocalPasskeys requires an HTTPS DNS Passkeys:Origin or OpenIddict:Issuer.");
+            this.LocalPasskeyEvidence = "webauthn:" + origin.GetLeftPart(UriPartial.Authority);
+        }
         IConfigurationSection policy = configuration.GetSection("AdministrativeMfa");
-        this.IsRequired = (!environment.IsDevelopment() && !environment.IsEnvironment("Testing")) || policy.GetValue<bool>("Enforce");
+        this.IsRequired = this.LocalPasskeyEvidence is not null || (!environment.IsDevelopment() && !environment.IsEnvironment("Testing")) || policy.GetValue<bool>("Enforce");
         foreach (IConfigurationSection provider in policy.GetSection("TrustedProviders").GetChildren())
         {
             string? issuer = provider["Issuer"];
@@ -52,6 +59,10 @@ public sealed class AdministrativeMfaPolicy
         this.emergencyPin = pin.ToUpperInvariant();
     }
 
+    public LocalAuthenticationPolicy Local { get; }
+    internal DateTimeOffset Now => this.clock.GetUtcNow();
+    public string? LocalPasskeyEvidence { get; }
+
     public bool IsRequired { get; }
     public Guid? EmergencyUserId { get; }
 
@@ -74,8 +85,12 @@ public sealed class AdministrativeMfaPolicy
 
     public bool AllowsHuman(ClaimsPrincipal principal, Guid subjectId)
     {
-        if (!this.IsRequired) { return true; }
         string? proof = principal.FindSingleClaim(ClaimType)?.Value;
+        if (proof?.StartsWith("webauthn:", StringComparison.Ordinal) == true)
+        {
+            return subjectId != this.EmergencyUserId && proof == this.LocalPasskeyEvidence;
+        }
+        if (!this.IsRequired) { return principal.FindSingleClaim(LocalAuthenticationPolicy.Evidence)?.Value != LocalAuthenticationPolicy.Passkey; }
         if (proof is null) { return false; }
         if (this.federatedEvidence.Contains(proof)) { return true; }
         if (subjectId != this.EmergencyUserId) { return false; }

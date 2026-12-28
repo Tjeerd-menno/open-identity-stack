@@ -19,6 +19,9 @@ public sealed class UserSession : AggregateRoot<SessionId>
 
     /// <summary>Credential epoch of the owner at session creation.</summary>
     public long UserSecurityVersion { get; private set; }
+    public string? AuthenticationMethod { get; private set; }
+    public DateTimeOffset? AuthenticatedAt { get; private set; }
+    public string? AuthenticationPolicy { get; private set; }
 
     /// <summary>
     /// Gets the IP address from which the session was created.
@@ -93,7 +96,10 @@ public sealed class UserSession : AggregateRoot<SessionId>
         string userAgent,
         IDateTimeProvider dateTimeProvider,
         TimeSpan? duration = null,
-        long userSecurityVersion = 0)
+        long userSecurityVersion = 0,
+        string? authenticationMethod = null,
+        DateTimeOffset? authenticatedAt = null,
+        string? authenticationPolicy = null)
     {
         if (userId.Value == Guid.Empty)
         {
@@ -107,7 +113,12 @@ public sealed class UserSession : AggregateRoot<SessionId>
             userAgent ?? string.Empty,
             duration ?? defaultSessionDuration,
             dateTimeProvider.UtcNow,
-            userSecurityVersion);
+            userSecurityVersion)
+        {
+            AuthenticationMethod = authenticationMethod,
+            AuthenticatedAt = authenticatedAt,
+            AuthenticationPolicy = authenticationPolicy
+        };
 
         return session;
     }

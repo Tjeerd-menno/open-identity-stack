@@ -172,6 +172,11 @@ public static class OpenIddictSetup
                 {
                     throw new InvalidOperationException("OpenIddict certificate configuration is incomplete. Configure both signing and encryption certificates.");
                 }
+                else if (string.Equals(environmentName, "Testing", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Test hosts must not read or modify the developer certificate store.
+                    options.AddEphemeralEncryptionKey().AddEphemeralSigningKey();
+                }
                 else if (isDevelopmentLike)
                 {
                     options.AddDevelopmentEncryptionCertificate()

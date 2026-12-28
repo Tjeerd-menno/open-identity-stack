@@ -268,6 +268,7 @@ public partial class AccountController : Controller
             new(ClaimTypes.Name, user.DisplayName),
             new(Claims.AuthenticationTime, authenticationTime.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
             new("auth_method", "external"),
+            new(LocalAuthenticationPolicy.Evidence, "external"),
             new(OpenIdentityStack.Api.Authorization.AdministrativeActorContext.HumanSubjectClaim, user.Id.Value.ToString()),
             new("provider", authenticatedProvider)
         };
@@ -294,7 +295,12 @@ public partial class AccountController : Controller
         var createSessionCommand = new CreateSessionCommand(
             user.Id,
             ipAddress,
-            userAgent);
+            userAgent,
+            AuthenticationMethod: "external",
+            AuthenticatedAt: long.TryParse(upstreamAuthenticationTime, CultureInfo.InvariantCulture, out long seconds)
+                && seconds >= DateTimeOffset.MinValue.ToUnixTimeSeconds() && seconds <= DateTimeOffset.MaxValue.ToUnixTimeSeconds()
+                ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null,
+            AuthenticationPolicy: authenticatedProvider);
 
         Result<CreateSessionResult> sessionResult = await this.createSessionUseCase.ExecuteAsync(createSessionCommand);
         if (sessionResult.IsFailure)
@@ -355,18 +361,31 @@ public partial class AccountController : Controller
             return this.View(model);
         }
 
+        LocalRequirement requirement = this.administrativeMfa.Local.ForReturnUrl(returnUrl);
+        if (emergencyProof is null && (requirement != LocalRequirement.Password || model.UseAuthenticator))
+        {
+            if (requirement == LocalRequirement.Passkey || result.Value.UserId.Value == this.administrativeMfa.EmergencyUserId)
+            {
+                return await this.FactorDeniedAsync(result.Value.UserId, "Sign in with a user-verified passkey.");
+            }
+            return await this.BeginFactorLoginAsync(result.Value, returnUrl, model.RememberMe == true);
+        }
         return await this.CompleteLocalLoginAsync(result.Value, model, returnUrl, emergencyProof, emergency);
     }
 
     private async Task<IActionResult> CompleteLocalLoginAsync(ValidateUserCredentialsResult account, LoginViewModel? model,
-        string? returnUrl, string? emergencyProof = null, EmergencySignInContext? emergency = null)
+        string? returnUrl, string? emergencyProof = null, EmergencySignInContext? emergency = null,
+        string method = "password", DateTimeOffset? primaryTime = null)
     {
-        DateTimeOffset authenticationTime = DateTimeOffset.UtcNow;
+        DateTimeOffset authenticationTime = primaryTime ?? this.administrativeMfa.Now;
+        if (emergencyProof is not null && account.UserId.Value == emergency?.DesignatedUserId) { method = "emergency"; }
+        LocalRequirement requirement = this.administrativeMfa.Local.ForReturnUrl(returnUrl);
 
         // Create claims for the authenticated user
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, account.UserId.Value.ToString()),
+            new(LocalAuthenticationPolicy.Evidence, method),
             new(ClaimTypes.Email, account.Email),
             new(ClaimTypes.Name, account.DisplayName),
             new(Claims.AuthenticationTime, authenticationTime.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
@@ -381,7 +400,10 @@ public partial class AccountController : Controller
             account.UserId,
             ipAddress,
             userAgent,
-            ExpectedSecurityVersion: account.SecurityVersion);
+            ExpectedSecurityVersion: account.SecurityVersion,
+            AuthenticationMethod: method,
+            AuthenticatedAt: authenticationTime,
+            AuthenticationPolicy: requirement.ToString());
 
         Result<CreateSessionResult> sessionResult = await this.createSessionUseCase.ExecuteAsync(createSessionCommand);
         if (sessionResult.IsFailure)
@@ -393,6 +415,11 @@ public partial class AccountController : Controller
         string sessionId = sessionResult.Value.SessionId.Value.ToString();
         claims.Add(new Claim("sid", sessionId));
         claims.Add(new Claim("session_id", sessionId));
+
+        if (method == LocalAuthenticationPolicy.Passkey && this.administrativeMfa.LocalPasskeyEvidence is { } passkeyProof)
+        {
+            claims.Add(new Claim(AdministrativeMfaPolicy.ClaimType, passkeyProof));
+        }
 
         if (emergencyProof is not null && account.UserId.Value == emergency?.DesignatedUserId)
         {
@@ -591,6 +618,7 @@ public sealed class LoginViewModel
     /// Gets or sets whether to remember the login.
     /// </summary>
     public bool? RememberMe { get; set; }
+    public bool UseAuthenticator { get; set; }
 }
 
 /// <summary>

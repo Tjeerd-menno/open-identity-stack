@@ -316,6 +316,51 @@ paths:
           $ref: '#/components/responses/Conflict'
       x-required-permissions: ['users:reset-password']
 
+  /users/{userId}/reset-authenticator:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      tags: [Users]
+      summary: Issue a single-use authenticator replacement code
+      operationId: resetAuthenticator
+      parameters:
+        - name: X-OIS-Administrative-Approval
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [acknowledge]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 250
+      responses:
+        '200':
+          description: The code expires in five minutes and requires the account password.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recoveryCode]
+                properties:
+                  recoveryCode:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdministrativeApprovalRequired'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      x-required-permissions: ['users:reset-authenticator']
+
   /users/{userId}/upstream-identities:
     parameters:
       - $ref: '#/components/parameters/UserId'

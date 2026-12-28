@@ -59,7 +59,7 @@ public class AuthorizationControllerTests : IDisposable
     private readonly ICredentialSessionValidator _credentialSessionValidator;
     private readonly IAntiforgery _antiforgery;
     private readonly AuthorizationController _controller;
-    private readonly AdministrativeMfaPolicy productionMfa = AdministrativeMfaTestPolicy.Create("Production");
+    private readonly AdministrativeMfaPolicy productionMfa = AdministrativeMfaTestPolicy.Create("Production", local: true);
     private readonly IAuditLog audit = Substitute.For<IAuditLog>();
     private readonly IResourcePermissionService resourcePermissions = Substitute.For<IResourcePermissionService>();
 
@@ -222,6 +222,30 @@ public class AuthorizationControllerTests : IDisposable
 
     #region Authorize Tests
 
+    [Theory]
+    [InlineData("authorization_code")]
+    [InlineData("refresh_token")]
+    public async Task StrongerApplicationPolicyRejectsEarlierPasswordCredentials(string grantType)
+    {
+        User user = this.SetupPersistedTokenUser();
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([
+            new Claim("sub", user.Id.Value.ToString()),
+            new Claim(ClaimTypes.NameIdentifier, user.Id.Value.ToString()),
+            new Claim(LocalAuthenticationPolicy.Evidence, "password")], "token"));
+        principal.SetScopes("openid");
+        this.SetupMockServices(principal);
+        this._requestService.GetRequest(Arg.Any<HttpContext>()).Returns(
+            new OpenIddictRequest { ClientId = "strict-local", Prompt = "none", Scope = "openid" });
+        ForbidResult silent = Assert.IsType<ForbidResult>(await this._controller.Authorize());
+        silent.Properties!.Items[OpenIddictServerAspNetCoreConstants.Properties.Error].ShouldBe("interaction_required");
+        this._requestService.GetRequest(Arg.Any<HttpContext>()).Returns(
+            new OpenIddictRequest { ClientId = "strict-local", GrantType = grantType });
+        ForbidResult denied = Assert.IsType<ForbidResult>(await this._controller.Exchange());
+        denied.Properties!.Items[OpenIddictServerAspNetCoreConstants.Properties.Error].ShouldBe("invalid_grant");
+        await this._addClientSessionUseCase.DidNotReceive().ExecuteAsync(
+            Arg.Any<AddClientSessionCommand>(), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task Authorize_ProductionAdminScopeRequiresMfaBeforeParticipation()
     {
@@ -261,15 +285,17 @@ public class AuthorizationControllerTests : IDisposable
             user.Id.Value.ToString(), $"Administrative MFA requirement was not met. Flow: {grantType}.", Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task ManagementWebCodeAndRefreshPreserveMfaAndOriginalAuthenticationEvent()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ManagementWebCodeAndRefreshPreserveMfaAndOriginalAuthenticationEvent(bool passkey)
     {
         const string clientId = "management-web-client";
         var authenticationEvent = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 300);
         string originalAuthentication = authenticationEvent.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
         User user = this.SetupPersistedTokenUser();
         string subject = user.Id.Value.ToString();
-        string evidence = this.productionMfa.FederatedEvidence(
+        string evidence = passkey ? this.productionMfa.LocalPasskeyEvidence! : this.productionMfa.FederatedEvidence(
             AdministrativeMfaTestPolicy.ProviderId, AdministrativeMfaTestPolicy.Issuer, AdministrativeMfaTestPolicy.Acr)!;
         var cookie = new ClaimsPrincipal(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, subject),

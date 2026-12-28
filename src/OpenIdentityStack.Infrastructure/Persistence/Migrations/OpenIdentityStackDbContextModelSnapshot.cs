@@ -16,7 +16,7 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218120456_AddMailTemplateVersions";
+    public override string LastMigrationId => "20261228182339_NativeLocalAuthentication";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -993,6 +993,15 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
+                b.Property<DateTimeOffset?>("AuthenticatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("AuthenticationMethod")
+                    .HasColumnType("text");
+
+                b.Property<string>("AuthenticationPolicy")
+                    .HasColumnType("text");
+
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -1118,6 +1127,9 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("GivenName")
                     .HasMaxLength(256)
                     .HasColumnType("character varying(256)");
+
+                b.Property<bool>("IsPasswordless")
+                    .HasColumnType("boolean");
 
                 b.Property<DateTimeOffset?>("LastLoginAt")
                     .HasColumnType("timestamp with time zone");
@@ -1442,6 +1454,57 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.FactorRecoveryCode", b =>
+            {
+                b.Property<string>("Id")
+                    .HasColumnType("text");
+
+                b.Property<long>("SecurityVersion")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("FactorRecoveryCodes");
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.LocalChallenge", b =>
+            {
+                b.Property<string>("Id")
+                    .HasColumnType("text");
+
+                b.Property<long>("Created")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Expires")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("ProtectedState")
+                    .HasColumnType("text");
+
+                b.Property<string>("Purpose")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<long>("SecurityVersion")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Expires");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("LocalChallenges");
+            });
+
         modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.PasskeyChallenge", b =>
             {
                 b.Property<string>("Id")
@@ -1474,6 +1537,9 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Credential")
                     .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("RelyingParty")
                     .HasColumnType("text");
 
                 b.Property<Guid>("Revision")
@@ -1898,6 +1964,24 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("RequestId")
                     .OnDelete(DeleteBehavior.Cascade);
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.FactorRecoveryCode", b =>
+            {
+                b.HasOne("OpenIdentityStack.Domain.Users.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.LocalChallenge", b =>
+            {
+                b.HasOne("OpenIdentityStack.Domain.Users.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.PasskeyRecord", b =>

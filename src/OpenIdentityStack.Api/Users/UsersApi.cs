@@ -97,6 +97,14 @@ internal static class UsersApi
             .WithName("ResetPassword")
             .WithSummary("Resets a user's password");
 
+        group.MapPost("{id:guid}/reset-authenticator", AssistedRecovery.ResetAsync)
+            .RequireAuthorization(Permissions.Users.ResetAuthenticator)
+            .Produces<AssistedRecoveryResponse>()
+            .Produces<AdministrativeApprovalProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("ResetAuthenticator")
+            .WithSummary("Issues a one-use supervised replacement code after fresh administrative approval");
+
         // User roles
         group.MapGet("{id:guid}/roles", GetUserRoles)
             .RequireAuthorization(Permissions.Roles.Read)

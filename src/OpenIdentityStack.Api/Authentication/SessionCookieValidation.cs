@@ -27,6 +27,7 @@ public static class SessionCookieValidation
                 .HandleAsync(new GetSessionQuery(new SessionId(sessionId)), context.HttpContext.RequestAborted);
             valid = user.IsSuccess && user.Value.Status == UserStatus.Active
                 && persisted?.UserId.Value == userId
+                && persisted.UserSecurityVersion == user.Value.SecurityVersion
                 && persisted.Status == SessionStatus.Active
                 && persisted.ExpiresAt >= clock.UtcNow;
         }
