@@ -53,7 +53,7 @@ internal static class Inventory
         }
 
         var permissions = catalogs.SelectMany(c => c.Permissions.Select(p => $"{c.Id}:{p.Key}")).ToHashSet(StringComparer.Ordinal);
-        foreach (Role role in await PagesAsync("roles", api.ListRolesAsync, token))
+        foreach (Role role in await PagesAsync("roles", api.ListRolesIncludingInactiveAsync, token))
         {
             string key = $"role/{role.Name}";
             var candidate = new BusinessRole(role.Name, role.DisplayName, role.Permissions);

@@ -41,7 +41,9 @@ public sealed class ConfigurationDeploymentTests(ITestOutputHelper log)
         Group owner = Group.Create("Fixture owners", null, clock).Value;
         await fixture.ExecuteDbContextAsync(async db =>
         {
-            db.AddRange(owner, role, RoleAssignment.ForUser(user, role.Id).Value);
+            Role retired = Role.Create("retired-reader", "Retired reader", null).Value;
+            retired.Disable().IsSuccess.ShouldBeTrue();
+            db.AddRange(owner, role, retired, RoleAssignment.ForUser(user, role.Id).Value);
             await db.SaveChangesAsync();
         });
         HumanAdministrativeSession session = await HumanAdministrativeSession.SignInAsync(fixture, email, password, rights);
@@ -65,6 +67,15 @@ public sealed class ConfigurationDeploymentTests(ITestOutputHelper log)
                 status.ShouldBe(expected, error.ToString() + text);
                 return text;
             }
+
+            string retiredManifest = Path.Combine(temp.FullName, "retired.yaml");
+            await File.WriteAllTextAsync(retiredManifest, (await File.ReadAllTextAsync(manifest))
+                .Replace("orders-reader", "retired-reader", StringComparison.Ordinal));
+            string retiredPlan = Path.Combine(temp.FullName, "retired.json");
+            (await RunAsync(0, "plan", retiredManifest, "--owner-group", group, "--out", retiredPlan))
+                .ShouldContain("protected role/retired-reader");
+            await RunAsync(1, "apply", retiredManifest, "--owner-group", group, "--plan", retiredPlan);
+            await fixture.ExecuteDbContextAsync(async db => (await db.RegisteredApplications.AnyAsync()).ShouldBeFalse());
 
             string first = Path.Combine(temp.FullName, "first.json");
             await RunAsync(0, "plan", manifest, "--owner-group", group, "--out", first);

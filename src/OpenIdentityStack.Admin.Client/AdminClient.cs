@@ -101,6 +101,10 @@ public sealed class AdminClient
     public Task<AdminResult<PagedResult<Role>>> ListRolesAsync(int page = 1, int pageSize = 25,
         CancellationToken cancellationToken = default) => ListAsync<Role>(roles, page, pageSize, cancellationToken);
 
+    public Task<AdminResult<PagedResult<Role>>> ListRolesIncludingInactiveAsync(int page = 1, int pageSize = 25,
+        CancellationToken cancellationToken = default)
+        => SendAsync<PagedResult<Role>>(HttpMethod.Get, $"{roles}?page={page}&pageSize={pageSize}&includeInactive=true", null, cancellationToken);
+
     public Task<AdminResult<Role>> CreateRoleAsync(CreateRole configuration, CancellationToken cancellationToken = default)
         => SendAsync<Role>(HttpMethod.Post, roles, configuration, cancellationToken);
 
