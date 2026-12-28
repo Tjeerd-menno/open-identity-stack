@@ -85,6 +85,26 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
         return await this.SaveWithAuthorityFenceAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
+    public async Task<bool> HasIdentityConflictAsync(
+        UpstreamProviderId providerId, string issuer, string subject, CancellationToken cancellationToken)
+    {
+        if (this.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Identity confirmation requires a transaction through commit.");
+        }
+
+        // SQLite already serializes writers at BeginTransaction. On PostgreSQL, lock the
+        // shared identity before reading, even if neither registration has a link yet.
+        // Hash collisions only serialize unrelated checks. Compare the full values below.
+        if (this.Database.IsNpgsql())
+        {
+            await this.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock(hashtext({issuer}), hashtext({subject}))", cancellationToken);
+        }
+        return await this.Users.AnyAsync(account => account.UpstreamIdentities.Any(identity =>
+            identity.SubjectId == subject && (identity.ProviderId == providerId || identity.Issuer == issuer)), cancellationToken);
+    }
+
     private async Task LockLinkedProvidersAsync(CancellationToken cancellationToken)
     {
         // Every insertion, including legacy/raw domain links, locks the provider in the same save.

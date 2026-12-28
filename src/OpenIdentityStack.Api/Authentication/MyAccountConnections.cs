@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using OpenIdentityStack.Api.Authorization;
 using OpenIdentityStack.Domain.Common;
 using OpenIdentityStack.Domain.Federation;
@@ -135,24 +136,25 @@ public sealed partial class MyAccountController
             if (decision == "cancel") { await this.RecordAsync(user, "Account.LinkCancelled", ct); }
             else
             {
-                // Check issuer/subject across registrations too. The provider/subject
-                // unique constraint remains the final arbiter for concurrent saves.
-                bool conflict = await this.db.Users.AnyAsync(account => account.UpstreamIdentities.Any(identity =>
-                    identity.SubjectId == proof.Subject && (identity.ProviderId == provider.Id || identity.Issuer == proof.Issuer)), ct);
+                await using IDbContextTransaction transaction = await this.db.Database.BeginTransactionAsync(ct);
+                bool conflict = await this.db.HasIdentityConflictAsync(provider.Id, proof.Issuer, proof.Subject, ct);
                 if (decision != "confirm" || conflict)
                 {
                     await this.RecordAsync(user, "Account.LinkDenied", CancellationToken.None);
+                    await transaction.CommitAsync(CancellationToken.None);
                     this.Response.StatusCode = StatusCodes.Status400BadRequest;
                     return this.View("Notice", "This identity cannot be connected.");
                 }
                 if (provider.BindIssuer(proof.Issuer, proof.Authority).IsFailure ||
                     user.ConfirmIdentity(provider, proof.Subject, proof.Issuer).IsFailure)
                 {
+                    await transaction.RollbackAsync(CancellationToken.None);
                     return await this.DeniedAsync(user, "Account.Link");
                 }
                 // Compare the active registration and issuer even if already bound.
                 this.db.Entry(provider).Property(p => p.IdentityConfigurationLocked).IsModified = true;
                 await this.RecordAsync(user, "Account.IdentityLinked", ct);
+                await transaction.CommitAsync(ct);
             }
         }
         catch (DbUpdateException) { return await this.DeniedAsync(user, "Account.Link", "This identity cannot be connected."); }

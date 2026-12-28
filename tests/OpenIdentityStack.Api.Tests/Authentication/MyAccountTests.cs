@@ -400,6 +400,61 @@ public sealed partial class MyAccountTests(AppHostFixture fixture)
         });
     }
 
+    [Fact]
+    public async Task ConcurrentLinks_SameIssuerAndSubjectAcrossRegistrationsHaveOneOwner()
+    {
+        string issuer = $"https://issuer-{Guid.NewGuid():N}.example";
+        string subject = Guid.NewGuid().ToString("N");
+        using HttpClient first = fixture.CreateClient(false);
+        using HttpClient second = fixture.CreateClient(false);
+        var owners = new List<UserId>();
+
+        async Task<(string Form, Guid Revision)> PrepareAsync(HttpClient client)
+        {
+            string email = $"link-{Guid.NewGuid():N}@example.test";
+            var owner = new UserId(await fixture.CreateTestUserAsync(email, "Link owner", this.password));
+            owners.Add(owner);
+            await this.LoginAsync(client, email);
+            UpstreamProvider provider = UpstreamProvider.Create($"link-{Guid.NewGuid():N}", "External", issuer, Guid.NewGuid().ToString("N")).Value;
+            var revision = Guid.NewGuid();
+            await fixture.ExecuteDbContextAsync(async db =>
+            {
+                User account = await db.Users.SingleAsync(u => u.Id == owner);
+                Guid session = (await db.UserSessions.SingleAsync(s => s.UserId == owner)).Id.Value;
+                long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                db.UpstreamProviders.Add(provider);
+                db.AccountActions.Add(new AccountAction
+                {
+                    UserId = owner, Purpose = AccountPurpose.Link, Destination = provider.Name,
+                    SecurityVersion = account.SecurityVersion, Revision = revision, RequestedAt = now, ExpiresAt = now + 300,
+                    Proof = JsonSerializer.Serialize(new
+                    {
+                        Session = session, Provider = provider.Id.Value, Version = provider.IdentityVersion,
+                        provider.Authority, Issuer = issuer, Subject = subject
+                    })
+                });
+                await db.SaveChangesAsync();
+            });
+            return (await client.GetStringAsync("/Account"), revision);
+        }
+
+        (string formA, Guid a) = await PrepareAsync(first);
+        (string formB, Guid b) = await PrepareAsync(second);
+        const string confirm = "/Account/Connections/Confirm";
+        HttpResponseMessage[] results = await Task.WhenAll(
+            PostAsync(first, confirm, formA, ("revision", a.ToString()), ("decision", "confirm")),
+            PostAsync(second, confirm, formB, ("revision", b.ToString()), ("decision", "confirm")));
+        results.Count(r => r.StatusCode == HttpStatusCode.Redirect).ShouldBe(1);
+        results.Count(r => r.StatusCode == HttpStatusCode.BadRequest).ShouldBe(1);
+        await fixture.ExecuteDbContextAsync(async db =>
+        {
+            (await db.Users.CountAsync(u => u.UpstreamIdentities.Any(i => i.Issuer == issuer && i.SubjectId == subject))).ShouldBe(1);
+            (await db.AccountActions.AnyAsync(x => x.Revision == a || x.Revision == b)).ShouldBeFalse();
+            string[] actors = owners.Select(id => id.Value.ToString()).ToArray();
+            (await db.AuditLogEntries.CountAsync(x => actors.Contains(x.UserId) && x.Action == "Account.LinkDenied")).ShouldBe(1);
+        });
+    }
+
     private Task<string> CodeAsync(Guid owner, AccountPurpose purpose) => LinkAsync(fixture, owner, purpose);
 
     internal static async Task<string> LinkAsync(AppHostFixture host, Guid owner, AccountPurpose purpose)
