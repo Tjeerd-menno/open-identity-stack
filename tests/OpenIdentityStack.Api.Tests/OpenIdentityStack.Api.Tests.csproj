@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\OpenIdentityStack.Api\OpenIdentityStack.Api.csproj" />
+    <ProjectReference Include="../../src/OpenIdentityStack.Configuration.Cli/OpenIdentityStack.Configuration.Cli.csproj" />
   </ItemGroup>
 
   <ItemGroup>

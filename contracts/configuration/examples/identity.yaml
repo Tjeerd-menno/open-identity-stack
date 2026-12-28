@@ -1,0 +1,49 @@
+apiVersion: openidentitystack.io/v1
+namespaces:
+  - id: orders
+    displayName: Orders
+    version: 1.0.0
+    permissions:
+      - key: order:read
+        displayName: Read orders
+      - key: order:process
+        displayName: Process orders
+resources:
+  - audience: urn:example:orders
+    scope: orders.api
+    displayName: Orders API
+    permissionNamespaces: [orders]
+roles:
+  - name: orders-reader
+    displayName: Orders reader
+    permissions: ["orders:order:read"]
+applications:
+  - clientId: orders-spa
+    displayName: Orders portal
+    profile: SinglePage
+    clientType: Public
+    allowedGrantTypes: [authorization_code]
+    allowedScopes: [openid, orders.api]
+    redirectUris: ["https://portal.example.test/callback"]
+    postLogoutRedirectUris: []
+    requirePkce: true
+    requireConsent: true
+  - clientId: orders-worker
+    displayName: Orders worker
+    profile: MachineToMachine
+    clientType: Confidential
+    allowedGrantTypes: [client_credentials]
+    allowedScopes: [orders.api]
+    redirectUris: []
+    postLogoutRedirectUris: []
+    requirePkce: false
+    requireConsent: false
+grants:
+  - clientId: orders-spa
+    scope: orders.api
+    delegatedPermissions: ["orders:order:read"]
+    applicationPermissions: []
+  - clientId: orders-worker
+    scope: orders.api
+    delegatedPermissions: []
+    applicationPermissions: ["orders:order:process"]
