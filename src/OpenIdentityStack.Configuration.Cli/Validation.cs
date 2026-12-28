@@ -70,13 +70,7 @@ internal static class Validation
             string path = $"$.grants[{i}]";
             Check(clients.TryGetValue(grant.ClientId, out Client? client), path + ".clientId", "unknown application.");
             Check(resources.TryGetValue(grant.Scope, out Resource? resource), path + ".scope", "unknown resource.");
-            Check(grant.Revoke || client!.AllowedScopes.Contains(grant.Scope), path + ".scope", "scope absent from client.");
-            bool Allowed(string key) => permissions.Contains(key) && resource!.PermissionNamespaces.Contains(key.Split(':')[0]);
-            Set(grant.DelegatedPermissions, path + ".delegatedPermissions", Allowed);
-            Set(grant.ApplicationPermissions, path + ".applicationPermissions", Allowed);
-            Check(grant.DelegatedPermissions.Length <= 500 && grant.ApplicationPermissions.Length <= 500, path, "ceiling exceeds 500.");
-            Check(!grant.Revoke || (grant.DelegatedPermissions.Length == 0 && grant.ApplicationPermissions.Length == 0),
-                path + ".revoke", "revocation requires empty ceilings.");
+            ValidateGrant(grant, path, client!, resource!, permissions);
         }
 
         return model with
@@ -87,6 +81,17 @@ internal static class Validation
             Applications = model.Applications.OrderBy(a => a.ClientId, StringComparer.Ordinal).ToArray(),
             Grants = model.Grants.OrderBy(g => g.ClientId, StringComparer.Ordinal).ThenBy(g => g.Scope, StringComparer.Ordinal).ToArray()
         };
+    }
+
+    internal static void ValidateGrant(Grant grant, string path, Client client, Resource resource, HashSet<string> permissions)
+    {
+        Check(grant.Revoke || client.AllowedScopes.Contains(grant.Scope), path + ".scope", "scope absent from client.");
+        bool Allowed(string key) => permissions.Contains(key) && resource.PermissionNamespaces.Contains(key.Split(':')[0]);
+        Set(grant.DelegatedPermissions, path + ".delegatedPermissions", Allowed);
+        Set(grant.ApplicationPermissions, path + ".applicationPermissions", Allowed);
+        Check(grant.DelegatedPermissions.Length <= 500 && grant.ApplicationPermissions.Length <= 500, path, "ceiling exceeds 500.");
+        Check(!grant.Revoke || (grant.DelegatedPermissions.Length == 0 && grant.ApplicationPermissions.Length == 0),
+            path + ".revoke", "revocation requires empty ceilings.");
     }
 
     internal static void ValidateClient(Client app, string path, Dictionary<string, Resource> resources)

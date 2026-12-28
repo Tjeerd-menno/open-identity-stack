@@ -46,11 +46,12 @@ internal static class Inventory
             resources.Add(new(resource.Audience, resource.Scope, resource.DisplayName, resource.PermissionNamespaces, resource.Enabled));
         }
 
+        var permissions = catalogs.SelectMany(c => c.Permissions.Select(p => $"{c.Id}:{p.Key}")).ToHashSet(StringComparer.Ordinal);
         foreach (Role role in await PagesAsync("roles", api.ListRolesAsync, token))
         {
             string key = $"role/{role.Name}";
             if (role.IsSystemRole || !role.IsActive || role.Name is "super-admin" or "user-admin" or "session-admin" or "audit-viewer" or "application-admin"
-                || role.Permissions.Any(p => p.Contains('*') || p.Count(c => c == ':') != 2))
+                || role.Permissions.Any(p => p.Contains('*') || !permissions.Contains(p)))
             {
                 excluded.Add(key);
                 continue;
@@ -93,8 +94,20 @@ internal static class Inventory
             foreach (ResourceGrant grant in ceilings)
             {
                 string scope = byId[grant.ResourceId].Scope;
-                observed.Add($"grant/{app.ClientId}/{scope}", new(row.Id, grant.Revision));
-                grants.Add(new(app.ClientId, scope, grant.DelegatedPermissions, grant.ApplicationPermissions));
+                string grantKey = $"grant/{app.ClientId}/{scope}";
+                var association = new Grant(app.ClientId, scope, grant.DelegatedPermissions, grant.ApplicationPermissions);
+                try
+                {
+                    Validation.ValidateGrant(association, grantKey, candidate, portableResources[scope], permissions);
+                }
+                catch (ConfigurationException)
+                {
+                    // Preserve existing ceilings outside v1, including terminal wildcards.
+                    excluded.Add(grantKey);
+                    continue;
+                }
+                observed.Add(grantKey, new(row.Id, grant.Revision));
+                grants.Add(association);
             }
         }
 

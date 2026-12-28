@@ -19,6 +19,34 @@ public sealed class ConfigurationTests
     [InlineData("https://example.test/callback", "com.example.app:/logout")]
     public async Task Inventory_ExcludesUnportableNativeApplicationsAndTheirGrants(string callback, string logout)
     {
+        Snapshot live = await NativeInventoryAsync(callback, logout, ["orders:order:read"], []);
+        live.Excluded.ShouldContain("application/native");
+        live.Manifest.Applications.ShouldBeEmpty();
+        live.Manifest.Grants.ShouldBeEmpty();
+        live.Manifest.Resources.Single().Scope.ShouldBe("orders.api");
+        live.Observed.ContainsKey("grant/native/orders.api").ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Inventory_ProtectsWildcardCeilingsWithoutExcludingTheirApplication(bool delegated)
+    {
+        string[] wildcard = ["orders:order:*"];
+        Snapshot live = await NativeInventoryAsync("https://example.test/callback", "https://example.test/logout",
+            delegated ? wildcard : [], delegated ? [] : wildcard);
+        const string key = "grant/native/orders.api";
+        live.Manifest.Applications.Single().ClientId.ShouldBe("native");
+        live.Manifest.Grants.ShouldBeEmpty();
+        live.Excluded.ShouldContain(key);
+        live.Observed.ContainsKey(key).ShouldBeFalse();
+        Manifest desired = live.Manifest with { Grants = [new("native", "orders.api", ["orders:order:read"], [])] };
+        Plan plan = Planning.Review(issuer, Validation.Normalize(desired), live, null);
+        plan.Steps.Single(step => step.Key == key).Action.ShouldBe("protected");
+    }
+
+    private static async Task<Snapshot> NativeInventoryAsync(string callback, string logout, string[] delegated, string[] application)
+    {
         var id = Guid.NewGuid();
         var resource = Guid.NewGuid();
         var catalog = Guid.NewGuid();
@@ -37,16 +65,11 @@ public sealed class ConfigurationTests
                 new ApplicationDetails(id, "native", "Native", "Native", "Public", "Active", ["authorization_code"],
                     ["orders.api"], [callback], [logout], true, false, false)),
             var p when p == $"/api/admin/applications/{id}/resource-grants" => Response(HttpStatusCode.OK,
-                new ResourceGrant[] { new(resource, ["orders:order:read"], [], 1) }),
+                new ResourceGrant[] { new(resource, delegated, application, 1) }),
             _ => throw new InvalidOperationException()
         });
         using var http = new HttpClient(handler) { BaseAddress = new Uri(issuer) };
-        Snapshot live = await Inventory.ReadAsync(http, TestContext.Current.CancellationToken);
-        live.Excluded.ShouldContain("application/native");
-        live.Manifest.Applications.ShouldBeEmpty();
-        live.Manifest.Grants.ShouldBeEmpty();
-        live.Manifest.Resources.Single().Scope.ShouldBe("orders.api");
-        live.Observed.ContainsKey("grant/native/orders.api").ShouldBeFalse();
+        return await Inventory.ReadAsync(http, TestContext.Current.CancellationToken);
     }
 
     [Fact]
