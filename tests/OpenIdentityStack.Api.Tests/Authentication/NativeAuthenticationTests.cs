@@ -9,7 +9,12 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using OpenIdentityStack.Api.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OpenIdentityStack.Api.Authorization;
 using OpenIdentityStack.Api.Tests.Fixtures;
@@ -72,6 +77,59 @@ public sealed partial class InteractiveFeaturesTests
         using HttpResponseMessage confirmed = await PostAsync(client, "/Account/Authenticator/Verify", html, ("code", Code(key, -1)));
         confirmed.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         return key;
+    }
+
+    [Fact]
+    public async Task FreshLogin_AcceptsTheFormAfterClearingThePreviousSession()
+    {
+        string email = $"fresh-{Guid.NewGuid():N}@example.test";
+        await fixture.CreateTestUserAsync(email, "Fresh sign-in", this.password);
+        using HttpClient client = fixture.CreateClient(false);
+        await this.StartAsync(client, email, false);
+        string form = await client.GetStringAsync("/Account/Login?fresh=true");
+        using HttpResponseMessage submitted = await PostAsync(client, "/Account/Login", form,
+            ("Email", email), ("Password", this.password));
+        submitted.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+    }
+
+    [Fact]
+    public async Task ProductionLimits_AllowEnrollmentAndRecoveryButStillLimitPasswordAttempts()
+    {
+        IHostEnvironment production = Substitute.For<IHostEnvironment>();
+        production.EnvironmentName.Returns(Environments.Production);
+        await using WebApplicationFactory<Program> host = fixture.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IConfigureOptions<RateLimiterOptions>>();
+                services.AddConfiguredRateLimiting(production);
+            }));
+        using HttpClient client = host.CreateClient(new WebApplicationFactoryClientOptions
+            { AllowAutoRedirect = false, BaseAddress = new Uri(origin) });
+        string email = $"budget-{Guid.NewGuid():N}@example.test";
+        await fixture.CreateTestUserAsync(email, "Production budgets", this.password);
+        const string verify = "/Account/Authenticator/Verify";
+        string key = await this.EnrollAsync(client, email);
+        string challenge = await this.StartAsync(client, email, true);
+        using HttpResponseMessage verified = await PostAsync(client, verify, challenge, ("code", Code(key, 0)));
+        verified.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        string manage = await client.GetStringAsync("/Account/Authenticator");
+        using HttpResponseMessage codes = await PostAsync(client, "/Account/Authenticator", manage,
+            ("operation", "codes"), ("password", this.password));
+        codes.StatusCode.ShouldBe(HttpStatusCode.OK);
+        string recovery = DisplayedKey(await codes.Content.ReadAsStringAsync());
+        using HttpClient other = host.CreateClient(new WebApplicationFactoryClientOptions
+            { AllowAutoRedirect = false, BaseAddress = new Uri(origin) });
+        string next = await this.StartAsync(other, email, true);
+        using HttpResponseMessage replacement = await PostAsync(other, verify, next, ("operation", "recover"), ("code", recovery));
+        replacement.StatusCode.ShouldBe(HttpStatusCode.OK);
+        string setup = await replacement.Content.ReadAsStringAsync();
+        using HttpResponseMessage replaced = await PostAsync(other, verify, setup, ("code", Code(DisplayedKey(setup), 0)));
+        replaced.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        await this.StartAsync(other, email, true);
+        await this.StartAsync(other, email, true);
+        string login = await other.GetStringAsync("/Account/Login");
+        using HttpResponseMessage limited = await PostAsync(other, "/Account/Login", login, ("Email", email), ("Password", this.password));
+        limited.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
     [Fact]
