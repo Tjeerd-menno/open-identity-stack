@@ -161,7 +161,13 @@ export type AccessRequest = {
   isOwn: boolean;
 };
 
+export type OnboardingStatus = { id: string; displayName: string; state: string; expiresAt: string | null };
+
 export type UsersContract = {
+  inviteUser: (data: Pick<CreateUserRequest, 'email' | 'displayName'>) => Promise<OnboardingStatus>;
+  getOnboarding: (userId: string) => Promise<OnboardingStatus>;
+  updateInvitation: (userId: string, operation: 'cancel' | 'resend') => Promise<void>;
+  requirePasswordChange: (userId: string) => Promise<void>;
   getAccessRequests: () => Promise<AccessRequest[]>;
   reviewAccessRequest: (id: string, decision: 'approve' | 'deny') => Promise<void>;
   getUsers: (params?: UserListParams) => Promise<PaginatedResponse<UserListItem>>;
@@ -192,6 +198,10 @@ function normalizeUserRolesResponse(response: { userId?: string; roles?: RoleLis
 
 export function createUsersContract(client: AdminApiClient): UsersContract {
   return {
+    inviteUser: (data) => client.post<OnboardingStatus>('/api/admin/users/invitations', data),
+    getOnboarding: (id) => client.get<OnboardingStatus>(`/api/admin/users/${id}/onboarding`),
+    updateInvitation: (id, operation) => client.post<void>(`/api/admin/users/${id}/invitations/${operation}`),
+    requirePasswordChange: (id) => client.post<void>(`/api/admin/users/${id}/require-password-change`),
     getUsers: (params?: UserListParams) => client.get<PaginatedResponse<UserListItem>>('/api/admin/users', params),
     getUser: (userId) => client.get<User>(`/api/admin/users/${userId}`),
     createUser: (data) => client.post<User>('/api/admin/users', data),

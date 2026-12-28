@@ -226,6 +226,9 @@ public class AppHostFixture : IAsyncLifetime
     internal WebApplicationFactory<Program> WithWebHostBuilder(Action<IWebHostBuilder> configure) =>
         (this.Factory ?? throw new InvalidOperationException("Factory is not initialized.")).WithWebHostBuilder(configure);
 
+    internal IServiceScope CreateScope() =>
+        (this.Factory ?? throw new InvalidOperationException("Factory is not initialized.")).Services.CreateScope();
+
     public async Task ExecuteDbContextAsync(Func<OpenIdentityStackDbContext, Task> operation)
     {
         if (this.Factory is null)

@@ -41,7 +41,10 @@ internal sealed class LocalFactors(OpenIdentityStackDbContext db, IDataProtectio
         });
     }
 
-    internal async Task<(User Account, LocalChallenge Pending, string State)?> ConsumeAsync(HttpContext context, CancellationToken ct)
+    internal const string Invitation = "invitation";
+
+    internal async Task<(User Account, LocalChallenge Pending, string State)?> ConsumeAsync(HttpContext context, CancellationToken ct,
+        bool invitation = false)
     {
         if (context.Request.Cookies[Cookie] is not { Length: 64 } handle) { return null; }
         context.Response.Cookies.Delete(Cookie, new CookieOptions { Path = "/", Secure = true });
@@ -49,10 +52,12 @@ internal sealed class LocalFactors(OpenIdentityStackDbContext db, IDataProtectio
         long now = this.Now;
         LocalChallenge? item = await db.LocalChallenges.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, ct);
         if (item?.ProtectedState is null || item.Created > now || item.Expires <= now ||
-            item.UserId.Value == policy.EmergencyUserId ||
+            (item.Purpose == Invitation) != invitation || item.UserId.Value == policy.EmergencyUserId ||
             await db.LocalChallenges.Where(row => row.Id == id).ExecuteDeleteAsync(ct) != 1) { return null; }
-        User? account = await db.Users.SingleOrDefaultAsync(user => user.Id == item.UserId && user.Status == UserStatus.Active &&
-            user.SecurityVersion == item.SecurityVersion && user.PasswordHash != null, ct);
+        User? account = await db.Users.SingleOrDefaultAsync(user => user.Id == item.UserId &&
+            user.SecurityVersion == item.SecurityVersion && (invitation
+                ? user.Status == UserStatus.PendingVerification && user.PasswordHash == null
+                : user.Status == UserStatus.Active && !user.RequiresPasswordChange && user.PasswordHash != null), ct);
         if (account is null) { return null; }
         try
         {
@@ -63,7 +68,8 @@ internal sealed class LocalFactors(OpenIdentityStackDbContext db, IDataProtectio
         catch (CryptographicException) { return null; }
     }
 
-    internal async Task<bool> VerifyAsync(User user, string protectedSeed, string? code, CancellationToken ct)
+    internal async Task<bool> VerifyAsync(User user, string protectedSeed, string? code, CancellationToken ct,
+        bool invitation = false)
     {
         if (code is not { Length: 6 } || !code.All(char.IsAsciiDigit)) { return false; }
         string seed;
@@ -79,7 +85,8 @@ internal sealed class LocalFactors(OpenIdentityStackDbContext db, IDataProtectio
         // Retain a keyed marker beyond the complete validation window. A unique insert arbitrates replicas.
         string marker = Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(seed), Encoding.UTF8.GetBytes(code)));
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
-        if (!await this.LockOwnerAsync(user, ct) || await db.LocalChallenges.AnyAsync(row => row.Id == marker, ct)) { return false; }
+        if (!await this.LockOwnerAsync(user, ct, invitation ? UserStatus.PendingVerification : UserStatus.Active) ||
+            await db.LocalChallenges.AnyAsync(row => row.Id == marker, ct)) { return false; }
         db.LocalChallenges.Add(new LocalChallenge
         {
             Id = marker, UserId = user.Id, SecurityVersion = user.SecurityVersion, Purpose = "used",
@@ -91,8 +98,8 @@ internal sealed class LocalFactors(OpenIdentityStackDbContext db, IDataProtectio
     }
 
     // Serialize all credential-set decisions for this owner, including when several replicas remove different keys.
-    private async Task<bool> LockOwnerAsync(User user, CancellationToken ct) =>
-        await db.Users.Where(row => row.Id == user.Id && row.Status == UserStatus.Active &&
+    private async Task<bool> LockOwnerAsync(User user, CancellationToken ct, UserStatus status = UserStatus.Active) =>
+        await db.Users.Where(row => row.Id == user.Id && row.Status == status &&
             row.SecurityVersion == user.SecurityVersion && row.CredentialRevision == user.CredentialRevision)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.SecurityVersion, row => row.SecurityVersion), ct) == 1;
 

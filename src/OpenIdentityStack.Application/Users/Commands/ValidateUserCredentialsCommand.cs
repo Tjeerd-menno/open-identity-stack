@@ -24,7 +24,8 @@ public sealed record ValidateUserCredentialsResult(
     UserId UserId,
     string Email,
     string DisplayName,
-    long SecurityVersion = 0);
+    long SecurityVersion = 0,
+    bool RequiresPasswordChange = false);
 
 /// <summary>
 /// Use case interface for validating user credentials.

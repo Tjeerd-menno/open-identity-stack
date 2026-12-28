@@ -92,12 +92,8 @@ public partial class AccountController
         }
     }
 
-    private ViewResult ShowSeed(AccountUser account, string key)
-    {
-        string uri = $"otpauth://totp/OpenIdentityStack:{Uri.EscapeDataString(account.Email)}?secret={key}&issuer=OpenIdentityStack&digits=6&period=30";
-        byte[] qr = PngByteQRCodeHelper.GetQRCode(uri, QRCodeGenerator.ECCLevel.M, 6);
-        return this.View("VerifyFactor", new AuthenticatorSetup(key, Convert.ToBase64String(qr)));
-    }
+    private ViewResult ShowSeed(AccountUser account, string key) =>
+        this.View("VerifyFactor", AuthenticatorSetup.Create(account, key));
 
     [HttpPost("~/Account/Authenticator/Verify")]
     [ValidateAntiForgeryToken, EnableRateLimiting("VerifyFactor"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -148,4 +144,12 @@ public partial class AccountController
 }
 
 public sealed record AuthenticatorSummary(bool Enabled, int Remaining, bool Fresh);
-public sealed record AuthenticatorSetup(string Key, string Qr);
+public sealed record AuthenticatorSetup(string Key, string Qr)
+{
+    internal static AuthenticatorSetup Create(AccountUser account, string key)
+    {
+        string uri = $"otpauth://totp/OpenIdentityStack:{Uri.EscapeDataString(account.Email)}?secret={key}&issuer=OpenIdentityStack&digits=6&period=30";
+        byte[] qr = PngByteQRCodeHelper.GetQRCode(uri, QRCodeGenerator.ECCLevel.M, 6);
+        return new AuthenticatorSetup(key, Convert.ToBase64String(qr));
+    }
+}

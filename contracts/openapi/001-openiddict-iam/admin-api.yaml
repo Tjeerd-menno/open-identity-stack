@@ -284,6 +284,100 @@ paths:
           $ref: '#/components/responses/Conflict'
       x-required-permissions: ['users:write']
 
+  /users/invitations:
+    post:
+      tags: [Users]
+      summary: Invite a new inactive local account
+      operationId: inviteUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationRequest'
+      responses:
+        '200':
+          description: Invitation queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      x-required-permissions: ['users:read', 'users:write']
+
+  /users/{userId}/onboarding:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [Users]
+      summary: Read invitation expiry and password change status
+      operationId: getOnboarding
+      responses:
+        '200':
+          description: Sign-in setup status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      x-required-permissions: ['users:read']
+
+  /users/{userId}/invitations/{operation}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+      - name: operation
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [resend, cancel]
+    post:
+      tags: [Users]
+      summary: Resend or cancel an outstanding invitation
+      operationId: updateInvitation
+      responses:
+        '204':
+          description: Invitation updated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdministrativeApprovalRequired'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      x-required-permissions: ['users:read', 'users:write']
+
+  /users/{userId}/require-password-change:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      tags: [Users]
+      summary: End sessions and require a password change before sign-in
+      operationId: requirePasswordChange
+      responses:
+        '204':
+          description: Password change required
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AdministrativeApprovalRequired'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      x-required-permissions: ['users:read', 'users:reset-password']
+
   /users/{userId}/reset-password:
     parameters:
       - $ref: '#/components/parameters/UserId'
@@ -1832,6 +1926,30 @@ components:
           enum: [Unknown, NewAccountProvisioning]
         isQuarantined:
           type: boolean
+
+    InvitationRequest:
+      type: object
+      required: [email, displayName]
+      properties:
+        email:
+          type: string
+        displayName:
+          type: string
+
+    OnboardingStatus:
+      type: object
+      required: [id, displayName, state, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        state:
+          type: string
+        expiresAt:
+          type: [string, 'null']
+          format: date-time
 
     ResetPasswordRequest:
       type: object

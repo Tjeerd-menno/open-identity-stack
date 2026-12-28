@@ -1,0 +1,30 @@
+@model OpenIdentityStack.Infrastructure.Persistence.AccountAction
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Verify or change email";
+}
+<main class="container">
+    <a href="@Url.Action("Home")">My Account</a>
+    <h1>Verify or change email</h1>
+    <p>Your current address stays in use until you verify the new one. Confirmation signs you out on all devices.</p>
+    @if (ViewData["Enabled"] is false) { <p role="alert">Email delivery is paused. Contact support.</p> }
+    @if (Model is not null)
+    {
+        <p role="status">Verification requested for @Model.Destination. Link expires @DateTimeOffset.FromUnixTimeSeconds(Model.ExpiresAt).ToString("u"). You may resend once per minute.</p>
+    }
+    @if (ViewData["Fresh"] is true)
+    {
+        <form method="post" action="@Url.Action("RequestEmail")">
+            @Html.AntiForgeryToken()
+            <div class="form-group">
+                <label for="address">New address</label>
+                <input type="email" name="address" id="address" value="@Model?.Destination" maxlength="256" required />
+            </div>
+            <button type="submit" class="btn-primary">Send verification link</button>
+        </form>
+    }
+    else
+    {
+        <a href="@Url.Action("Login","Account",new { fresh = true, returnUrl = Url.Action("Email") })">Sign in again to change email</a>
+    }
+</main>

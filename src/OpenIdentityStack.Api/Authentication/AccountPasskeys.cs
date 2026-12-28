@@ -230,7 +230,7 @@ public partial class AccountController
         return settings.IsSuccess && settings.Value.IsLocalDefault;
     }
 
-    private bool Eligible(AccountUser user) => user.Status == UserStatus.Active && (user.HasPassword() || user.IsPasswordless) &&
+    private bool Eligible(AccountUser user) => user.CanAuthenticate() && (user.HasPassword() || user.IsPasswordless) &&
         user.Id.Value != this.administrativeMfa.EmergencyUserId;
 
     private async Task<AccountUser?> CurrentLocalAccountAsync(OpenIdentityStackDbContext db, CancellationToken ct, bool passkey = true)

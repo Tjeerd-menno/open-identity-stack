@@ -6,6 +6,7 @@
     bool passwordless = ViewData["Passwordless"] is true;
 }
 <main class="container">
+    <a href="@Url.Action("Home","MyAccount")">My Account</a>
     <h1>Passkeys</h1>
     <p>@ViewData["Email"]</p>
     <p>Use your device PIN, fingerprint or face to sign in.</p>

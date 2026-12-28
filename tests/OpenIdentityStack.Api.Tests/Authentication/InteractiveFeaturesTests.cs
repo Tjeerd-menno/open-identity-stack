@@ -124,7 +124,7 @@ public sealed partial class InteractiveFeaturesTests(AppHostFixture fixture)
         return client.PostAsync(path, new FormUrlEncodedContent(values));
     }
 
-    private static string Credential(ECDsa key, byte[] id, string handle, string challenge, bool create, bool verified = true, byte counter = 1)
+    internal static string Credential(ECDsa key, byte[] id, string handle, string challenge, bool create, bool verified = true, byte counter = 1)
     {
         byte[] clientData = JsonSerializer.SerializeToUtf8Bytes(new { type = create ? "webauthn.create" : "webauthn.get", challenge, origin });
         byte[] rp = SHA256.HashData(Encoding.UTF8.GetBytes("issuer.example.com"));
@@ -140,7 +140,7 @@ public sealed partial class InteractiveFeaturesTests(AppHostFixture fixture)
             cose.WriteInt32(-2); cose.WriteByteString(point.X!);
             cose.WriteInt32(-3); cose.WriteByteString(point.Y!);
             cose.WriteEndMap();
-            byte[] data = [.. rp, 0x45, 0, 0, 0, 0, .. new byte[16], 0, (byte)id.Length, .. id, .. cose.Encode()];
+            byte[] data = [.. rp, verified ? (byte)0x45 : (byte)0x41, 0, 0, 0, 0, .. new byte[16], 0, (byte)id.Length, .. id, .. cose.Encode()];
             var attestation = new CborWriter();
             attestation.WriteStartMap(3);
             attestation.WriteTextString("fmt"); attestation.WriteTextString("none");

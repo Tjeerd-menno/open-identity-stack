@@ -121,6 +121,7 @@ public sealed partial class DynamicAuthenticationSchemeService : IDynamicAuthent
                     // UserInfo may enrich the principal later. Bind assurance to the subject of this validated ID token.
                     string? acr = context.SecurityToken.Payload.GetValueOrDefault("acr") as string;
                     string? subject = context.SecurityToken.Payload.GetValueOrDefault("sub") as string;
+                    context.Properties.SetString(ExternalIdentityProperties.ValidatedSubject, subject);
                     bool hasAssurance = !string.IsNullOrWhiteSpace(acr) && !string.IsNullOrWhiteSpace(subject);
                     context.Properties.SetString(ExternalIdentityProperties.ValidatedAcr, hasAssurance ? acr : null);
                     context.Properties.SetString(ExternalIdentityProperties.AssuranceSubject, hasAssurance ? subject : null);
@@ -339,6 +340,8 @@ public static class ExternalAuthenticationExtensions
 /// <summary>Protected ticket metadata produced only after upstream token validation.</summary>
 public static class ExternalIdentityProperties
 {
+    public const string LinkIntent = "ois.link_intent";
+    public const string ValidatedSubject = "ois.validated_subject";
     public const string ValidatedAcr = "ois.validated_acr";
     public const string AssuranceSubject = "ois.assurance_subject";
     public const string ValidatedIssuer = "ois.validated_issuer";

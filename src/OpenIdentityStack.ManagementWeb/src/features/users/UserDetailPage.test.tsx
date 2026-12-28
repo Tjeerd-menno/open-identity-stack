@@ -21,6 +21,7 @@ beforeEach(() => {
     modifiedAt: null,
     profile: {},
   });
+  mockApi.users.getOnboarding.mockResolvedValue({ id: 'u1', displayName: 'Ada', state: 'No pending invitation', expiresAt: null });
   mockApi.users.getUserRoles.mockResolvedValue([]);
   mockApi.users.getUserGroups.mockResolvedValue([]);
   mockApi.users.getUserUpstreamIdentities.mockResolvedValue([]);
@@ -38,6 +39,19 @@ function renderDetail(auth = makeAuth()) {
 }
 
 describe('UserDetailPage', () => {
+  it('gates invite control independently of password reset permission', async () => {
+    mockApi.users.getOnboarding.mockResolvedValue({ id: 'u1', displayName: 'Ada', state: 'Pending', expiresAt: '2027-01-02T03:04:00Z' });
+    renderDetail(makeAuth({ permissions: ['users:read', 'users:reset-password'] }));
+    expect(await screen.findByText(/Sign-in setup · Pending/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /resend invitation/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /cancel invitation/i })).not.toBeInTheDocument();
+  });
+
+  it('gates mandatory password change separately from write access', async () => {
+    renderDetail(makeAuth({ permissions: ['users:read', 'users:write'] }));
+    await screen.findByText(/Sign-in setup/);
+    expect(screen.queryByRole('button', { name: /require password change/i })).not.toBeInTheDocument();
+  });
   it('requires an audit reason for temporary access and shows the granted expiry', async () => {
     const user = userEvent.setup();
     const role = { id: 'ops', name: 'ops', displayName: 'Operations', isSystemRole: false, isActive: true, permissions: [] };

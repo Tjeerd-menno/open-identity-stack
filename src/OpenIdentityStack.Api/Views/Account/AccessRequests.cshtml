@@ -4,7 +4,9 @@
     ViewData["Title"] = "Temporary access";
 }
 <main class="container">
+    <a href="@Url.Action("Home","MyAccount")">My Account</a>
     <h1>Temporary access</h1>
+    <p>Request a renewal like any other grant. A reviewer can approve it after the current grant expires. A request never extends current access.</p>
     <p>@Model.Email</p>
     @Html.ValidationSummary(false, "", new { @class = "validation-error" })
     @if (Model.Available.Length > 0)

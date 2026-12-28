@@ -19,6 +19,7 @@
         <h1>OpenIdentityStack</h1>
     </div>
 
+    <p><a href="@Url.Action("Home","MyAccount")">My Account</a></p>
     @if (!ViewData.ModelState.IsValid)
     {
         <div class="validation-summary">
@@ -51,6 +52,7 @@
 
     @if (isLocalDefault || localFallbackEnabled)
     {
+        <p><a href="@Url.Action("Recover","MyAccount")">Forgot your password?</a></p>
         <!-- Local login form -->
         <form method="post" asp-action="Login" asp-controller="Account">
             <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />

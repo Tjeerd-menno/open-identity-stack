@@ -42,7 +42,7 @@ public class AuthorizationController : Controller
     private const string consentActionField = "consent_action";
     private const string consentTicketField = "consent_ticket";
     private const string consentAuthorizationIdItemKey = "OpenIdentityStack.ConsentAuthorizationId";
-    private const string consentedClaimsProperty = "OpenIdentityStack.ConsentedClaims";
+    internal const string ConsentedClaimsProperty = "OpenIdentityStack.ConsentedClaims";
 
     private readonly IOpenIddictApplicationManager applicationManager;
     private readonly IOpenIddictAuthorizationManager authorizationManager;
@@ -390,7 +390,7 @@ public class AuthorizationController : Controller
         {
             System.Collections.Immutable.ImmutableDictionary<string, JsonElement> properties = await this.authorizationManager
                 .GetPropertiesAsync(authorization, cancellationToken);
-            if (!properties.TryGetValue(consentedClaimsProperty, out JsonElement consentedClaims)
+            if (!properties.TryGetValue(ConsentedClaimsProperty, out JsonElement consentedClaims)
                 || consentedClaims.ValueKind != JsonValueKind.Array)
             {
                 continue;
@@ -429,7 +429,7 @@ public class AuthorizationController : Controller
         };
         descriptor.Scopes.UnionWith(request.GetScopes());
         using var claimsDocument = JsonDocument.Parse(JsonSerializer.Serialize(GetRequestedConsentClaims(request)));
-        descriptor.Properties[consentedClaimsProperty] = claimsDocument.RootElement.Clone();
+        descriptor.Properties[ConsentedClaimsProperty] = claimsDocument.RootElement.Clone();
 
         object authorization = await this.authorizationManager.CreateAsync(descriptor, cancellationToken);
         string? authorizationId = await this.authorizationManager.GetIdAsync(authorization, cancellationToken);

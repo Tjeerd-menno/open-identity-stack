@@ -1,3 +1,4 @@
+import { OnboardingActions } from './OnboardingActions';
 import { DetailPlaceholder, FieldPlaceholder, RowPlaceholders } from '@/components/Loading';
 import { Modal } from '@/components/Modal';
 import { ActionIcon, Box, Button, Group, PasswordInput, Select, Skeleton, Stack, Tabs, Text, TextInput } from '@mantine/core';
@@ -202,6 +203,7 @@ function UserDetailView(props: UserDetailViewProps) {
         badge={<StatusBadge status={user.status} />}
         actions={<UserHeaderActions {...props} canToggleStatus={canToggleStatus} />}
       />
+      <OnboardingActions user={user} />
       <UserDetailTabs {...props} />
       {props.resetOpened && <ResetPasswordModal userId={props.userId} userName={user.displayName} onClose={props.onCloseReset} />}
     </div>

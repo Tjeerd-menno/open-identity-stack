@@ -9,7 +9,7 @@ Use a browser supporting WebAuthn JSON conversion and a device supporting discov
 3. In a separate private window, choose **Sign in with a passkey** and verify your identity on the device.
 4. To revoke a credential, expand its entry, confirm as above and choose **Remove this passkey**. Remove the saved copy from your password manager separately.
 
-The server stores the public credential and its authentication counter. Challenges expire after three minutes and are consumed once. Credentials are bound to the account security version. A version change, including a password reset, requires fresh enrollment. You can remove inactive entries from the same page. Removing a passkey does not terminate existing sessions. Use session revocation when needed.
+The server stores the public credential and its authentication counter. Challenges expire after three minutes and are consumed once. Credentials are bound to the account security version. Administrative password resets retire existing enrollment. [My Account](my-account.md) password changes, mailbox recovery and email changes carry active passkeys forward while ending sessions. A passkey baseline requires [invited users](my-account.md#complete-an-invitation) to verify a new passkey before activation. Retired keys stay inactive. You can remove inactive entries from the same page. Removing a passkey does not terminate existing sessions. Use session revocation when needed.
 
 ## Remove the password
 

@@ -27,7 +27,7 @@ namespace OpenIdentityStack.Api.Tests.Authentication;
 public sealed partial class InteractiveFeaturesTests
 {
     // Independent fixture authenticator for the 30-second six-digit provisioning URI.
-    private static string Code(string key, int offset)
+    internal static string Code(string key, int offset)
     {
         const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
         byte[] secret = new byte[key.Length * 5 / 8];
@@ -49,7 +49,7 @@ public sealed partial class InteractiveFeaturesTests
         return (number % 1000000).ToString("D6", CultureInfo.InvariantCulture);
     }
 
-    private static string DisplayedKey(string html) => Regex.Match(html, "<code>([A-Z0-9]+)</code>",
+    internal static string DisplayedKey(string html) => Regex.Match(html, "<code>([A-Z0-9]+)</code>",
         RegexOptions.None, TimeSpan.FromSeconds(1)).Groups[1].Value;
 
     private async Task<string> StartAsync(HttpClient client, string email, bool factor)
@@ -334,6 +334,11 @@ public sealed partial class InteractiveFeaturesTests
         (await PostAsync(fresh, "/Account/Passkeys/RemovePassword", page)).StatusCode.ShouldBe(HttpStatusCode.Redirect);
         (await owner.GetAsync("/Account/Passkeys")).StatusCode.ShouldBe(HttpStatusCode.Redirect);
         using HttpClient previous = fixture.CreateClient(false);
+        using HttpResponseMessage request = await PostAsync(previous, "/Account/Recover",
+            await previous.GetStringAsync("/Account/Recover"), ("address", email));
+        (await request.Content.ReadAsStringAsync()).ShouldContain("If this address is eligible");
+        await fixture.ExecuteDbContextAsync(async db =>
+            (await db.AccountActions.AnyAsync(a => a.UserId == new UserId(ownerId))).ShouldBeFalse());
         (await PostAsync(previous, "/Account/Login", await previous.GetStringAsync("/Account/Login"),
             ("Email", email), ("Password", this.password))).StatusCode.ShouldBe(HttpStatusCode.OK);
 
@@ -347,6 +352,11 @@ public sealed partial class InteractiveFeaturesTests
         HumanAdministrativeSession session = await HumanAdministrativeSession.SignInAsync(fixture, email, "",
             [Permissions.Sessions.Revoke, Permissions.Users.ResetAuthenticator], admin,
             signIn: (browser, form, url) => AssertAsync(browser, form, url));
+        string profile = await admin.GetStringAsync("/Account");
+        profile.ShouldContain("Local account");
+        profile.ShouldContain("Save profile");
+        profile.ShouldNotContain("Change password");
+        profile.ShouldContain("Passkeys");
         string targetEmail = $"target-{Guid.NewGuid():N}@example.test";
         Guid target = await fixture.CreateTestUserAsync(targetEmail, "Operator", this.password);
         using HttpClient operatorClient = fixture.CreateClient(false);

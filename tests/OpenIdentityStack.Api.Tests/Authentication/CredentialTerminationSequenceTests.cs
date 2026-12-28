@@ -25,6 +25,7 @@ public sealed class CredentialTerminationSequenceTests(AppHostFixture fixture)
     [InlineData("revoke")]
     [InlineData("revoke-all")]
     [InlineData("reset")]
+    [InlineData("recover")]
     [InlineData("disable")]
     [InlineData("delete-session")]
     [InlineData("form-logout")]
@@ -132,6 +133,7 @@ public sealed class CredentialTerminationSequenceTests(AppHostFixture fixture)
             {
                 "revoke" => await admin.DeleteAsync($"/api/admin/sessions/{sessionId}"),
                 "revoke-all" => await admin.DeleteAsync($"/api/admin/users/{userId}/sessions"),
+                "recover" => await this.RecoverPasswordAsync(userId, email),
                 "reset" => await admin.PostAsJsonAsync($"/api/admin/users/{userId}/reset-password", new { NewPassword = "ChangedPassword123!@#" }),
                 "disable" => await admin.PostAsJsonAsync($"/api/admin/users/{userId}/disable", new { Reason = "Credential termination test" }),
                 "oidc-logout" => await browser.PostAsync("/connect/logout", new FormUrlEncodedContent(new Dictionary<string, string>
@@ -165,7 +167,7 @@ public sealed class CredentialTerminationSequenceTests(AppHostFixture fixture)
         using HttpClient otherBearer = fixture.CreateClient(allowAutoRedirect: false);
         otherBearer.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherAccessToken);
         using HttpResponseMessage otherAccess = await otherBearer.GetAsync("/api/me");
-        otherAccess.StatusCode.ShouldBe(operation is "revoke-all" or "reset" or "disable"
+        otherAccess.StatusCode.ShouldBe(operation is "revoke-all" or "reset" or "recover" or "disable"
             ? HttpStatusCode.Unauthorized : HttpStatusCode.Forbidden);
         using HttpResponseMessage machineAccess = await admin.GetAsync("/api/me");
         machineAccess.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -203,6 +205,17 @@ public sealed class CredentialTerminationSequenceTests(AppHostFixture fixture)
         using HttpResponseMessage silent = await stolenCookie.GetAsync(await BuildAuthorizeUrlAsync(clientId, "none"));
         silent.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         QueryHelpers.ParseQuery(silent.Headers.Location!.Query)["error"].ToString().ShouldBe("login_required");
+    }
+
+    private async Task<HttpResponseMessage> RecoverPasswordAsync(Guid owner, string address)
+    {
+        using HttpClient client = fixture.CreateClient(false);
+        using HttpResponseMessage request = await MyAccountTests.PostAsync(client, "/Account/Recover",
+            await client.GetStringAsync("/Account/Recover"), ("address", address));
+        request.StatusCode.ShouldBe(HttpStatusCode.OK);
+        string code = await MyAccountTests.LinkAsync(fixture, owner, Infrastructure.Persistence.AccountPurpose.Recovery);
+        return await MyAccountTests.PostAsync(client, "/Account/Reset", await client.GetStringAsync("/Account/Reset"),
+            ("code", code), ("password", "ChangedPassword123!@#"));
     }
 
     private static async Task LoginAsync(HttpClient browser, string email)

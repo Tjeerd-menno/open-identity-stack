@@ -54,7 +54,7 @@ internal sealed partial class AccessMailSettings
         foreach (var row in rows)
         {
             AccessRequestEmail item = row.Item;
-            string kind = item.TemplateTestKind is not null ? $"Template test ({item.TemplateTestKind})" :
+            string kind = item.AccountMail ? "Account security" : item.TemplateTestKind is not null ? $"Template test ({item.TemplateTestKind})" :
                 item.RequestId is null ? "Test email" : item.Administrator.Length > 0 ? "New request" :
                 row.Approved == true ? "Request approved" : "Request denied";
             string address = item.Administrator.Length > 0 ? item.Administrator : item.Recipient ?? row.Email ?? "Unavailable";
@@ -71,7 +71,7 @@ internal sealed partial class AccessMailSettings
         value.HasValue ? DateTimeOffset.FromUnixTimeSeconds(value.Value) : null;
 
     private static bool Eligible(AccessRequestEmail item, AccessMailOptions options) =>
-        item.Status == "failed" && (item.RequestId is null || options.Enabled) &&
+        item.Status == "failed" && ((item.RequestId is null && !item.AccountMail) || options.Enabled) &&
         (item.Administrator.Length == 0 || options.Administrators.Contains(item.Administrator, StringComparer.OrdinalIgnoreCase));
 
     public async Task<Result> RetryAsync(Guid id, int failures, CancellationToken ct)

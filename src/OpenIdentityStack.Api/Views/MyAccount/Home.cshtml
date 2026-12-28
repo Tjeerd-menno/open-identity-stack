@@ -1,0 +1,58 @@
+@model OpenIdentityStack.Api.Authentication.AccountProfile
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "My Account";
+}
+<main class="container">
+    <h1>My Account</h1>
+    <p>@Model.Source</p>
+    <p>@Model.Email · @(Model.Verified ? "Verified" : "Unverified")</p>
+    <nav aria-label="Account settings">
+        <ul>
+            <li><a href="#profile">Profile</a></li>
+            <li><a href="@Url.Action("Sessions")">Sessions and activity</a></li>
+            <li><a href="@Url.Action("Access")">Roles and application consent</a></li>
+            <li><a href="@Url.Action("Connections")">Connected identities</a></li>
+            @if (Model.Local)
+            {
+                <li><a href="@Url.Action("Email")">Verify or change email</a></li>
+                @if (Model.HasPassword)
+                {
+                    <li><a href="@Url.Action("Password")">Change password</a></li>
+                    <li><a href="@Url.Action("Authenticator","Account")">Authenticator and recovery codes</a></li>
+                }
+                <li><a href="@Url.Action("Passkeys","Account")">Passkeys</a></li>
+            }
+            <li><a href="@Url.Action("AccessRequests","Account")">Request access and view decisions</a></li>
+        </ul>
+    </nav>
+    <h2 id="profile">Profile</h2>
+    <p role="status">@TempData["Status"]</p>
+    @if (!Model.Local)
+    {
+        <p>These details are read-only. Contact your identity provider to change them.</p>
+    }
+    <form method="post" action="@Url.Action("SaveProfile")">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="revision" value="@Model.Revision" />
+        <fieldset disabled="@(!Model.Local)">
+            <legend>Display name and preferences</legend>
+            <div class="form-group">
+                <label for="displayName">Display name</label>
+                <input type="text" id="displayName" name="displayName" value="@Model.DisplayName" required maxlength="256" aria-describedby="name-error" />
+                <span id="name-error" role="alert">@Html.ValidationMessage("displayName")</span>
+            </div>
+            <div class="form-group">
+                <label for="locale">Language (for example nl-NL)</label>
+                <input type="text" id="locale" name="locale" value="@Model.Locale" maxlength="35" aria-describedby="locale-error" />
+                <span id="locale-error" role="alert">@Html.ValidationMessage("locale")</span>
+            </div>
+            <div class="form-group">
+                <label for="zoneInfo">Time zone (for example Europe/Amsterdam)</label>
+                <input type="text" id="zoneInfo" name="zoneInfo" value="@Model.ZoneInfo" maxlength="128" aria-describedby="zone-error" />
+                <span id="zone-error" role="alert">@Html.ValidationMessage("zoneInfo")</span>
+            </div>
+            @if (Model.Local) { <button type="submit" class="btn-primary">Save profile</button> }
+        </fieldset>
+    </form>
+</main>

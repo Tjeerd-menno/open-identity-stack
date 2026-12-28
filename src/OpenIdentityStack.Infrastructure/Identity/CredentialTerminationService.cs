@@ -94,6 +94,11 @@ public sealed class CredentialTerminationService : ICredentialTerminationService
                 .ToListAsync(cancellationToken);
 
             user.AdvanceSecurityVersion(this.dateTimeProvider);
+            // Personal session termination must not lock out a passkey user.
+            if (actorId == userId.Value.ToString())
+            {
+                await AccountCredentialChanges.PreserveFactorsAsync(this.dbContext, user, cancellationToken);
+            }
             int terminated = 0;
             foreach (UserSession session in sessions)
             {

@@ -1,0 +1,17 @@
+@model OpenIdentityStack.Api.Authentication.LinkConfirmation
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Confirm identity";
+}
+<main class="container">
+    <h1>Connect @Model.Name?</h1>
+    <p>Signing in with this identity will give access to your account.</p>
+    <p>Issuer · @Model.Issuer</p>
+    <p>Subject · @Model.Subject</p>
+    <form method="post" action="@Url.Action("ConfirmLink")">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="revision" value="@Model.Intent" />
+        <button type="submit" class="btn-primary" name="decision" value="confirm">Connect identity</button>
+        <button type="submit" name="decision" value="cancel">Cancel</button>
+    </form>
+</main>

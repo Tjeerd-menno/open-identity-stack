@@ -37,6 +37,7 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
     /// </summary>
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
 
+    public DbSet<AccountAction> AccountActions => this.Set<AccountAction>();
     public DbSet<User> Users => this.Set<User>();
     public DbSet<RoleAccessRequest> RoleAccessRequests => this.Set<RoleAccessRequest>();
     internal DbSet<OpenIdentityStack.Infrastructure.Identity.AccessMailOptions> AccessMailSettings =>
@@ -84,6 +85,26 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
         return await this.SaveWithAuthorityFenceAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
+    public async Task<bool> HasIdentityConflictAsync(
+        UpstreamProviderId providerId, string issuer, string subject, CancellationToken cancellationToken)
+    {
+        if (this.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Identity confirmation requires a transaction through commit.");
+        }
+
+        // SQLite already serializes writers at BeginTransaction. On PostgreSQL, lock the
+        // shared identity before reading, even if neither registration has a link yet.
+        // Hash collisions only serialize unrelated checks. Compare the full values below.
+        if (this.Database.IsNpgsql())
+        {
+            await this.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock(hashtext({issuer}), hashtext({subject}))", cancellationToken);
+        }
+        return await this.Users.AnyAsync(account => account.UpstreamIdentities.Any(identity =>
+            identity.SubjectId == subject && (identity.ProviderId == providerId || identity.Issuer == issuer)), cancellationToken);
+    }
+
     private async Task LockLinkedProvidersAsync(CancellationToken cancellationToken)
     {
         // Every insertion, including legacy/raw domain links, locks the provider in the same save.
@@ -102,6 +123,13 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<AccountAction>(action =>
+        {
+            action.HasKey(a => new { a.UserId, a.Purpose });
+            action.HasIndex(a => a.Revision).IsUnique();
+            action.Property(a => a.Revision).IsConcurrencyToken();
+            action.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
         modelBuilder.Entity<RoleAssignment>().HasQueryFilter(assignment =>
             assignment.ExpiresAtUnixSeconds == null || assignment.ExpiresAtUnixSeconds > this.CurrentUnixSeconds);
         modelBuilder.Entity<RoleAssignment>().Property(assignment => assignment.ExpiresAtUnixSeconds).IsConcurrencyToken();

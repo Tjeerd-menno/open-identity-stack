@@ -4,7 +4,7 @@
 
 1. Back up the database and Data Protection keys. Run the normal database migrator through `20261228182339_NativeLocalAuthentication` before updating the API. It adds session evidence, the passwordless flag, relying party metadata and tables for challenges and recovery verifiers. Existing users retain their credentials. All replicas need the same Data Protection key ring and application name. Protect the ring separately at rest and synchronize replica clocks.
 2. Keep the existing certificate-based [emergency administrator](administrator-mfa.md#bootstrap-and-emergency-access) available and test it separately. Choose local authentication as the default for routine local sign-in. Use the same public HTTPS origin on every replica. Preserve the host and scheme through trusted proxies.
-3. Enroll factors **before** tightening the baseline. A user without a qualifying factor cannot start an ordinary session under a strict baseline. A password baseline with application-specific requirements supports staged rollout and enrollment. Test the enrollment page on the issuer before enforcement.
+3. Enroll factors **before** tightening the baseline. A user without a qualifying factor cannot start an ordinary session under a strict baseline. A password baseline with application-specific requirements supports staged rollout and enrollment. Test the enrollment page on the issuer before enforcement. New users can complete [invitation setup](my-account.md#complete-an-invitation) under any baseline without an existing session.
 4. Configure the API, restart all replicas together and verify each client. The following example permits password sign-in for ordinary clients, requires MFA for `payroll` and requires a user-verified passkey for `operations`.
 
 ```json
@@ -36,7 +36,7 @@ ASP.NET Core Identity validates the six-digit RFC 6238 codes with 30-second peri
 
 ## Lost authenticator
 
-Enter the password with the authenticator option selected. Under **Lost your authenticator?** enter one unused code. The resulting three-minute browser challenge can only replace the authenticator. It has no authenticated principal, token privileges or approval rights. Cancellation or timeout leaves the old factor active and the redeemed code spent. Confirm the new seed, sign in again and issue a new recovery set. Replacement retires the old seed, previous codes and prior sessions. Removal is blocked when it would leave a required factor unavailable.
+If you also forgot the password, first complete [mailbox recovery](my-account.md#password-and-recovery). It preserves the authenticator and unused offline codes. Enter the password with the authenticator option selected. Under **Lost your authenticator?** enter one unused code. The resulting three-minute browser challenge can only replace the authenticator. It has no authenticated principal, token privileges or approval rights. Cancellation or timeout leaves the old factor active and the redeemed code spent. Confirm the new seed, sign in again and issue a new recovery set. Replacement retires the old seed, previous codes and prior sessions. Removal is blocked when it would leave a required factor unavailable.
 
 If no codes remain, an independent administrator verifies ownership out of band. The Admin API client must have the `users:reset-authenticator` permission in its ceiling. The approving human must hold the unrestricted grant, have authenticated within five minutes and acknowledge the operation. Self-approval and the emergency target are excluded. Use a short ticket reference as the reason.
 
