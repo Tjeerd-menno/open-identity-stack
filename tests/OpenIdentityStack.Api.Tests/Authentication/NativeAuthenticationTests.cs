@@ -19,6 +19,8 @@ using Microsoft.Extensions.DependencyInjection;
 using OpenIdentityStack.Api.Authorization;
 using OpenIdentityStack.Api.Tests.Fixtures;
 using OpenIdentityStack.Application.Authorization;
+using OpenIdentityStack.Application.Abstractions;
+using OpenIdentityStack.Infrastructure.Persistence;
 
 namespace OpenIdentityStack.Api.Tests.Authentication;
 
@@ -77,6 +79,33 @@ public sealed partial class InteractiveFeaturesTests
         using HttpResponseMessage confirmed = await PostAsync(client, "/Account/Authenticator/Verify", html, ("code", Code(key, -1)));
         confirmed.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         return key;
+    }
+
+    [Fact]
+    public async Task AssistedRecovery_StaleAuthorityRollsBackReplacement()
+    {
+        var owner = new UserId(await fixture.CreateTestUserAsync($"assisted-{Guid.NewGuid():N}@example.test", "Operator", this.password));
+        await using WebApplicationFactory<Program> host = fixture.WithWebHostBuilder(_ => { });
+        using IServiceScope scope = host.Services.CreateScope();
+        OpenIdentityStackDbContext db = scope.ServiceProvider.GetRequiredService<OpenIdentityStackDbContext>();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string original = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        db.FactorRecoveryCodes.Add(new FactorRecoveryCode { Id = original, UserId = owner, SecurityVersion = 1 });
+        await db.SaveChangesAsync(ct);
+        await scope.ServiceProvider.GetRequiredService<IAdministrativeAuthoritySnapshot>().CaptureAsync(ct);
+        await fixture.CreateTestRoleAsync($"changed-{Guid.NewGuid():N}");
+        await using (Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx = await db.Database.BeginTransactionAsync(ct))
+        {
+            await db.FactorRecoveryCodes.Where(row => row.UserId == owner).ExecuteDeleteAsync(ct);
+            db.LocalChallenges.Add(new LocalChallenge
+            {
+                Id = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), UserId = owner,
+                SecurityVersion = 1, Purpose = "assisted", Created = 1, Expires = 301
+            });
+            await Should.ThrowAsync<DbUpdateConcurrencyException>(() => db.SaveChangesAsync(ct));
+        }
+        (await db.FactorRecoveryCodes.AnyAsync(row => row.Id == original, ct)).ShouldBeTrue();
+        (await db.LocalChallenges.AnyAsync(row => row.UserId == owner, ct)).ShouldBeFalse();
     }
 
     [Fact]
