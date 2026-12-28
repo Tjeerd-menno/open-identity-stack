@@ -13,49 +13,21 @@ internal static class Validation
         Dictionary<string, Catalog> catalogs = Index(model.Namespaces, c => c.Id, "$.namespaces");
         foreach ((int i, Catalog catalog) in model.Namespaces.Index())
         {
-            string path = $"$.namespaces[{i}]";
-            Label(catalog.DisplayName, path, 120);
-            Check(catalog.Id != ProtectedResource.PlatformNamespace, path + ".id", "reserved namespace.");
-            Index(catalog.Permissions, p => p.Key, path + ".permissions");
-            foreach ((int j, Permission permission) in catalog.Permissions.Index())
-            {
-                string entry = $"{path}.permissions[{j}]";
-                Label(permission.DisplayName, entry, 120);
-                Check(!permission.Key.Any(char.IsControl), entry + ".key", "invalid permission.");
-                permissions.Add($"{catalog.Id}:{permission.Key}");
-            }
-
-            Array.Sort(catalog.Permissions, (left, right) => string.CompareOrdinal(left.Key, right.Key));
-            var manifest = new PermissionManifestDocument("1.0.0", new(catalog.Id, catalog.DisplayName, null, catalog.Version),
-                catalog.Permissions.Select(p => new PermissionManifestPermissionDeclaration(p.Key, p.DisplayName, null, null)).ToArray());
-            SharedKernel.Result result = ApplicationPermissionManifestValidator.Validate(manifest, null);
-            if (result.IsFailure)
-            {
-                string field = result.Error == ApplicationPermissionManifestValidator.ApplicationIdInvalid ? ".id"
-                    : result.Error == ApplicationPermissionManifestValidator.ApplicationVersionInvalid ? ".version" : ".permissions";
-                throw new ConfigurationException($"{path}{field} {result.Error.Description}");
-            }
-            Check(catalog.Version.Length <= 255 && !catalog.Id.Any(char.IsControl) && !catalog.Version.Any(char.IsControl), path, "invalid identifier or version.");
+            ValidateCatalog(catalog, $"$.namespaces[{i}]");
+            foreach (Permission permission in catalog.Permissions) { permissions.Add($"{catalog.Id}:{permission.Key}"); }
         }
 
         Dictionary<string, Resource> resources = Index(model.Resources, r => r.Scope, "$.resources");
         Index(model.Resources, r => r.Audience, "$.resources");
         foreach ((int i, Resource resource) in model.Resources.Index())
         {
-            string path = $"$.resources[{i}]";
-            Label(resource.DisplayName, path, 200);
-            Set(resource.PermissionNamespaces, path + ".permissionNamespaces", catalogs.ContainsKey);
-            Check(ProtectedResource.Create(resource.Audience, resource.Scope, resource.DisplayName, resource.PermissionNamespaces).IsSuccess
-                && !resource.Audience.Contains('?') && !resource.Audience.Contains('@') && !resource.Audience.Any(char.IsWhiteSpace), path, "invalid or administrative resource.");
+            ValidateResource(resource, $"$.resources[{i}]", catalogs);
         }
 
         Index(model.Roles, r => r.Name, "$.roles");
         foreach ((int i, BusinessRole role) in model.Roles.Index())
         {
-            string path = $"$.roles[{i}]";
-            Label(role.DisplayName, path, 120);
-            Check(Identifier(role.Name) && !role.Name.Any(char.IsAsciiLetterUpper), path + ".name", "expected a lowercase role name.");
-            Set(role.Permissions, path + ".permissions", permissions.Contains);
+            ValidateBusinessRole(role, $"$.roles[{i}]", permissions);
         }
 
         Dictionary<string, Client> clients = Index(model.Applications, a => a.ClientId, "$.applications");
@@ -81,6 +53,46 @@ internal static class Validation
             Applications = model.Applications.OrderBy(a => a.ClientId, StringComparer.Ordinal).ToArray(),
             Grants = model.Grants.OrderBy(g => g.ClientId, StringComparer.Ordinal).ThenBy(g => g.Scope, StringComparer.Ordinal).ToArray()
         };
+    }
+
+    internal static void ValidateCatalog(Catalog catalog, string path)
+    {
+        Label(catalog.DisplayName, path, 120);
+        Check(catalog.Id != ProtectedResource.PlatformNamespace, path + ".id", "reserved namespace.");
+        Index(catalog.Permissions, p => p.Key, path + ".permissions");
+        foreach ((int j, Permission permission) in catalog.Permissions.Index())
+        {
+            string entry = $"{path}.permissions[{j}]";
+            Label(permission.DisplayName, entry, 120);
+            Check(!permission.Key.Any(char.IsControl), entry + ".key", "invalid permission.");
+        }
+
+        Array.Sort(catalog.Permissions, (left, right) => string.CompareOrdinal(left.Key, right.Key));
+        var manifest = new PermissionManifestDocument("1.0.0", new(catalog.Id, catalog.DisplayName, null, catalog.Version),
+            catalog.Permissions.Select(p => new PermissionManifestPermissionDeclaration(p.Key, p.DisplayName, null, null)).ToArray());
+        SharedKernel.Result result = ApplicationPermissionManifestValidator.Validate(manifest, null);
+        if (result.IsFailure)
+        {
+            string field = result.Error == ApplicationPermissionManifestValidator.ApplicationIdInvalid ? ".id"
+                : result.Error == ApplicationPermissionManifestValidator.ApplicationVersionInvalid ? ".version" : ".permissions";
+            throw new ConfigurationException($"{path}{field} {result.Error.Description}");
+        }
+        Check(catalog.Version.Length <= 255 && !catalog.Id.Any(char.IsControl) && !catalog.Version.Any(char.IsControl), path, "invalid identifier or version.");
+    }
+
+    internal static void ValidateResource(Resource resource, string path, Dictionary<string, Catalog> catalogs)
+    {
+        Label(resource.DisplayName, path, 200);
+        Set(resource.PermissionNamespaces, path + ".permissionNamespaces", catalogs.ContainsKey);
+        Check(ProtectedResource.Create(resource.Audience, resource.Scope, resource.DisplayName, resource.PermissionNamespaces).IsSuccess
+            && !resource.Audience.Contains('?') && !resource.Audience.Contains('@') && !resource.Audience.Any(char.IsWhiteSpace), path, "invalid or administrative resource.");
+    }
+
+    internal static void ValidateBusinessRole(BusinessRole role, string path, HashSet<string> permissions)
+    {
+        Label(role.DisplayName, path, 120);
+        Check(Identifier(role.Name) && !role.Name.Any(char.IsAsciiLetterUpper), path + ".name", "expected a lowercase role name.");
+        Set(role.Permissions, path + ".permissions", permissions.Contains);
     }
 
     internal static void ValidateGrant(Grant grant, string path, Client client, Resource resource, HashSet<string> permissions)

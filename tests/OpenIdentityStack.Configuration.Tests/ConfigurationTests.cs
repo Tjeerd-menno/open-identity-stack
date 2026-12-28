@@ -45,7 +45,32 @@ public sealed class ConfigurationTests
         plan.Steps.Single(step => step.Key == key).Action.ShouldBe("protected");
     }
 
-    private static async Task<Snapshot> NativeInventoryAsync(string callback, string logout, string[] delegated, string[] application)
+    [Fact]
+    public async Task Inventory_ExcludesSpaceDelimitedRolesAndRetainsPortableRoles()
+    {
+        Snapshot live = await NativeInventoryAsync("https://example.test/callback", "https://example.test/logout", ["orders:order:read"], []);
+        live.Excluded.ShouldContain("role/support team");
+        live.Manifest.Roles.Single().Name.ShouldBe("support");
+        live.Manifest.Grants.Single().Scope.ShouldBe("orders.api");
+    }
+
+    [Fact]
+    public async Task Inventory_ReservesDependenciesOfDisabledNamespaces()
+    {
+        Snapshot live = await NativeInventoryAsync("https://example.test/callback", "https://example.test/logout", ["orders:order:read"], [], "Disabled");
+        live.Excluded.ShouldContain("namespace/orders");
+        live.Excluded.ShouldContain("resource/orders.api");
+        live.Excluded.ShouldContain("application/native");
+        live.Excluded.ShouldContain("grant/native/orders.api");
+        live.Manifest.Namespaces.ShouldBeEmpty();
+        live.Manifest.Resources.ShouldBeEmpty();
+        live.Manifest.Applications.ShouldBeEmpty();
+        live.Manifest.Grants.ShouldBeEmpty();
+        live.Manifest.Roles.Single().Name.ShouldBe("support");
+    }
+
+    private static async Task<Snapshot> NativeInventoryAsync(string callback, string logout, string[] delegated, string[] application,
+        string catalogStatus = "Active")
     {
         var id = Guid.NewGuid();
         var resource = Guid.NewGuid();
@@ -56,10 +81,11 @@ public sealed class ConfigurationTests
             "/api/admin/application-permissions/applications" => Response(HttpStatusCode.OK,
                 new PagedResult<RegisteredApplication>([new(catalog, "orders", "Orders")], 25, 1, 1, 1)),
             var p when p == $"/api/admin/application-permissions/applications/{catalog}" => Response(HttpStatusCode.OK,
-                new RegistrationDetails(catalog, "orders", "Orders", "1.0.0", "Active", 1, [new("order:read", "Read")])),
+                new RegistrationDetails(catalog, "orders", "Orders", "1.0.0", catalogStatus, 1, [new("order:read", "Read")])),
             "/api/admin/applications/resources" => Response(HttpStatusCode.OK, new ProtectedResource[]
                 { new(resource, "urn:example:orders", "orders.api", "Orders", ["orders"], true, false, 1) }),
-            "/api/admin/roles" => Response(HttpStatusCode.OK, new PagedResult<Role>([], 25, 1, 0, 0)),
+            "/api/admin/roles" => Response(HttpStatusCode.OK, new PagedResult<Role>([
+                new(Guid.NewGuid(), "support team", "Support team", [], true), new(Guid.NewGuid(), "support", "Support", [], true)], 25, 1, 2, 1)),
             "/api/admin/applications" => Response(HttpStatusCode.OK, new PagedResult<ApplicationSummary>([native], 25, 1, 1, 1)),
             var p when p == $"/api/admin/applications/{id}" => Response(HttpStatusCode.OK,
                 new ApplicationDetails(id, "native", "Native", "Native", "Public", "Active", ["authorization_code"],
