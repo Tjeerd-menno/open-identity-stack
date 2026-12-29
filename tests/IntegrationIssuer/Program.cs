@@ -47,7 +47,32 @@ await seeder.CreateServiceAccountAsync("sample-worker", Secret("WORKER"), scopes
 await seeder.CreatePublicClientAsync("sample-spa", "Integration sample", ["https://localhost:7443/callback", "https://localhost:7443/silent"],
     ["https://localhost:7443/"], ["openid", .. scopes]);
 Guid user = await seeder.CreateTestUserAsync("reader@example.test", "Sample reader", Secret("PASSWORD"));
+foreach (string name in new[] { "profile", "factor", "passkey" })
+{
+    await seeder.CreateTestUserAsync($"{name}@example.test", "Account " + name, Secret("PASSWORD"));
+}
 var clock = new DateTimeProvider();
+Guid onboarding = await seeder.CreateTestUserAsync("setup@example.test", "First sign-in", Secret("PASSWORD"));
+OpenIdentityStack.Domain.Users.User pending = await db.Users.SingleAsync(u => u.Id == new UserId(onboarding));
+if (pending.RequirePasswordChange(clock).IsFailure) { throw new InvalidOperationException("Failed to require first sign-in setup."); }
+
+await seeder.CreateServiceAccountAsync("inventory", Secret("INVENTORY"), ["ois.admin"]);
+OpenIdentityStack.Domain.Applications.Application inventory = await db.Applications.SingleAsync(a => a.ClientId == "inventory");
+db.ProtectedResources.Add(ProtectedResource.CreateAdministrative());
+db.ClientResourceGrants.Add(ClientResourceGrant.Create(inventory.Id, ProtectedResource.AdministrativeResourceId, [],
+    ["applications:read", "application-permissions:read", "roles:read"]).Value);
+
+await seeder.CreateServiceAccountAsync("directory", Secret("DIRECTORY"), ["ois.scim"]);
+OpenIdentityStack.Domain.Applications.Application directory = await db.Applications.SingleAsync(a => a.ClientId == "directory");
+await File.WriteAllTextAsync(Path.Combine(folder, "directory.id"), directory.Id.Value.ToString());
+db.RegisteredApplications.Add(RegisteredApplication.Register("scim", "Provisioning", null, user.ToString(), OwnerType.User,
+    [("users:read", "Read users", null, null), ("users:write", "Write users", null, null),
+     ("groups:read", "Read groups", null, null), ("groups:write", "Write groups", null, null)], user.ToString(), clock).Value);
+ProtectedResource scim = ProtectedResource.Create("urn:ois:scim", "ois.scim", "Provisioning", ["scim"]).Value;
+db.ProtectedResources.Add(scim);
+db.ClientResourceGrants.Add(ClientResourceGrant.Create(directory.Id, scim.Id, [],
+    ["scim:users:read", "scim:users:write", "scim:groups:read", "scim:groups:write"]).Value);
+
 Role role = Role.Create("sample-reader", "Ordinary sample user").Value;
 foreach (string scope in scopes)
 {

@@ -47,11 +47,14 @@ try {
         if ($Offline) { $flags += '-p:NuGetAudit=false' }
         dotnet build src/OpenIdentityStack.Api @flags
         dotnet build tests/IntegrationIssuer @flags
+        if ($IsLinux) {
+            dotnet pack src/OpenIdentityStack.Configuration.Cli -c Release -o artifacts/integrations/tools @flags
+        }
         & "$PSScriptRoot/pack.ps1" -Offline:$Offline
     }
     if ($InstallBrowser) { & "$consumer/playwright.ps1" install chromium }
     $secrets = @{}
-    foreach ($key in 'PFX','PASSWORD','ORDERS','REPORTS','WORKER') {
+    foreach ($key in 'PFX','PASSWORD','ORDERS','REPORTS','WORKER','INVENTORY','DIRECTORY') {
         $secrets["SAMPLE_$key"] = 'Aa!3' + [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(20))
     }
     Invoke-SampleProcess @($bootstrap, $run) $secrets
@@ -62,6 +65,9 @@ try {
     }
     $cert = @{ SAMPLE_PUBLIC_CERT = "$run/https.pem" }
     Invoke-SampleProcess @($issuer) ($tls + @{
+        Provisioning__Sources__0__Id = 'sample'
+        Provisioning__Sources__0__ApplicationId = Get-Content -Raw "$run/directory.id"
+        ASPNETCORE_WEBROOT = "$repo/src/OpenIdentityStack.Api/wwwroot"
         ASPNETCORE_URLS = 'https://localhost:7440'
         ASPNETCORE_ENVIRONMENT = 'Testing'
         DOTNET_ENVIRONMENT = 'Testing'
@@ -77,6 +83,16 @@ try {
     Invoke-SampleProcess @($dll,'orders') ($tls + $cert + @{ SAMPLE_ORDERS = $secrets.SAMPLE_ORDERS }) 7441
     Invoke-SampleProcess @($dll,'reports') ($tls + $cert + @{ SAMPLE_REPORTS = $secrets.SAMPLE_REPORTS }) 7442
     Invoke-SampleProcess @($dll,'spa',"$PSScriptRoot/spa/dist") $tls 7443
+    $configuration = @{}
+    # Linux supports an isolated trust bundle for just the CLI process. Never install a test root globally.
+    if ($IsLinux) {
+        dotnet tool install OpenIdentityStack.Configuration.Cli --version 1.0.0 --source "$repo/artifacts/integrations/tools" --tool-path "$run/tools"
+        $configuration.SAMPLE_CLI = "$run/tools/ois"
+    }
+    Invoke-SampleProcess @($dll,'protocols') ($cert + $configuration + @{
+        SAMPLE_INVENTORY = $secrets.SAMPLE_INVENTORY
+        SAMPLE_DIRECTORY = $secrets.SAMPLE_DIRECTORY
+    })
     $worker = $cert + @{ SAMPLE_WORKER = $secrets.SAMPLE_WORKER }
     Invoke-SampleProcess @($dll,'worker') $worker
     Invoke-SampleProcess @($dll,'browser',$bootstrap) ($cert + @{ SAMPLE_PASSWORD = $secrets.SAMPLE_PASSWORD })
