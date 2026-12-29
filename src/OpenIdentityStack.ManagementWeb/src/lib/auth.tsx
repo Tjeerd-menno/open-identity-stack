@@ -61,19 +61,38 @@ function SilentAuthCallback() {
 // the same code fails with "authorization code has already been redeemed").
 let authCodeRedemptionStarted = false;
 
+const EMPTY_PERMISSIONS = Object.freeze([]) as unknown as string[];
+
 function OidcAuthProvider({ children }: { children: ReactNode }) {
   const [userManager] = useState(() => createUserManager());
   const [oidcUser, setOidcUser] = useState<User | null>(null);
   const [currentUserLoad, setCurrentUserLoad] = useState<CurrentUserLoadState>(null);
   const [isLoading, setIsLoading] = useState(true);
   const location = useLocation();
+  const isCallback = location.pathname === '/auth/callback';
+  const locationRef = useRef({ pathname: location.pathname, search: location.search });
   const recoveryStarted = useRef(false);
   // getUser() reads and parses sessionStorage. API calls only need the session
   // already delivered by the initial load and the user-manager events below.
   const sessionRef = useRef<User | null>(null);
 
+  useEffect(() => {
+    locationRef.current = { pathname: location.pathname, search: location.search };
+  }, [location.pathname, location.search]);
+
   const adoptSession = useCallback((user: User | null) => {
     const active = user && !user.expired ? user : null;
+    const previous = sessionRef.current;
+    if (
+      previous === active ||
+      (previous !== null &&
+        active !== null &&
+        previous.access_token === active.access_token &&
+        previous.expired === active.expired &&
+        previous.profile?.sub === active.profile?.sub)
+    ) {
+      return;
+    }
     sessionRef.current = active;
     setOidcUser(active);
   }, []);
@@ -92,9 +111,12 @@ function OidcAuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async () => userManager.signinRedirect(), [userManager]);
   const logout = useCallback(async () => userManager.signoutRedirect(), [userManager]);
   const reauthenticate = useCallback(async () => {
-    sessionStorage.setItem('administrative-approval-return', location.pathname + location.search);
+    sessionStorage.setItem(
+      'administrative-approval-return',
+      locationRef.current.pathname + locationRef.current.search
+    );
     await userManager.signinRedirect({ prompt: 'login', max_age: 0 });
-  }, [location.pathname, location.search, userManager]);
+  }, [userManager]);
   const recoverRejectedSession = useCallback(async () => {
     if (recoveryStarted.current) return;
     recoveryStarted.current = true;
@@ -112,7 +134,7 @@ function OidcAuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
 
     async function processAuthCallback() {
-      if (location.pathname === '/auth/callback') {
+      if (isCallback) {
         if (authCodeRedemptionStarted) {
           return;
         }
@@ -150,7 +172,7 @@ function OidcAuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [adoptSession, userManager, location.pathname]);
+  }, [adoptSession, userManager, isCallback]);
 
   useEffect(() => {
     const removeUserLoaded = userManager.events.addUserLoaded((user) => {
@@ -189,7 +211,11 @@ function OidcAuthProvider({ children }: { children: ReactNode }) {
       .getCurrentUser()
       .then((response) => {
         if (!cancelled) {
-          setCurrentUserLoad({ token: accessToken, subject, status: 'success', user: response });
+          const frozenUser: CurrentUserResponse = {
+            ...response,
+            permissions: Object.freeze([...response.permissions]) as unknown as string[],
+          };
+          setCurrentUserLoad({ token: accessToken, subject, status: 'success', user: frozenUser });
         }
       })
       .catch((error: unknown) => {
@@ -235,7 +261,7 @@ function OidcAuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: !!oidcUser,
       isLoading: isAuthLoading,
       displayName: effectiveCurrentUser?.displayName ?? getFallbackDisplayName(oidcUser),
-      permissions: effectiveCurrentUser?.permissions ?? [],
+      permissions: effectiveCurrentUser?.permissions ?? EMPTY_PERMISSIONS,
       login,
       logout,
       getAccessToken,

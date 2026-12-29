@@ -61,6 +61,7 @@ function Editor({ active, template, settings }: { active: boolean; template: Tem
   const subject = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLTextAreaElement>(null);
   const target = useRef<'subject' | 'body'>('body');
+  const lastPreviewRef = useRef<{ draft: Draft; settingsRevision: string | undefined } | null>(null);
   const recipients = [...new Set(settings?.administrators ?? [])];
   const address = recipient && recipients.includes(recipient) ? recipient : recipients[0];
   const dirty = draft.subject !== template.draft.subject || draft.body !== template.draft.body;
@@ -68,17 +69,40 @@ function Editor({ active, template, settings }: { active: boolean; template: Tem
 
   useEffect(() => {
     if (!active) return;
+    const settingsRevision = settings?.revision;
+    if (
+      lastPreviewRef.current &&
+      lastPreviewRef.current.draft === draft &&
+      lastPreviewRef.current.settingsRevision === settingsRevision
+    ) {
+      return;
+    }
+
     let cancelled = false;
-    const timer = window.setTimeout(async () => {
+    const runPreview = async () => {
       try {
         const content = await api.settings.previewMailTemplate(draft);
-        if (!cancelled) setPreview({ draft, content });
+        if (!cancelled) {
+          lastPreviewRef.current = { draft, settingsRevision };
+          setPreview({ draft, content });
+        }
       } catch (error) {
-        if (!cancelled) setPreview({ draft, error: getApiErrorMessage(error) });
+        if (!cancelled) {
+          lastPreviewRef.current = null;
+          setPreview({ draft, error: getApiErrorMessage(error) });
+        }
       }
-    }, 300);
+    };
+
+    // Debounce only while editing a modified draft; unedited tab opens and discards preview immediately.
+    if (draft === template.draft) {
+      void runPreview();
+      return () => { cancelled = true; };
+    }
+
+    const timer = window.setTimeout(() => { void runPreview(); }, 300);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [active, draft, settings?.revision]);
+  }, [active, draft, settings?.revision, template.draft]);
 
   function edit(changes: Partial<Draft>) {
     setFeedback(undefined);

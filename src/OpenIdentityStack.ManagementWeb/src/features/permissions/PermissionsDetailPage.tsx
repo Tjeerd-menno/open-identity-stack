@@ -4,12 +4,10 @@ import { Badge, Box, Button, Code, Group, Select, Stack, Tabs, Text, TextInput, 
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 import type {
-  ApplicationPermissionHistory,
   DelegatedMaintainer,
-  PermissionDiagnostics,
   PrincipalType,
   RegisteredApplication,
   RegisteredApplicationPermission,
@@ -37,18 +35,6 @@ export function PermissionsDetailPage() {
   const query = useQuery({
     queryKey: ['application-permission', registrationId],
     queryFn: () => api.applicationPermissions.getRegisteredApplication(registrationId),
-  });
-  const historyQuery = useQuery({
-    queryKey: ['application-permission', registrationId, 'history'],
-    // applicationIdentifier is the slug (e.g. "patient-api"), not the GUID; the endpoint
-    // filters by RegisteredApplication.ApplicationIdentifier, so pass the loaded value.
-    queryFn: () => api.applicationPermissions.getApplicationPermissionHistory({ applicationIdentifier: query.data?.applicationIdentifier ?? undefined }),
-    enabled: canAdmin && !!query.data,
-  });
-  const diagnosticsQuery = useQuery({
-    queryKey: ['application-permission', 'diagnostics'],
-    queryFn: () => api.applicationPermissions.getApplicationPermissionDiagnostics(),
-    enabled: canAdmin,
   });
 
   const invalidate = () => {
@@ -113,10 +99,9 @@ export function PermissionsDetailPage() {
 
       <PermissionsDetailTabs
         app={app}
+        registrationId={registrationId}
         canWrite={canWrite}
         canAdmin={canAdmin}
-        historyQuery={historyQuery}
-        diagnosticsQuery={diagnosticsQuery}
         addPermissionOpened={addPermissionOpened}
         onOpenAddPermission={addPermissionControls.open}
         onCloseAddPermission={addPermissionControls.close}
@@ -146,10 +131,9 @@ function LifecycleAction({ app, canWrite, isPending, onToggle }: { app: Register
 
 function PermissionsDetailTabs({
   app,
+  registrationId,
   canWrite,
   canAdmin,
-  historyQuery,
-  diagnosticsQuery,
   addPermissionOpened,
   onOpenAddPermission,
   onCloseAddPermission,
@@ -158,10 +142,9 @@ function PermissionsDetailTabs({
   onChanged,
 }: {
   app: RegisteredApplication;
+  registrationId: string;
   canWrite: boolean;
   canAdmin: boolean;
-  historyQuery: UseQueryResult<ApplicationPermissionHistory>;
-  diagnosticsQuery: UseQueryResult<PermissionDiagnostics>;
   addPermissionOpened: boolean;
   onOpenAddPermission: () => void;
   onCloseAddPermission: () => void;
@@ -190,8 +173,12 @@ function PermissionsDetailTabs({
           />
         </Tabs.Panel>
         <Tabs.Panel value="settings"><PermissionSettingsPanel app={app} canWrite={canWrite} canAdmin={canAdmin} onChanged={onChanged} /></Tabs.Panel>
-        {canAdmin && <Tabs.Panel value="history"><PermissionHistoryPanel query={historyQuery} /></Tabs.Panel>}
-        {canAdmin && <Tabs.Panel value="diagnostics"><PermissionDiagnosticsPanel query={diagnosticsQuery} /></Tabs.Panel>}
+        {canAdmin && (
+          <Tabs.Panel value="history">
+            <PermissionHistoryPanel registrationId={registrationId} applicationIdentifier={app.applicationIdentifier} />
+          </Tabs.Panel>
+        )}
+        {canAdmin && <Tabs.Panel value="diagnostics"><PermissionDiagnosticsPanel /></Tabs.Panel>}
       </Tabs>
       {addPermissionOpened && <AddPermissionModal app={app} onAdded={onChanged} onClose={onCloseAddPermission} />}
     </>
@@ -516,7 +503,19 @@ function AddPermissionModal({ app, onAdded, onClose }: { app: RegisteredApplicat
   );
 }
 
-function PermissionHistoryPanel({ query }: { query: UseQueryResult<ApplicationPermissionHistory> }) {
+function PermissionHistoryPanel({
+  registrationId,
+  applicationIdentifier,
+}: {
+  registrationId: string;
+  applicationIdentifier: string;
+}) {
+  // applicationIdentifier is the slug (e.g. "patient-api"), not the GUID; the endpoint
+  // filters by RegisteredApplication.ApplicationIdentifier.
+  const query = useQuery({
+    queryKey: ['application-permission', registrationId, 'history'],
+    queryFn: () => api.applicationPermissions.getApplicationPermissionHistory({ applicationIdentifier }),
+  });
   if (query.isError) {
     return <ErrorState message={getApiErrorMessage(query.error)} onRetry={() => void query.refetch()} />;
   }
@@ -544,7 +543,11 @@ function PermissionHistoryPanel({ query }: { query: UseQueryResult<ApplicationPe
   );
 }
 
-function PermissionDiagnosticsPanel({ query }: { query: UseQueryResult<PermissionDiagnostics> }) {
+function PermissionDiagnosticsPanel() {
+  const query = useQuery({
+    queryKey: ['application-permission', 'diagnostics'],
+    queryFn: () => api.applicationPermissions.getApplicationPermissionDiagnostics(),
+  });
   if (query.isError) {
     return <ErrorState message={getApiErrorMessage(query.error)} onRetry={() => void query.refetch()} />;
   }

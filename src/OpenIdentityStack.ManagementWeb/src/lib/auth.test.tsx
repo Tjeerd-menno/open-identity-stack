@@ -2,6 +2,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { UserManager } from 'oidc-client-ts';
 import { StrictMode, useEffect } from 'react';
+import { useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { AppRoutes } from '@/routes/AppRoutes';
 import { renderManagementWeb } from '@/test/render';
@@ -415,6 +416,39 @@ describe('AuthProvider current user permissions', () => {
     expect(screen.getByTestId('authenticated')).toHaveTextContent('false');
     expect(mockApi.currentUser.getCurrentUser).not.toHaveBeenCalled();
     await expect(latestAuth?.getAccessToken()).resolves.toBeNull();
+  });
+
+  it('does not re-fetch /api/me or re-read session storage when navigating between routes', async () => {
+    let navigateFn!: (to: string) => void;
+    function Navigator() {
+      const navigate = useNavigate();
+      useEffect(() => {
+        navigateFn = navigate;
+      }, [navigate]);
+      return <AuthProbe />;
+    }
+
+    renderManagementWeb(
+      <AuthProvider>
+        <Navigator />
+      </AuthProvider>,
+      { initialEntries: ['/users'] }
+    );
+
+    await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'));
+    const initialAuth = latestAuth;
+    expect(getUser).toHaveBeenCalledTimes(1);
+    expect(mockApi.currentUser.getCurrentUser).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      navigateFn('/roles?search=admin');
+      navigateFn('/groups');
+    });
+
+    expect(getUser).toHaveBeenCalledTimes(1);
+    expect(mockApi.currentUser.getCurrentUser).toHaveBeenCalledTimes(1);
+    expect(latestAuth).toBe(initialAuth);
+    expect(Object.isFrozen(latestAuth?.permissions)).toBe(true);
   });
 });
 

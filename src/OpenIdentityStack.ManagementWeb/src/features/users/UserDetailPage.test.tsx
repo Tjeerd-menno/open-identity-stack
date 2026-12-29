@@ -183,4 +183,15 @@ describe('UserDetailPage', () => {
     expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /reset password/i })).not.toBeInTheDocument();
   });
+
+  it('defers fetching the assignable role catalog until the Roles tab is opened', async () => {
+    const user = userEvent.setup();
+    renderDetail();
+
+    expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument();
+    expect(mockApi.roles.getRoles).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('tab', { name: /roles/i }));
+    await waitFor(() => expect(mockApi.roles.getRoles).toHaveBeenCalledOnce());
+  });
 });

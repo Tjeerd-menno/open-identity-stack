@@ -1,5 +1,5 @@
 import { FieldPlaceholder } from '@/components/Loading';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, Button, Divider, Group, Select, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { SectionCard } from '@/components/primitives';
@@ -115,7 +115,7 @@ function Attribution({ version }: { version: Version }) {
 }
 
 function Comparison({ title, before, after }: { title: string; before: string; after: string }) {
-  const { left, right } = templateDiff(before, after);
+  const { left, right } = useMemo(() => templateDiff(before, after), [before, after]);
   return <Stack gap="xs">
     <Group gap="xs"><Text fw={600}>{title}</Text>{before === after && <Text size="xs" c="dimmed">Unchanged</Text>}</Group>
     <SimpleGrid cols={{ base: 1, md: 2 }}>

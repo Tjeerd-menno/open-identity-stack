@@ -1,0 +1,71 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mockApi, resetApiMocks } from '@/test/mock-api';
+import { makeAuth, renderManagementWeb } from '@/test/render';
+import MailTemplatesPage from './MailTemplatesPage';
+
+vi.mock('@/lib/api', async () => (await import('@/test/mock-api')).apiWithErrorMessage);
+
+const templates = [
+  {
+    draft: { kind: 'submitted' as const, revision: 'r1', subject: 'New {{request_id}}', body: 'Body {{review_url}}' },
+    defaults: { subject: 'New {{request_id}}', body: 'Body {{review_url}}' },
+    fields: ['request_id', 'review_url'],
+  },
+  {
+    draft: { kind: 'approved' as const, revision: 'r1', subject: 'Approved {{request_id}}', body: 'Approved body' },
+    defaults: { subject: 'Approved {{request_id}}', body: 'Approved body' },
+    fields: ['request_id'],
+  },
+];
+
+describe('MailTemplatesPage', () => {
+  beforeEach(() => {
+    resetApiMocks();
+    mockApi.settings.getMailTemplates.mockResolvedValue(templates);
+    mockApi.settings.getEmailSettings.mockResolvedValue({
+      revision: 'settings-1',
+      enabled: true,
+      host: 'smtp.example.org',
+      port: 587,
+      username: null,
+      from: 'noreply@example.org',
+      administrators: ['admin@example.org'],
+      reviewUrl: 'https://admin.example.org/access-requests',
+      accountUrl: 'https://login.example.org/Account/AccessRequests',
+      hasPassword: false,
+    });
+    mockApi.settings.previewMailTemplate.mockImplementation(async (draft: { kind: string; subject: string; body: string }) => ({
+      subject: `Rendered(${draft.kind}): ${draft.subject}`,
+      body: draft.body,
+    }));
+  });
+
+  it('previews immediately on tab open and skips redundant requests when switching back to an unchanged tab', async () => {
+    renderManagementWeb(<MailTemplatesPage />, { auth: makeAuth() });
+
+    expect(await screen.findByText('Rendered(submitted): New {{request_id}}')).toBeInTheDocument();
+    expect(mockApi.settings.previewMailTemplate).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Approved' }));
+    expect(await screen.findByText('Rendered(approved): Approved {{request_id}}')).toBeInTheDocument();
+    expect(mockApi.settings.previewMailTemplate).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'New request' }));
+    expect(screen.getByText('Rendered(submitted): New {{request_id}}')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(mockApi.settings.previewMailTemplate).toHaveBeenCalledTimes(2);
+  });
+
+  it('debounces preview requests while editing a template draft', async () => {
+    renderManagementWeb(<MailTemplatesPage />, { auth: makeAuth() });
+    expect(await screen.findByText('Rendered(submitted): New {{request_id}}')).toBeInTheDocument();
+
+    const [subjectInput] = screen.getAllByLabelText('Subject');
+    fireEvent.change(subjectInput, { target: { value: 'Updated subject' } });
+    expect(mockApi.settings.previewMailTemplate).toHaveBeenCalledTimes(1);
+
+    await waitFor(() => expect(screen.getByText('Rendered(submitted): Updated subject')).toBeInTheDocument());
+    expect(mockApi.settings.previewMailTemplate).toHaveBeenCalledTimes(2);
+  });
+});
