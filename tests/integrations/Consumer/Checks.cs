@@ -21,6 +21,7 @@ internal static class Checks
     {
         await CheckAdminAsync();
         await CheckResourceAsync();
+        await CheckCacheIsolationAsync();
         await CheckWorkerAsync();
         Console.WriteLine("Packaged Admin API, authorization, introspection and worker checks passed.");
     }
@@ -119,6 +120,60 @@ internal static class Checks
         Require((await Update()).Problem is { Failure: AdminFailure.Forbidden, Code: "approval_required" }, "Approval denial lost");
     }
 
+    private static async Task<ClaimsPrincipal?> AuthenticateAsync(IServiceProvider provider, string token)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        context.Request.Headers.Authorization = $"Bearer {token}";
+        return (await context.AuthenticateAsync(ResourceExtensions.Scheme)).Principal;
+    }
+
+    private static async Task CheckCacheIsolationAsync()
+    {
+        const string token = "shared-opaque-value";
+        int requests = 0;
+        ServiceProvider Resource(Uri issuer, string audience, string client, string secret)
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddOpenIdentityStack(new ResourceOptions
+            {
+                Issuer = issuer, Audience = audience, ClientId = client, ClientSecret = secret,
+                CacheLifetime = TimeSpan.FromMinutes(1)
+            });
+            services.AddHttpClient(ResourceExtensions.Scheme).ConfigurePrimaryHttpMessageHandler(() => new Transport(_ =>
+            {
+                // Only the first request is active. Every other registration must consult its own issuer.
+                if (++requests != 1) return Json(new { active = false });
+                return Json(new Dictionary<string, object>
+                {
+                    ["active"] = true, ["iss"] = issuer.AbsoluteUri, ["aud"] = audience,
+                    ["exp"] = DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeSeconds(),
+                    ["sub"] = "subject", ["ois.actor_type"] = "user", ["permissions"] = new[] { Read },
+                    ["token_type"] = "Bearer"
+                });
+            }));
+            return services.BuildServiceProvider();
+        }
+
+        await using var orders = Resource(Issuer, Audience, "orders", "fixture");
+        Require(await AuthenticateAsync(orders, token) is not null, "Active token rejected");
+        Require(await AuthenticateAsync(orders, token) is not null && requests == 1, "No positive cache hit");
+        Require(await AuthenticateAsync(orders, "different-token") is null && requests == 2, "Decision crossed tokens");
+        async Task DeniedAsync(Uri issuer, string audience, string client, string secret, string dimension)
+        {
+            await using var other = Resource(issuer, audience, client, secret);
+            int before = requests;
+            Require(await AuthenticateAsync(other, token) is null && requests == before + 1,
+                $"Cached decision crossed {dimension}");
+        }
+        await DeniedAsync(new Uri("https://other.example.test/"), Audience, "orders", "fixture", "issuers");
+        await DeniedAsync(Issuer, "urn:sample:reports", "orders", "fixture", "resources");
+        await DeniedAsync(Issuer, Audience, "another-client", "fixture", "clients");
+        await DeniedAsync(Issuer, Audience, "orders", "rotated", "credentials");
+        Require(await AuthenticateAsync(orders, token) is not null && requests == 6, "Original cache entry lost");
+    }
+
     private static async Task CheckResourceAsync()
     {
         var services = new ServiceCollection();
@@ -136,13 +191,7 @@ internal static class Checks
         Func<HttpResponseMessage> respond = () => Json(result);
         services.AddHttpClient(ResourceExtensions.Scheme).ConfigurePrimaryHttpMessageHandler(() => new Transport(_ => respond()));
         await using var provider = services.BuildServiceProvider();
-        async Task<ClaimsPrincipal?> Validate()
-        {
-            await using var scope = provider.CreateAsyncScope();
-            var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
-            context.Request.Headers.Authorization = "Bearer opaque";
-            return (await context.AuthenticateAsync(ResourceExtensions.Scheme)).Principal;
-        }
+        Task<ClaimsPrincipal?> Validate() => AuthenticateAsync(provider, "opaque");
 
         var auth = provider.GetRequiredService<IAuthorizationService>();
         async Task<bool> Allows(ClaimsPrincipal caller, IAuthorizationRequirement requirement) =>
