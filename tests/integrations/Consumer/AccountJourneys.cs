@@ -78,7 +78,9 @@ internal static class AccountJourneys
     {
         await page.GotoAsync(Account + "/Sessions");
         var current = page.Locator("details[open]");
-        await current.GetByLabel("Confirm sign-out").CheckAsync();
+        var confirmation = current.GetByLabel("Confirm sign-out");
+        await confirmation.ClickAsync();
+        await Expect(confirmation).ToBeCheckedAsync();
         // Submit a nonexistent session ID through the real form. The current session must survive.
         await current.Locator("input[name=id]").EvaluateAsync("input => input.value = crypto.randomUUID()");
         await current.GetByText("End this session").ClickAsync();
