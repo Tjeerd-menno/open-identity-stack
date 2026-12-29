@@ -48,7 +48,7 @@ export function OverviewPage() {
     enabled: can(sessionsRead),
   });
   const providersQuery = useQuery({
-    queryKey: ['overview', 'providers'],
+    queryKey: ['providers'],
     queryFn: () => api.providers.getProviders(true),
     enabled: can(providersRead),
   });

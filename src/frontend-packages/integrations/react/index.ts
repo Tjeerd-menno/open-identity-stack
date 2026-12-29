@@ -53,8 +53,12 @@ export function useAccessToken(audience: string) {
 export function usePermissions(audience: string) {
   const client = useIdentity()
   const session = useSession()
+  const subscribe = useCallback(
+    (listener: () => void) => client.subscribePermissions(audience, listener),
+    [client, audience]
+  )
   const read = useCallback(() => client.getPermissions(audience), [client, audience])
-  const access = useSyncExternalStore(client.subscribe, read, read)
+  const access = useSyncExternalStore(subscribe, read, read)
   useEffect(() => {
     if (session.status !== 'authenticated') return
     if (client.getPermissions(audience).status !== 'ready') {

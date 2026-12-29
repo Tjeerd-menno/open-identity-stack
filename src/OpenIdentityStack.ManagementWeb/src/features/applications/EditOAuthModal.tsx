@@ -1,6 +1,6 @@
 import { Modal } from '@/components/Modal';
 import { Alert, Button, Group, Stack, TagsInput, Text } from '@mantine/core';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Application } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
@@ -8,7 +8,6 @@ import { UriList } from '@/components/UriList';
 import { api, getApiErrorMessage } from '@/lib/api';
 
 export function EditOAuthModal({ app, onSaved, onClose }: { app: Application; onSaved: () => void; onClose: () => void }) {
-  const queryClient = useQueryClient();
   const usesRedirects = app.allowedGrantTypes.includes('authorization_code');
   const [redirectUris, setRedirectUris] = useState<string[]>(app.redirectUris.length ? app.redirectUris : ['']);
   const [postLogoutUris, setPostLogoutUris] = useState<string[]>(
@@ -30,7 +29,6 @@ export function EditOAuthModal({ app, onSaved, onClose }: { app: Application; on
         requireConsent: app.requireConsent,
       }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['application', app.id] });
       onSaved();
       onClose();
     },

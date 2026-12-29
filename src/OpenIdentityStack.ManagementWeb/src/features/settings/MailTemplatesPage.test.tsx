@@ -61,11 +61,20 @@ describe('MailTemplatesPage', () => {
     renderManagementWeb(<MailTemplatesPage />, { auth: makeAuth() });
     expect(await screen.findByText('Rendered(submitted): New {{request_id}}')).toBeInTheDocument();
 
-    const [subjectInput] = screen.getAllByLabelText('Subject');
+    // Only the active tab's editor is mounted in the DOM (keepMounted={false}).
+    expect(screen.getAllByLabelText('Subject')).toHaveLength(1);
+    const subjectInput = screen.getByLabelText('Subject');
     fireEvent.change(subjectInput, { target: { value: 'Updated subject' } });
     expect(mockApi.settings.previewMailTemplate).toHaveBeenCalledTimes(1);
 
     await waitFor(() => expect(screen.getByText('Rendered(submitted): Updated subject')).toBeInTheDocument());
     expect(mockApi.settings.previewMailTemplate).toHaveBeenCalledTimes(2);
+
+    // Switching tabs unmounts the inactive editor while preserving unsaved draft edits.
+    fireEvent.click(screen.getByRole('tab', { name: 'Approved' }));
+    expect(await screen.findByText('Rendered(approved): Approved {{request_id}}')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'New request' }));
+    expect(screen.getByLabelText('Subject')).toHaveValue('Updated subject');
+    expect(screen.getByText('Rendered(submitted): Updated subject')).toBeInTheDocument();
   });
 });

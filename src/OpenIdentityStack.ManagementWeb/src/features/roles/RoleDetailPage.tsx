@@ -4,7 +4,7 @@ import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import type { Role } from '@openidentitystack/admin-api-client';
 import { ChangeImpactButton } from '@/components/ChangeImpactButton';
@@ -22,12 +22,19 @@ type PermissionEntry = { action: string; key: string };
 /** Group permission strings by their resource family, keeping the original key. */
 function groupPermissions(permissions: string[]): Array<{ family: string; items: PermissionEntry[] }> {
   const byFamily = new Map<string, PermissionEntry[]>();
-  for (const permission of permissions) {
-    const [family, ...parts] = permission.split(':');
-    const action = parts.length ? parts.join(':') : '*';
-    byFamily.set(family, [...(byFamily.get(family) ?? []), { action, key: permission }]);
+  for (let i = 0; i < permissions.length; i++) {
+    const permission = permissions[i];
+    const colon = permission.indexOf(':');
+    const family = colon === -1 ? permission : permission.slice(0, colon);
+    const action = colon === -1 ? '*' : permission.slice(colon + 1);
+    let items = byFamily.get(family);
+    if (!items) {
+      items = [];
+      byFamily.set(family, items);
+    }
+    items.push({ action, key: permission });
   }
-  return [...byFamily.entries()].map(([family, items]) => ({ family, items }));
+  return Array.from(byFamily, ([family, items]) => ({ family, items }));
 }
 
 export function RoleDetailPage() {
@@ -90,12 +97,13 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
   // A wildcard grant is broad and irreversible at a click; hold it for explicit confirmation
   // before saving (which is what acknowledges the wildcard to the API).
   const [pendingWildcard, setPendingWildcard] = useState<string | null>(null);
-  const families = groupPermissions(role.permissions);
+  const families = useMemo(() => groupPermissions(role.permissions), [role.permissions]);
 
   const catalogQuery = useQuery({
     queryKey: ['permission-catalog'],
     queryFn: () => api.roles.getPlatformPermissionCatalog(),
     enabled: canEdit,
+    staleTime: 5 * 60_000,
   });
 
   const save = useMutation({
@@ -124,10 +132,12 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
     save.mutate([...role.permissions, permission]);
   };
 
-  const assignedPermissions = new Set(role.permissions);
-  const assignable = (catalogQuery.data?.items ?? [])
-    .filter((item) => item.assignable && !assignedPermissions.has(item.permission))
-    .map((item) => ({ value: item.permission, label: `${item.permission} — ${item.displayName}` }));
+  const assignable = useMemo(() => {
+    const assignedPermissions = new Set(role.permissions);
+    return (catalogQuery.data?.items ?? [])
+      .filter((item) => item.assignable && !assignedPermissions.has(item.permission))
+      .map((item) => ({ value: item.permission, label: `${item.permission} — ${item.displayName}` }));
+  }, [catalogQuery.data?.items, role.permissions]);
 
   return (
     <SectionCard

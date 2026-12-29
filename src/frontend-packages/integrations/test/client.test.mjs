@@ -73,3 +73,18 @@ test('silent renewal cannot switch subjects or retain expired permissions', asyn
   assert.equal(client.getSession().status, 'expired')
   assert.equal(permits(client.getPermissions('a'), gate), false)
 })
+
+test('per-audience permission subscriptions ignore unrelated audience updates', async t => {
+  const client = create()
+  await client.callback(issuer)
+  t.mock.method(globalThis, 'fetch', async url => reply(url.hostname[0]))
+  let aEvents = 0
+  let bEvents = 0
+  const unsubA = client.subscribePermissions('a', () => aEvents++)
+  const unsubB = client.subscribePermissions('b', () => bEvents++)
+  await client.refresh('a')
+  assert.ok(aEvents > 0)
+  assert.equal(bEvents, 0)
+  unsubA()
+  unsubB()
+})

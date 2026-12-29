@@ -17,8 +17,35 @@ export type Permissions = { status: 'pending' | 'denied' | 'unavailable' | 'sign
   | { status: 'ready'; values: readonly string[] }
 export type PermissionGate = { mode: 'all' | 'any'; permissions: readonly [string, ...string[]] }
 
+const permissionSetCache = new WeakMap<readonly string[], Set<string>>()
+
+function getPermissionSet(values: readonly string[]): Set<string> | null {
+  if (!Object.isFrozen(values)) return null
+  let set = permissionSetCache.get(values)
+  if (!set) {
+    set = new Set(values)
+    permissionSetCache.set(values, set)
+  }
+  return set
+}
+
 export function permits(access: Permissions, gate: PermissionGate): boolean {
   if (access.status !== 'ready' || !gate.permissions.length) return false
+  const cachedSet = getPermissionSet(access.values)
+  if (cachedSet) {
+    if (gate.mode === 'all') {
+      for (let i = 0; i < gate.permissions.length; i++) {
+        if (!cachedSet.has(gate.permissions[i])) return false
+      }
+      return true
+    }
+    if (gate.mode === 'any') {
+      for (let i = 0; i < gate.permissions.length; i++) {
+        if (cachedSet.has(gate.permissions[i])) return true
+      }
+    }
+    return false
+  }
   const granted = (name: string) => access.values.includes(name)
   return gate.mode === 'all' ? gate.permissions.every(granted) : gate.mode === 'any' && gate.permissions.some(granted)
 }
@@ -27,8 +54,10 @@ type Manager = Pick<UserManager, 'signinRedirect' | 'signinSilent' | 'signinRedi
   'signinSilentCallback' | 'signoutRedirect' | 'removeUser'>
 type Slot = {
   resource: Resource
+  baseUrl: URL
   manager: Manager
   access: Permissions
+  listeners: Set<() => void>
   user?: User
   renewal?: Promise<string>
   query?: Promise<void>
@@ -55,8 +84,10 @@ export class IdentityClient {
     const issuer = trusted(options.issuer).href
     for (const uri of [options.callback, options.silentCallback, options.signedOut]) trusted(uri)
     for (const resource of options.resources) {
-      if (!resource.audience || !resource.scope || /\s/.test(resource.scope) || this.slots.has(resource.audience)
-          || !trusted(resource.api).pathname.endsWith('/')) throw new Error('Invalid API configuration')
+      if (!resource.audience || !resource.scope || /\s/.test(resource.scope) || this.slots.has(resource.audience))
+        throw new Error('Invalid API configuration')
+      const baseUrl = trusted(resource.api)
+      if (!baseUrl.pathname.endsWith('/')) throw new Error('Invalid API configuration')
       const manager = managerFactory?.(resource) ?? new UserManager({
         authority: issuer,
         client_id: options.clientId,
@@ -71,7 +102,14 @@ export class IdentityClient {
         loadUserInfo: false,
         userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
       })
-      this.slots.set(resource.audience, { resource: { ...resource }, manager, access: { status: 'signed-out' }, revision: 0 })
+      this.slots.set(resource.audience, {
+        resource: { ...resource },
+        baseUrl,
+        manager,
+        access: { status: 'signed-out' },
+        listeners: new Set(),
+        revision: 0,
+      })
     }
     const primary = this.slots.values().next().value
     if (!primary) throw new Error('Configure at least one API')
@@ -84,9 +122,23 @@ export class IdentityClient {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
   }
+  subscribePermissions = (audience: string, listener: () => void) => {
+    const slot = this.slot(audience)
+    slot.listeners.add(listener)
+    return () => { slot.listeners.delete(listener) }
+  }
   getSession = () => this.session
   getPermissions = (audience: string) => this.slot(audience).access
-  private emit() { for (const listener of this.listeners) listener() }
+  private emit(slot?: Slot) {
+    for (const listener of this.listeners) listener()
+    if (slot) {
+      for (const listener of slot.listeners) listener()
+    } else {
+      for (const entry of this.slots.values()) {
+        for (const listener of entry.listeners) listener()
+      }
+    }
+  }
   private slot(audience: string) {
     const slot = this.slots.get(audience)
     if (!slot) throw new Error('Unknown resource')
@@ -172,7 +224,7 @@ export class IdentityClient {
 
   async request(audience: string, path: string, init?: RequestInit): Promise<Response> {
     const slot = this.slot(audience)
-    const base = new URL(slot.resource.api)
+    const base = slot.baseUrl
     const url = new URL(path, base)
     if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname) || url.username || url.password)
       throw new Error('Request outside configured API')
@@ -186,7 +238,7 @@ export class IdentityClient {
       slot.revision++
       slot.access = { status: 'denied' }
       if (response.status === 401) slot.user = undefined
-      this.emit()
+      this.emit(slot)
     }
     return response
   }
@@ -197,7 +249,7 @@ export class IdentityClient {
     const revision = ++slot.revision
     const subject = this.session.subject
     slot.access = { status: 'pending' }
-    this.emit()
+    this.emit(slot)
     const query = this.request(audience, 'me/permissions').then(async response => {
       if (!response.ok) throw new Error('Request failed')
       const body = await response.json()
@@ -210,7 +262,7 @@ export class IdentityClient {
       if (slot.revision === revision) slot.access = { status: 'unavailable' }
     }).finally(() => {
       if (slot.query === query) slot.query = undefined
-      this.emit()
+      this.emit(slot)
     })
     slot.query = query
     return query

@@ -43,7 +43,7 @@ export function UsersPage() {
   });
 
   const deletionIdentities = useQuery({
-    queryKey: ['user-deletion-identities', pendingDelete?.id],
+    queryKey: ['user', pendingDelete?.id, 'identities'],
     queryFn: () => api.users.getUserUpstreamIdentities(pendingDelete!.id),
     enabled: pendingDelete !== null,
   });

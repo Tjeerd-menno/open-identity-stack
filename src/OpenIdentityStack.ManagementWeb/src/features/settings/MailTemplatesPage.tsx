@@ -1,23 +1,42 @@
-import { FieldPlaceholder } from '@/components/Loading';
-import { useEffect, useRef, useState } from 'react';
+import { FieldPlaceholder, RowPlaceholders } from '@/components/Loading';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Badge, Button, Divider, Group, Skeleton, Select, SimpleGrid, Stack, Tabs, Text, Textarea, TextInput } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { PageHeader, SectionCard } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
-import { TemplateHistory } from './TemplateHistory';
+
+// Split TemplateHistory (and templateDiff) into a separate chunk so opening the
+// template editor does not ship the diff engine until Version history is opened.
+const TemplateHistory = lazy(() =>
+  import('./TemplateHistory').then((m) => ({ default: m.TemplateHistory }))
+);
 
 type Template = Awaited<ReturnType<typeof api.settings.getMailTemplates>>[number];
 type Draft = Template['draft'];
+type Kind = Draft['kind'];
 type Settings = Awaited<ReturnType<typeof api.settings.getEmailSettings>>;
-type Preview = { draft: Draft; content?: Template['defaults']; error?: string };
+type Preview = { draft: Draft; settingsRevision?: string; content?: Template['defaults']; error?: string };
 const labels = { submitted: 'New request', approved: 'Approved', denied: 'Denied' };
 const queryKey = ['mail-templates'];
 
 export default function MailTemplatesPage() {
   const templates = useQuery({ queryKey, queryFn: api.settings.getMailTemplates, refetchOnWindowFocus: false });
   const settings = useQuery({ queryKey: ['email-settings'], queryFn: api.settings.getEmailSettings });
-  const [active, setActive] = useState('submitted');
+  const [active, setActive] = useState<string>('submitted');
+  // Lift unsaved drafts and cached previews so Tabs can use keepMounted={false}
+  // (mounting only the active editor in DOM) without discarding unsaved edits or
+  // re-fetching unchanged previews when switching tabs.
+  const [draftsByKind, setDraftsByKind] = useState<Partial<Record<Kind, Draft>>>({});
+  const [previewsByKind, setPreviewsByKind] = useState<Partial<Record<Kind, Preview>>>({});
+
+  const updateDraft = useCallback((kind: Kind, next: Draft) => {
+    setDraftsByKind((prev) => ({ ...prev, [kind]: next }));
+  }, []);
+
+  const updatePreview = useCallback((kind: Kind, next: Preview) => {
+    setPreviewsByKind((prev) => ({ ...prev, [kind]: next }));
+  }, []);
 
   return <Stack gap="lg">
     <PageHeader title="Email templates"
@@ -38,42 +57,72 @@ export default function MailTemplatesPage() {
     </Stack>}
     {templates.error && <Alert color="red">{getApiErrorMessage(templates.error)}</Alert>}
     {settings.error && <Alert color="red">{getApiErrorMessage(settings.error)}</Alert>}
-    {templates.data && <Tabs value={active} onChange={value => value && setActive(value)}>
+    {templates.data && <Tabs value={active} onChange={value => value && setActive(value)} keepMounted={false}>
       <Tabs.List mb="lg">
         {templates.data.map(({ draft }) => <Tabs.Tab key={draft.kind} value={draft.kind}>{labels[draft.kind]}</Tabs.Tab>)}
       </Tabs.List>
-      {templates.data.map(template =>
-        <Tabs.Panel key={template.draft.kind} value={template.draft.kind}>
-          <Editor active={active === template.draft.kind} template={template} settings={settings.data} />
-        </Tabs.Panel>)}
+      {templates.data.map(template => {
+        const kind = template.draft.kind;
+        const storedDraft = draftsByKind[kind];
+        const draft = storedDraft && storedDraft.revision === template.draft.revision ? storedDraft : template.draft;
+        return (
+          <Tabs.Panel key={kind} value={kind}>
+            <Editor
+              template={template}
+              draft={draft}
+              preview={previewsByKind[kind]}
+              settings={settings.data}
+              onDraftChange={updateDraft}
+              onPreviewChange={updatePreview}
+            />
+          </Tabs.Panel>
+        );
+      })}
     </Tabs>}
   </Stack>;
 }
 
-function Editor({ active, template, settings }: { active: boolean; template: Template; settings?: Settings }) {
+function Editor({
+  template,
+  draft,
+  preview,
+  settings,
+  onDraftChange,
+  onPreviewChange,
+}: {
+  template: Template;
+  draft: Draft;
+  preview?: Preview;
+  settings?: Settings;
+  onDraftChange: (kind: Kind, next: Draft) => void;
+  onPreviewChange: (kind: Kind, next: Preview) => void;
+}) {
   const cache = useQueryClient();
-  const [draft, setDraft] = useState(template.draft);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [preview, setPreview] = useState<Preview>();
   const [recipient, setRecipient] = useState<string | null>(null);
   const [busy, setBusy] = useState<'test' | 'save'>();
   const [feedback, setFeedback] = useState<{ color: string; message: string }>();
   const subject = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLTextAreaElement>(null);
   const target = useRef<'subject' | 'body'>('body');
-  const lastPreviewRef = useRef<{ draft: Draft; settingsRevision: string | undefined } | null>(null);
-  const recipients = [...new Set(settings?.administrators ?? [])];
+  const previewRef = useRef<Preview | undefined>(preview);
+  const recipients = useMemo(() => [...new Set(settings?.administrators ?? [])], [settings?.administrators]);
   const address = recipient && recipients.includes(recipient) ? recipient : recipients[0];
   const dirty = draft.subject !== template.draft.subject || draft.body !== template.draft.body;
   const current = preview?.draft === draft ? preview : undefined;
 
   useEffect(() => {
-    if (!active) return;
+    previewRef.current = preview;
+  }, [preview]);
+
+  useEffect(() => {
     const settingsRevision = settings?.revision;
+    const cached = previewRef.current;
     if (
-      lastPreviewRef.current &&
-      lastPreviewRef.current.draft === draft &&
-      lastPreviewRef.current.settingsRevision === settingsRevision
+      cached &&
+      cached.content &&
+      cached.draft === draft &&
+      cached.settingsRevision === settingsRevision
     ) {
       return;
     }
@@ -83,13 +132,15 @@ function Editor({ active, template, settings }: { active: boolean; template: Tem
       try {
         const content = await api.settings.previewMailTemplate(draft);
         if (!cancelled) {
-          lastPreviewRef.current = { draft, settingsRevision };
-          setPreview({ draft, content });
+          const next: Preview = { draft, settingsRevision, content };
+          previewRef.current = next;
+          onPreviewChange(draft.kind, next);
         }
       } catch (error) {
         if (!cancelled) {
-          lastPreviewRef.current = null;
-          setPreview({ draft, error: getApiErrorMessage(error) });
+          const next: Preview = { draft, settingsRevision, error: getApiErrorMessage(error) };
+          previewRef.current = next;
+          onPreviewChange(draft.kind, next);
         }
       }
     };
@@ -102,11 +153,11 @@ function Editor({ active, template, settings }: { active: boolean; template: Tem
 
     const timer = window.setTimeout(() => { void runPreview(); }, 300);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [active, draft, settings?.revision, template.draft]);
+  }, [draft, onPreviewChange, settings?.revision, template.draft]);
 
   function edit(changes: Partial<Draft>) {
     setFeedback(undefined);
-    setDraft({ ...draft, ...changes });
+    onDraftChange(draft.kind, { ...draft, ...changes });
   }
 
   function insert(field: string) {
@@ -124,7 +175,7 @@ function Editor({ active, template, settings }: { active: boolean; template: Tem
   function published(saved: Template, restoredFrom?: number) {
     cache.setQueryData<Template[]>(queryKey, rows => rows?.map(row => row.draft.kind === saved.draft.kind ? saved : row));
     void cache.invalidateQueries({ queryKey: ['mail-versions', saved.draft.kind] });
-    setDraft(saved.draft);
+    onDraftChange(saved.draft.kind, saved.draft);
     setHistoryOpen(false);
     setFeedback({ color: 'teal', message: restoredFrom
       ? `Version ${restoredFrom} restored as a new published version.`
@@ -150,7 +201,11 @@ function Editor({ active, template, settings }: { active: boolean; template: Tem
   }
 
   if (historyOpen) {
-    return <TemplateHistory template={template} dirty={dirty} onClose={() => setHistoryOpen(false)} onRestore={published} />;
+    return (
+      <Suspense fallback={<SectionCard title="Version history"><RowPlaceholders rows={4} columns={2} height={36} /></SectionCard>}>
+        <TemplateHistory template={template} dirty={dirty} onClose={() => setHistoryOpen(false)} onRestore={published} />
+      </Suspense>
+    );
   }
 
   return <Stack>
@@ -173,7 +228,7 @@ function Editor({ active, template, settings }: { active: boolean; template: Tem
           <Group justify="space-between">
             <Button variant="subtle" size="xs" disabled={!!busy} onClick={() => edit(template.defaults)}>Restore default</Button>
             <Group gap="xs">
-              <Button variant="default" disabled={!dirty || !!busy} onClick={() => edit(template.draft)}>Discard edits</Button>
+              <Button variant="default" disabled={!dirty || !!busy} onClick={() => { setFeedback(undefined); onDraftChange(draft.kind, template.draft); }}>Discard edits</Button>
               <Button loading={busy === 'save'} disabled={!dirty || !current?.content || !!busy} onClick={() => void submit('save')}>Save template</Button>
             </Group>
           </Group>
