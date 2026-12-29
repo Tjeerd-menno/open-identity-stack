@@ -48,6 +48,57 @@ internal static class AccountJourneys
         Console.WriteLine("Passed mandatory setup before account access.");
     }
 
+    private static async Task KeyboardProfileAsync(IPage page)
+    {
+        string[] sections = ["Profile", "Sessions and activity", "Roles and application consent", "Connected identities",
+            "Verify or change email", "Change password", "Authenticator and recovery codes", "Passkeys",
+            "Request access and view decisions"];
+        await Expect(page.GetByRole(AriaRole.Link)).ToHaveCountAsync(sections.Length);
+        foreach (string section in sections)
+        {
+            await page.Keyboard.PressAsync("Tab");
+            await Expect(page.GetByRole(AriaRole.Link, new() { Name = section, Exact = true })).ToBeFocusedAsync();
+        }
+        foreach (string selector in new[] { "#displayName", "#locale", "#zoneInfo" })
+        {
+            await page.Keyboard.PressAsync("Tab");
+            await Expect(page.Locator(selector)).ToBeFocusedAsync();
+        }
+        await page.Keyboard.TypeAsync("Invalid/Zone");
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Save profile" })).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Enter");
+        const string message = "Enter a time zone such as Europe/Amsterdam.";
+        await Expect(page.GetByRole(AriaRole.Alert).Filter(new() { HasText = message })).ToBeVisibleAsync();
+        await Expect(page.Locator("#zoneInfo")).ToHaveAccessibleDescriptionAsync(message);
+        await page.GotoAsync(Account);
+    }
+
+    private static async Task SessionErrorsAsync(IPage page)
+    {
+        await page.GotoAsync(Account + "/Sessions");
+        var current = page.Locator("details[open]");
+        await current.GetByLabel("Confirm sign-out").CheckAsync();
+        // Submit a nonexistent session ID through the real form. The current session must survive.
+        await current.Locator("input[name=id]").EvaluateAsync("input => input.value = crypto.randomUUID()");
+        await current.GetByText("End this session").ClickAsync();
+        await Expect(page.GetByText("Could not end the session. Refresh and retry.")).ToBeVisibleAsync();
+        await page.GotoAsync(Account + "/Sessions");
+        await Expect(current).ToContainTextAsync("this session");
+
+        // Expire only the sign-in cookie while the session management page is open.
+        var cookie = (await page.Context.CookiesAsync()).Single(c => c.Name == ".AspNetCore.Cookies");
+        await page.Context.AddCookiesAsync([new Cookie
+        {
+            Name = cookie.Name, Value = cookie.Value, Domain = cookie.Domain, Path = cookie.Path,
+            Secure = true, HttpOnly = true, Expires = 1
+        }]);
+        await page.ReloadAsync();
+        await Expect(page.Locator("input[name=Email]")).ToBeVisibleAsync();
+        await Expect(page.Locator("details")).ToHaveCountAsync(0);
+        await Expect(page.GetByText("Sign out everywhere")).ToHaveCountAsync(0);
+    }
+
     private static async Task ProfileAsync(IBrowser browser, string password)
     {
         await using var first = await browser.NewContextAsync();
@@ -57,6 +108,7 @@ internal static class AccountJourneys
         await LoginAsync(page, "profile", password);
         await LoginAsync(other, "profile", password);
         await Expect(other.Locator("#displayName")).ToHaveValueAsync("Account profile");
+        await KeyboardProfileAsync(page);
         await page.Locator("#displayName").FillAsync("Updated profile");
         await page.Locator("#locale").FillAsync("nl-NL");
         await page.GetByText("Save profile").ClickAsync();
@@ -107,6 +159,8 @@ internal static class AccountJourneys
         await Expect(page.GetByText("Invalid email or password.")).ToBeVisibleAsync();
         await LoginAsync(page, "profile", updated);
         await Expect(page.Locator("#displayName")).ToHaveValueAsync("Updated profile");
+        await SessionErrorsAsync(page);
+        Console.WriteLine("Passed keyboard navigation, accessible validation and session error states.");
         Console.WriteLine("Passed profile concurrency, session revocation, provider denial, pending email and password change.");
     }
 
@@ -157,6 +211,102 @@ internal static class AccountJourneys
         Console.WriteLine("Passed authenticator enrollment, cancellation, recovery, session invalidation and reauthentication.");
     }
 
+    private static async Task PasskeyDenialsAsync(IPage page, ICDPSession cdp, string device)
+    {
+        const string challenge = "__Host-ois-passkey";
+        var form = page.Locator("form[data-passkey]");
+        // Abort the native prompt after the issuer has created a challenge.
+        await page.EvaluateAsync("""
+            () => {
+                const credentials = navigator.credentials;
+                credentials.get = options => {
+                    delete credentials.get;
+                    return credentials.get({ ...options, signal: AbortSignal.abort() });
+                };
+            }
+            """);
+        var cancel = await page.RunAndWaitForResponseAsync(() => form.GetByRole(AriaRole.Button).ClickAsync(),
+            response => response.Url.EndsWith("/Passkeys/Cancel", StringComparison.Ordinal));
+        if (cancel.Status != 204) throw new InvalidOperationException("Cancellation failed");
+        await Expect(form.GetByRole(AriaRole.Status)).ToContainTextAsync("cancelled");
+        if ((await page.Context.CookiesAsync()).Any(c => c.Name == challenge))
+            throw new InvalidOperationException("Cancelled challenge retained");
+
+        async Task ExpectSignedOutAsync()
+        {
+            await page.EvaluateAsync("""
+                async () => {
+                    const response = await fetch('/Account', { cache: 'no-store' });
+                    if (!response.redirected || new URL(response.url).pathname !== '/Account/Login')
+                        throw Error('Unexpected signed-in session');
+                }
+                """);
+        }
+        await ExpectSignedOutAsync();
+
+        Task<string> OptionsAsync() => form.EvaluateAsync<string>("""
+            async form => {
+                const response = await fetch(form.dataset.passkey, { method: 'POST', body: new FormData(form) });
+                if (!response.ok) throw Error('Could not start assertion');
+                return response.text();
+            }
+            """);
+        Task<string> SignAsync(string options, bool verified) => page.EvaluateAsync<string>("""
+            async ({ options, verified }) => {
+                const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(JSON.parse(options));
+                const result = await navigator.credentials.get({ publicKey });
+                const flags = new Uint8Array(result.response.authenticatorData)[32];
+                if (!!(flags & 4) !== verified) throw Error('Unexpected verification flag');
+                const data = JSON.parse(new TextDecoder().decode(result.response.clientDataJSON));
+                if (data.origin !== location.origin) throw Error('Unexpected signed origin');
+                return JSON.stringify(result.toJSON());
+            }
+            """, new { options, verified });
+        async Task DeniedAsync(string assertion)
+        {
+            await form.EvaluateAsync("""
+                async (form, assertion) => {
+                    const body = new FormData(form);
+                    body.set('credential', assertion);
+                    const response = await fetch(form.action, { method: 'POST', body, redirect: 'error' });
+                    if (response.status !== 400 || !(await response.text()).includes('Could not verify the passkey'))
+                        throw Error('Expected passkey rejection');
+                }
+                """, assertion);
+            await ExpectSignedOutAsync();
+        }
+
+        await cdp.SendAsync("WebAuthn.setResponseOverrideBits", new Dictionary<string, object>
+        {
+            ["authenticatorId"] = device, ["isBadUV"] = true
+        });
+        await DeniedAsync(await SignAsync(await OptionsAsync(), false));
+        await cdp.SendAsync("WebAuthn.setResponseOverrideBits", new Dictionary<string, object>
+        {
+            ["authenticatorId"] = device, ["isBadUV"] = false
+        });
+
+        // Keep the relying party, but sign on a different port to exercise the origin check.
+        string options = await OptionsAsync();
+        var original = (await page.Context.CookiesAsync()).Single(c => c.Name == challenge);
+        const string alternate = "https://localhost:7443/passkey-test";
+        await page.RouteAsync(alternate, route => route.FulfillAsync(new() { ContentType = "text/html", Body = "<title>Alternate origin</title>" }));
+        await page.GotoAsync(alternate);
+        string wrongOrigin = await SignAsync(options, true);
+        await page.GotoAsync(Account + "/Login?returnUrl=%2FAccount");
+        await DeniedAsync(wrongOrigin);
+
+        // A fresh valid signature over the consumed challenge must fail even with its cookie restored.
+        await page.Context.AddCookiesAsync([new Cookie
+        {
+            Name = challenge, Value = original.Value, Url = "https://localhost:7440/", Secure = true, HttpOnly = true
+        }]);
+        if (!(await page.Context.CookiesAsync()).Any(c => c.Name == challenge && c.Value == original.Value))
+            throw new InvalidOperationException("Challenge cookie was not restored");
+        await DeniedAsync(await SignAsync(options, true));
+        Console.WriteLine("Passed WebAuthn cancellation, verification, origin and challenge replay denials.");
+    }
+
     private static async Task PasskeysAsync(IBrowser browser, string password)
     {
         await using var context = await browser.NewContextAsync();
@@ -181,13 +331,14 @@ internal static class AccountJourneys
         string first = await RegisterAsync(1);
         // Unplug the first device. The second must independently authenticate the account.
         await cdp.SendAsync("WebAuthn.removeVirtualAuthenticator", new Dictionary<string, object> { ["authenticatorId"] = first });
-        await RegisterAsync(2);
+        string backup = await RegisterAsync(2);
         await page.GetByText("Confirm with a passkey").ClickAsync();
         await page.GetByText("Sign in with a passkey").ClickAsync();
         await page.GetByText("Remove password and use passkeys only").ClickAsync();
         await Expect(page.Locator("input[name=Email]")).ToBeVisibleAsync();
         await LoginAsync(page, "passkey", password);
         await Expect(page.GetByText("Invalid email or password.")).ToBeVisibleAsync();
+        await PasskeyDenialsAsync(page, cdp, backup);
         await page.GetByText("Sign in with a passkey").ClickAsync();
         await Expect(page.Locator("#displayName")).ToHaveValueAsync("Account passkey");
         await Expect(page.GetByText("Change password")).ToHaveCountAsync(0);
