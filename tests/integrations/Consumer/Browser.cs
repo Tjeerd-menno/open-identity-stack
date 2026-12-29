@@ -16,6 +16,7 @@ internal static class Browser
             Args = ["--ignore-certificate-errors-spki-list=" + pin],
             ExecutablePath = Environment.GetEnvironmentVariable("SAMPLE_CHROMIUM")
         });
+        await AccountJourneys.RunAsync(browser, Environment.GetEnvironmentVariable("SAMPLE_PASSWORD")!);
         IPage page = await browser.NewPageAsync();
         page.SetDefaultTimeout(15000);
         const string origin = "https://localhost:7443/";

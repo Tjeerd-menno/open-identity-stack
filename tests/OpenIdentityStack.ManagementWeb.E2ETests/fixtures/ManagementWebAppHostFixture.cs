@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Playwright;
 using OpenIdentityStack.ManagementWeb.E2ETests.Fixtures;
 using OpenIdentityStack.Testing;
+using OpenIdentityStack.Infrastructure.Persistence;
 using System.IO;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -238,6 +239,23 @@ public class ManagementWebAppHostFixture : IAsyncLifetime
 
     public Task<Guid> SeedSessionAsync(Guid userId, string ipAddress, string userAgent) =>
         SeederOrThrow.CreateSessionAsync(userId, ipAddress, userAgent);
+
+    // A disconnected directory can still have persisted groups and synchronization history.
+    public async Task<Guid> SeedDisconnectedDirectoryAsync(string source, string correlation)
+    {
+        string connection = await GetRequiredConnectionStringAsync("openidentitystack");
+        await using var db = new OpenIdentityStackDbContext(new DbContextOptionsBuilder<OpenIdentityStackDbContext>()
+            .UseNpgsql(connection).UseOpenIddict().Options);
+        var group = new DirectoryGroup { Source = source, DisplayName = source, ExternalId = "staff" };
+        db.DirectoryGroups.Add(group);
+        db.ProvisioningEvents.Add(new ProvisioningEvent
+        {
+            Source = source, Operation = "PATCH Users", Status = 400, Timestamp = DateTimeOffset.UtcNow,
+            Reason = "Review the directory attribute mapping.", CorrelationId = correlation
+        });
+        await db.SaveChangesAsync();
+        return group.Id;
+    }
 
     /// <summary>Creates legacy association evidence only in this isolated fixture database; never marks it trusted.</summary>
     public async Task SeedLegacyIdentityAsync(Guid userId, Guid providerId, string providerName, string subject)

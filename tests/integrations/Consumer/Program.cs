@@ -13,6 +13,12 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 });
 builder.Logging.ClearProviders();
 var issuer = new Uri("https://localhost:7440/");
+if (args[0] == "protocols")
+{
+    using var http = new HttpClient(TrustSample()) { BaseAddress = issuer };
+    await ProtocolJourneys.RunAsync(http, Secret("INVENTORY"), Secret("DIRECTORY"), Secret("ONBOARDING"));
+    return;
+}
 string[] names = ["orders", "reports"];
 const string spa = "https://localhost:7443";
 if (args[0] == "worker")

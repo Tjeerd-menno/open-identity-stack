@@ -6,4 +6,7 @@
     <PackageReference Include="OpenIdentityStack.Testing" />
     <PackageReference Include="Microsoft.Playwright" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../TestSeedHelpers/FixtureAuthenticator.cs" Link="Fixtures/FixtureAuthenticator.cs" />
+  </ItemGroup>
 </Project>

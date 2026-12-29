@@ -31,4 +31,7 @@
     <Compile Include="..\TestSeedHelpers\OpenIdentityStackTestSeeder.cs" Link="Fixtures\OpenIdentityStackTestSeeder.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../TestSeedHelpers/FixtureAuthenticator.cs" Link="Fixtures/FixtureAuthenticator.cs" />
+  </ItemGroup>
 </Project>
