@@ -62,6 +62,11 @@ db.ProtectedResources.Add(ProtectedResource.CreateAdministrative());
 db.ClientResourceGrants.Add(ClientResourceGrant.Create(inventory.Id, ProtectedResource.AdministrativeResourceId, [],
     ["applications:read", "application-permissions:read", "roles:read"]).Value);
 
+await seeder.CreateServiceAccountAsync("onboarding", Secret("ONBOARDING"), ["ois.admin"]);
+OpenIdentityStack.Domain.Applications.Application inviter = await db.Applications.SingleAsync(a => a.ClientId == "onboarding");
+db.ClientResourceGrants.Add(ClientResourceGrant.Create(inviter.Id, ProtectedResource.AdministrativeResourceId, [],
+    ["users:read", "users:write"]).Value);
+
 await seeder.CreateServiceAccountAsync("directory", Secret("DIRECTORY"), ["ois.scim"]);
 OpenIdentityStack.Domain.Applications.Application directory = await db.Applications.SingleAsync(a => a.ClientId == "directory");
 await File.WriteAllTextAsync(Path.Combine(folder, "directory.id"), directory.Id.Value.ToString());

@@ -54,7 +54,7 @@ try {
     }
     if ($InstallBrowser) { & "$consumer/playwright.ps1" install chromium }
     $secrets = @{}
-    foreach ($key in 'PFX','PASSWORD','ORDERS','REPORTS','WORKER','INVENTORY','DIRECTORY') {
+    foreach ($key in 'PFX','PASSWORD','ORDERS','REPORTS','WORKER','INVENTORY','DIRECTORY','ONBOARDING') {
         $secrets["SAMPLE_$key"] = 'Aa!3' + [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(20))
     }
     Invoke-SampleProcess @($bootstrap, $run) $secrets
@@ -91,6 +91,7 @@ try {
     }
     Invoke-SampleProcess @($dll,'protocols') ($cert + $configuration + @{
         SAMPLE_INVENTORY = $secrets.SAMPLE_INVENTORY
+        SAMPLE_ONBOARDING = $secrets.SAMPLE_ONBOARDING
         SAMPLE_DIRECTORY = $secrets.SAMPLE_DIRECTORY
     })
     $worker = $cert + @{ SAMPLE_WORKER = $secrets.SAMPLE_WORKER }

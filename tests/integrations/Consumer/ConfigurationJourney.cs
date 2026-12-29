@@ -21,6 +21,7 @@ internal static class ConfigurationJourney
             foreach (string arg in args) start.ArgumentList.Add(arg);
             foreach (string arg in new[] { "--issuer", issuer.AbsoluteUri, "--token-env", "OIS_TEST_TOKEN" })
                 start.ArgumentList.Add(arg);
+            start.Environment.Remove("SAMPLE_ONBOARDING");
             start.Environment.Remove("SAMPLE_DIRECTORY");
             start.Environment.Remove("SAMPLE_INVENTORY");
             start.Environment["OIS_TEST_TOKEN"] = token;

@@ -11,7 +11,7 @@ internal static class ProtocolJourneys
     private const string Messages = "urn:ietf:params:scim:api:messages:2.0:";
     private const string Media = "application/scim+json";
 
-    public static async Task RunAsync(HttpClient http, string inventorySecret, string directorySecret)
+    public static async Task RunAsync(HttpClient http, string inventorySecret, string directorySecret, string onboardingSecret)
     {
         await AuthenticateAsync(http, "inventory", inventorySecret, "ois.admin");
         var admin = new AdminClient(http);
@@ -29,10 +29,37 @@ internal static class ProtocolJourneys
         if (OperatingSystem.IsLinux())
             await ConfigurationJourney.RunAsync(http.BaseAddress!, http.DefaultRequestHeaders.Authorization!.Parameter!);
 
+        await InvitationsAsync(http, onboardingSecret);
         await AuthenticateAsync(http, "directory", directorySecret, "ois.scim");
         if ((await admin.ListApplicationsAsync()).Problem?.Failure is not (AdminFailure.Forbidden or AdminFailure.Unauthorized))
             throw new InvalidOperationException("Provisioning client received administrative access.");
         await DirectoryAsync(http);
+    }
+
+    private static async Task InvitationsAsync(HttpClient http, string secret)
+    {
+        const string users = "api/admin/users/";
+        var invitation = new { email = "invitee@example.test", displayName = "Invitee" };
+        using var denied = await http.PostAsJsonAsync(users + "invitations", invitation);
+        if (denied.StatusCode != HttpStatusCode.Forbidden) throw new InvalidOperationException("Inventory client could invite.");
+
+        await AuthenticateAsync(http, "onboarding", secret, "ois.admin");
+        using var created = await http.PostAsJsonAsync(users + "invitations", invitation);
+        created.EnsureSuccessStatusCode();
+        var pending = await created.Content.ReadFromJsonAsync<JsonObject>();
+        if (pending!["state"]!.ToString() != "Pending" || pending["expiresAt"] is null)
+            throw new InvalidOperationException("Missing pending invitation.");
+        string user = users + pending["id"]!.ToString();
+        using var duplicate = await http.PostAsJsonAsync(users + "invitations", invitation);
+        if (duplicate.StatusCode != HttpStatusCode.Conflict) throw new InvalidOperationException("Duplicate invitation accepted.");
+        using var cancel = await http.PostAsync(user + "/invitations/cancel", null);
+        cancel.EnsureSuccessStatusCode();
+        var status = await http.GetFromJsonAsync<JsonObject>(user + "/onboarding");
+        var account = await http.GetFromJsonAsync<JsonObject>(user);
+        if (status!["state"]!.ToString() != "Cancelled" || status["expiresAt"] != null ||
+            account!["status"]!.ToString() != "PendingVerification")
+            throw new InvalidOperationException("Cancellation must leave the account inactive with no outstanding link.");
+        Console.WriteLine("Passed invitation authorization, duplicate rejection and cancellation.");
     }
 
     private static async Task AuthenticateAsync(HttpClient http, string client, string secret, string scope)
