@@ -1,12 +1,17 @@
 import { Alert, Button, Group, Select, Stack, Table, Text, TextInput } from '@mantine/core';
-import { useDebouncedValue } from '@mantine/hooks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { PageHeader, SectionCard } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { formatDateTime } from '@/lib/format';
 import { hasEveryPermission, provisioningApprovalPermissions } from '@/lib/permissions';
+import { useDebouncedSearch } from '@/lib/useDebouncedSearch';
+
+function CorrelationIdInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [draft, setDraft] = useDebouncedSearch(value, onChange);
+  return <TextInput label="Correlation ID" value={draft} onChange={e => setDraft(e.currentTarget.value)} />;
+}
 
 export default function ProvisioningPage() {
   const auth = useAuth();
@@ -15,14 +20,31 @@ export default function ProvisioningPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [groupId, setGroupId] = useState<string | null>(null);
   const [target, setTarget] = useState<string | null>(null);
-  const [filter, setFilter] = useState('');
-  const [correlation] = useDebouncedValue(filter.trim(), 300);
+  const [correlation, setCorrelation] = useState('');
+  const handleCorrelationChange = useCallback((next: string) => setCorrelation(next.trim()), []);
   const inventory = useQuery({ queryKey: ['provisioning', 'inventory'], queryFn: api.provisioning.inventory });
   const source = selected ?? inventory.data?.sources[0] ?? '';
-  const groups = inventory.data?.groups.filter(g => g.source === source) ?? [];
-  const group = groups.find(g => g.id === groupId);
-  const targets = inventory.data?.targets ?? [];
-  const label = (id: string | null) => targets.find(item => item.id === id)?.name ?? id ?? 'None';
+
+  const groups = useMemo(
+    () => inventory.data?.groups.filter(g => g.source === source) ?? [],
+    [inventory.data?.groups, source]
+  );
+  const group = useMemo(() => groups.find(g => g.id === groupId), [groups, groupId]);
+  const targets = inventory.data?.targets;
+  const targetLabels = useMemo(
+    () => new Map((targets ?? []).map(item => [item.id, item.name])),
+    [targets]
+  );
+  const groupOptions = useMemo(
+    () => groups.map(g => ({ value: g.id, label: `${g.displayName} · ${g.externalId}` })),
+    [groups]
+  );
+  const targetOptions = useMemo(
+    () => (targets ?? []).map(g => ({ value: g.id, label: g.name })),
+    [targets]
+  );
+  const label = (id: string | null) => (id === null ? 'None' : (targetLabels.get(id) ?? id));
+
   const history = useQuery({
     queryKey: ['provisioning', 'history', source, correlation],
     enabled: !!source,
@@ -48,19 +70,19 @@ export default function ProvisioningPage() {
     {error && <Alert color="red" title="Provisioning request failed">{getApiErrorMessage(error)}</Alert>}
     <Select label="Source" searchable value={source || null} data={inventory.data?.sources ?? []}
       disabled={busy} allowDeselect={false} onChange={value => {
-        reset(); setSelected(value); setGroupId(null); setTarget(null); setFilter('');
+        reset(); setSelected(value); setGroupId(null); setTarget(null); setCorrelation('');
       }} />
     <SectionCard title="Group mapping" description="Preview the current target to reconcile stored memberships. Clear the target to withdraw this mapping.">
       <Stack gap="sm">
         <Select label="External group" searchable disabled={busy} value={groupId}
-          data={groups.map(g => ({ value: g.id, label: `${g.displayName} · ${g.externalId}` }))}
+          data={groupOptions}
           nothingFoundMessage="No groups recorded" onChange={value => {
             reset(); setGroupId(value); setTarget(groups.find(g => g.id === value)?.localGroupId ?? null);
           }} />
         {group && <>
           <Text size="sm">Current target {label(group.localGroupId)} · Revision {group.revision}</Text>
           <Select label="Local group" placeholder="No mapping" clearable searchable disabled={busy} value={target}
-            data={targets.map(g => ({ value: g.id, label: g.name }))} onChange={value => { reset(); setTarget(value); }} />
+            data={targetOptions} onChange={value => { reset(); setTarget(value); }} />
           <Group>
             <Button loading={preview.isPending} disabled={busy} onClick={() => { apply.reset(); preview.mutate(); }}>Preview impact</Button>
             {canApply && preview.data && !preview.data.conflict &&
@@ -89,7 +111,7 @@ export default function ProvisioningPage() {
     <SectionCard title="Synchronization history" description={history.data?.lastSuccess
       ? 'Last success ' + formatDateTime(history.data.lastSuccess) : 'No successful synchronization recorded.'}>
       <Stack>
-        <TextInput label="Correlation ID" value={filter} onChange={e => setFilter(e.currentTarget.value)} />
+        <CorrelationIdInput key={source} value={correlation} onChange={handleCorrelationChange} />
         {!history.isLoading && !history.data?.events.length && <Text c="dimmed">No matching events.</Text>}
         {history.data?.events.map(event => <Stack key={event.id} gap={2}>
           <Text fw={600} size="sm">{formatDateTime(event.timestamp)} · {event.operation} · {event.status}</Text>

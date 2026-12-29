@@ -14,6 +14,7 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
+import { useMemo } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useAuth } from '@/lib/auth-context';
 import { crudRoutePolicies } from '@/lib/generated-crud-route-policies';
@@ -73,9 +74,25 @@ export function AppShell() {
   const { resolvedTheme, toggle: toggleTheme } = useThemePreference();
   const location = useLocation();
 
-  const visibleNav = NAV.filter((item) => !item.permissions ||
-    (item.requireAll ? hasEveryPermission : hasAnyPermission)(auth.permissions, item.permissions));
-  const current = [...visibleNav].reverse().find((item) => isActive(location.pathname, item));
+  const visibleNav = useMemo(
+    () =>
+      NAV.filter(
+        (item) =>
+          !item.permissions ||
+          (item.requireAll ? hasEveryPermission : hasAnyPermission)(auth.permissions, item.permissions)
+      ),
+    [auth.permissions]
+  );
+
+  let current: NavItem | undefined;
+  for (let i = visibleNav.length - 1; i >= 0; i--) {
+    if (isActive(location.pathname, visibleNav[i])) {
+      current = visibleNav[i];
+      break;
+    }
+  }
+
+  const operatorInitials = useMemo(() => getInitials(auth.displayName), [auth.displayName]);
 
   return (
     <MantineAppShell
@@ -167,7 +184,7 @@ export function AppShell() {
                 }}
               >
                 <Avatar color="blue" name={auth.displayName} size={34}>
-                  {getInitials(auth.displayName)}
+                  {operatorInitials}
                 </Avatar>
                 <Box style={{ minWidth: 0, flex: 1 }}>
                   <Text fw={600} size="sm" truncate>

@@ -6,9 +6,9 @@ import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
-import type { RoleListItem, UpstreamIdentity, User, UserGroup, UserRoleListItem } from '@openidentitystack/admin-api-client';
+import type { UpstreamIdentity, User, UserGroup, UserRoleListItem } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
 import { BackLink, DetailHeader, ErrorState, FieldRow, SectionCard, StatusBadge } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
@@ -60,11 +60,6 @@ export function UserDetailPage() {
   const identitiesQuery = useQuery({
     queryKey: ['user', userId, 'identities'],
     queryFn: () => api.users.getUserUpstreamIdentities(userId),
-  });
-  const allRolesQuery = useQuery({
-    queryKey: ['roles', 'all'],
-    queryFn: getAllRoles,
-    enabled: canAssignRoles && canReadRoles,
   });
 
   const invalidateRoles = () => {
@@ -143,7 +138,6 @@ export function UserDetailPage() {
       groups={groups}
       identities={identities}
       loading={{ roles: rolesQuery.isLoading, groups: groupsQuery.isLoading, identities: identitiesQuery.isLoading }}
-      availableRoles={allRolesQuery.data ?? []}
       isAssigningRole={assignRole.isPending}
       onAssignRole={(roleId, minutes, reason, onSuccess) => assignRole.mutate({ roleId, minutes, reason }, { onSuccess })}
       pendingRoleId={unassignRole.isPending ? unassignRole.variables : undefined}
@@ -173,7 +167,6 @@ type UserDetailViewProps = {
   groups: UserGroup[];
   identities: UpstreamIdentity[];
   loading: { roles: boolean; groups: boolean; identities: boolean };
-  availableRoles: RoleListItem[];
   isAssigningRole: boolean;
   onAssignRole: (roleId: string, minutes: number, reason: string, onSuccess: () => void) => void;
   pendingRoleId: string | undefined;
@@ -257,9 +250,9 @@ function UserDetailTabs(props: UserDetailViewProps) {
 }
 
 function UserRolesPanel({
+  canReadRoles,
   canAssignRoles,
   roles,
-  availableRoles,
   isAssigningRole,
   onAssignRole,
   pendingRoleId,
@@ -269,7 +262,22 @@ function UserRolesPanel({
   const [duration, setDuration] = useState('0');
   const [reason, setReason] = useState('');
   const temporary = duration !== '0';
-  const assignableRoles = availableRoles.filter((role) => role.isActive && !roles.some((assigned) => assigned.id === role.id));
+
+  // Fetch the assignable role catalog only when the Roles tab is mounted.
+  const allRolesQuery = useQuery({
+    queryKey: ['roles', 'all'],
+    queryFn: getAllRoles,
+    enabled: canAssignRoles && canReadRoles,
+  });
+
+  const assignableRoleOptions = useMemo(() => {
+    const availableRoles = allRolesQuery.data;
+    if (!availableRoles?.length) return [];
+    const assignedIds = new Set(roles.map((assigned) => assigned.id));
+    return availableRoles
+      .filter((role) => role.isActive && !assignedIds.has(role.id))
+      .map((role) => ({ value: role.id, label: role.displayName }));
+  }, [allRolesQuery.data, roles]);
 
   return (
     <SectionCard
@@ -282,7 +290,7 @@ function UserRolesPanel({
             placeholder="Select a role"
             searchable
             w={200}
-            data={assignableRoles.map((role) => ({ value: role.id, label: role.displayName }))}
+            data={assignableRoleOptions}
             value={roleToAssign}
             onChange={(value) => { setReason(''); setRoleToAssign(value); }}
           />

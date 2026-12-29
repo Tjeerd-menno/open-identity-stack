@@ -1,23 +1,53 @@
-import { FieldPlaceholder } from '@/components/Loading';
-import { useEffect, useRef, useState } from 'react';
+import { FieldPlaceholder, RowPlaceholders } from '@/components/Loading';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Badge, Button, Divider, Group, Skeleton, Select, SimpleGrid, Stack, Tabs, Text, Textarea, TextInput } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { PageHeader, SectionCard } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
-import { TemplateHistory } from './TemplateHistory';
+
+// Split TemplateHistory (and templateDiff) into a separate chunk so opening the
+// template editor does not ship the diff engine until Version history is opened.
+const TemplateHistory = lazy(() =>
+  import('./TemplateHistory').then((m) => ({ default: m.TemplateHistory }))
+);
 
 type Template = Awaited<ReturnType<typeof api.settings.getMailTemplates>>[number];
 type Draft = Template['draft'];
+type Kind = Draft['kind'];
 type Settings = Awaited<ReturnType<typeof api.settings.getEmailSettings>>;
-type Preview = { draft: Draft; content?: Template['defaults']; error?: string };
+type Preview = { draft: Draft; settingsRevision?: string; content?: Template['defaults']; error?: string };
 const labels = { submitted: 'New request', approved: 'Approved', denied: 'Denied' };
 const queryKey = ['mail-templates'];
 
 export default function MailTemplatesPage() {
   const templates = useQuery({ queryKey, queryFn: api.settings.getMailTemplates, refetchOnWindowFocus: false });
   const settings = useQuery({ queryKey: ['email-settings'], queryFn: api.settings.getEmailSettings });
-  const [active, setActive] = useState('submitted');
+  const [active, setActive] = useState<string>('submitted');
+  // Lift unsaved drafts, cached previews, and pending operation state so Tabs can
+  // use keepMounted={false} (mounting only the active editor in DOM) without
+  // discarding unsaved edits, re-fetching unchanged previews, or losing in-flight
+  // save/test busy state when switching tabs.
+  const [draftsByKind, setDraftsByKind] = useState<Partial<Record<Kind, Draft>>>({});
+  const [previewsByKind, setPreviewsByKind] = useState<Partial<Record<Kind, Preview>>>({});
+  const [busyByKind, setBusyByKind] = useState<Partial<Record<Kind, 'test' | 'save'>>>({});
+  const [feedbackByKind, setFeedbackByKind] = useState<Partial<Record<Kind, { color: string; message: string }>>>({});
+
+  const updateDraft = useCallback((kind: Kind, next: Draft) => {
+    setDraftsByKind((prev) => ({ ...prev, [kind]: next }));
+  }, []);
+
+  const updatePreview = useCallback((kind: Kind, next: Preview) => {
+    setPreviewsByKind((prev) => ({ ...prev, [kind]: next }));
+  }, []);
+
+  const updateBusy = useCallback((kind: Kind, next: 'test' | 'save' | undefined) => {
+    setBusyByKind((prev) => ({ ...prev, [kind]: next }));
+  }, []);
+
+  const updateFeedback = useCallback((kind: Kind, next: { color: string; message: string } | undefined) => {
+    setFeedbackByKind((prev) => ({ ...prev, [kind]: next }));
+  }, []);
 
   return <Stack gap="lg">
     <PageHeader title="Email templates"
@@ -38,51 +68,117 @@ export default function MailTemplatesPage() {
     </Stack>}
     {templates.error && <Alert color="red">{getApiErrorMessage(templates.error)}</Alert>}
     {settings.error && <Alert color="red">{getApiErrorMessage(settings.error)}</Alert>}
-    {templates.data && <Tabs value={active} onChange={value => value && setActive(value)}>
+    {templates.data && <Tabs value={active} onChange={value => value && setActive(value)} keepMounted={false}>
       <Tabs.List mb="lg">
         {templates.data.map(({ draft }) => <Tabs.Tab key={draft.kind} value={draft.kind}>{labels[draft.kind]}</Tabs.Tab>)}
       </Tabs.List>
-      {templates.data.map(template =>
-        <Tabs.Panel key={template.draft.kind} value={template.draft.kind}>
-          <Editor active={active === template.draft.kind} template={template} settings={settings.data} />
-        </Tabs.Panel>)}
+      {templates.data.map(template => {
+        const kind = template.draft.kind;
+        const storedDraft = draftsByKind[kind];
+        const draft = storedDraft && storedDraft.revision === template.draft.revision ? storedDraft : template.draft;
+        return (
+          <Tabs.Panel key={kind} value={kind}>
+            <Editor
+              template={template}
+              draft={draft}
+              preview={previewsByKind[kind]}
+              busy={busyByKind[kind]}
+              feedback={feedbackByKind[kind]}
+              settings={settings.data}
+              onDraftChange={updateDraft}
+              onPreviewChange={updatePreview}
+              onBusyChange={updateBusy}
+              onFeedbackChange={updateFeedback}
+            />
+          </Tabs.Panel>
+        );
+      })}
     </Tabs>}
   </Stack>;
 }
 
-function Editor({ active, template, settings }: { active: boolean; template: Template; settings?: Settings }) {
+function Editor({
+  template,
+  draft,
+  preview,
+  busy,
+  feedback,
+  settings,
+  onDraftChange,
+  onPreviewChange,
+  onBusyChange,
+  onFeedbackChange,
+}: {
+  template: Template;
+  draft: Draft;
+  preview?: Preview;
+  busy?: 'test' | 'save';
+  feedback?: { color: string; message: string };
+  settings?: Settings;
+  onDraftChange: (kind: Kind, next: Draft) => void;
+  onPreviewChange: (kind: Kind, next: Preview) => void;
+  onBusyChange: (kind: Kind, next: 'test' | 'save' | undefined) => void;
+  onFeedbackChange: (kind: Kind, next: { color: string; message: string } | undefined) => void;
+}) {
   const cache = useQueryClient();
-  const [draft, setDraft] = useState(template.draft);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [preview, setPreview] = useState<Preview>();
   const [recipient, setRecipient] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'test' | 'save'>();
-  const [feedback, setFeedback] = useState<{ color: string; message: string }>();
   const subject = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLTextAreaElement>(null);
   const target = useRef<'subject' | 'body'>('body');
-  const recipients = [...new Set(settings?.administrators ?? [])];
+  const previewRef = useRef<Preview | undefined>(preview);
+  const recipients = useMemo(() => [...new Set(settings?.administrators ?? [])], [settings?.administrators]);
   const address = recipient && recipients.includes(recipient) ? recipient : recipients[0];
   const dirty = draft.subject !== template.draft.subject || draft.body !== template.draft.body;
   const current = preview?.draft === draft ? preview : undefined;
 
   useEffect(() => {
-    if (!active) return;
+    previewRef.current = preview;
+  }, [preview]);
+
+  useEffect(() => {
+    const settingsRevision = settings?.revision;
+    const cached = previewRef.current;
+    if (
+      cached &&
+      cached.content &&
+      cached.draft === draft &&
+      cached.settingsRevision === settingsRevision
+    ) {
+      return;
+    }
+
     let cancelled = false;
-    const timer = window.setTimeout(async () => {
+    const runPreview = async () => {
       try {
         const content = await api.settings.previewMailTemplate(draft);
-        if (!cancelled) setPreview({ draft, content });
+        if (!cancelled) {
+          const next: Preview = { draft, settingsRevision, content };
+          previewRef.current = next;
+          onPreviewChange(draft.kind, next);
+        }
       } catch (error) {
-        if (!cancelled) setPreview({ draft, error: getApiErrorMessage(error) });
+        if (!cancelled) {
+          const next: Preview = { draft, settingsRevision, error: getApiErrorMessage(error) };
+          previewRef.current = next;
+          onPreviewChange(draft.kind, next);
+        }
       }
-    }, 300);
+    };
+
+    // Debounce only while editing a modified draft; unedited tab opens and discards preview immediately.
+    if (draft === template.draft) {
+      void runPreview();
+      return () => { cancelled = true; };
+    }
+
+    const timer = window.setTimeout(() => { void runPreview(); }, 300);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [active, draft, settings?.revision]);
+  }, [draft, onPreviewChange, settings?.revision, template.draft]);
 
   function edit(changes: Partial<Draft>) {
-    setFeedback(undefined);
-    setDraft({ ...draft, ...changes });
+    onFeedbackChange(draft.kind, undefined);
+    onDraftChange(draft.kind, { ...draft, ...changes });
   }
 
   function insert(field: string) {
@@ -100,33 +196,38 @@ function Editor({ active, template, settings }: { active: boolean; template: Tem
   function published(saved: Template, restoredFrom?: number) {
     cache.setQueryData<Template[]>(queryKey, rows => rows?.map(row => row.draft.kind === saved.draft.kind ? saved : row));
     void cache.invalidateQueries({ queryKey: ['mail-versions', saved.draft.kind] });
-    setDraft(saved.draft);
+    onDraftChange(saved.draft.kind, saved.draft);
     setHistoryOpen(false);
-    setFeedback({ color: 'teal', message: restoredFrom
+    onFeedbackChange(saved.draft.kind, { color: 'teal', message: restoredFrom
       ? `Version ${restoredFrom} restored as a new published version.`
       : 'Template saved. Future deliveries will use this version.' });
   }
 
   async function submit(action: 'save' | 'test') {
-    setBusy(action);
-    setFeedback(undefined);
+    const kind = draft.kind;
+    onBusyChange(kind, action);
+    onFeedbackChange(kind, undefined);
     try {
       if (action === 'save') {
         published(await api.settings.saveMailTemplate(draft));
       } else if (settings && address) {
         await api.settings.testMailTemplate(settings.revision, address, draft);
-        setFeedback({ color: 'teal', message: `The relay accepted a sample for ${address}. Your saved template is unchanged.` });
+        onFeedbackChange(kind, { color: 'teal', message: `The relay accepted a sample for ${address}. Your saved template is unchanged.` });
       }
     } catch (error) {
-      setFeedback({ color: 'red', message: getApiErrorMessage(error) });
+      onFeedbackChange(kind, { color: 'red', message: getApiErrorMessage(error) });
     } finally {
       if (action === 'test') void cache.invalidateQueries({ queryKey: ['mail-history'] });
-      setBusy(undefined);
+      onBusyChange(kind, undefined);
     }
   }
 
   if (historyOpen) {
-    return <TemplateHistory template={template} dirty={dirty} onClose={() => setHistoryOpen(false)} onRestore={published} />;
+    return (
+      <Suspense fallback={<SectionCard title="Version history"><RowPlaceholders rows={4} columns={2} height={36} /></SectionCard>}>
+        <TemplateHistory template={template} dirty={dirty} onClose={() => setHistoryOpen(false)} onRestore={published} />
+      </Suspense>
+    );
   }
 
   return <Stack>
@@ -149,7 +250,7 @@ function Editor({ active, template, settings }: { active: boolean; template: Tem
           <Group justify="space-between">
             <Button variant="subtle" size="xs" disabled={!!busy} onClick={() => edit(template.defaults)}>Restore default</Button>
             <Group gap="xs">
-              <Button variant="default" disabled={!dirty || !!busy} onClick={() => edit(template.draft)}>Discard edits</Button>
+              <Button variant="default" disabled={!dirty || !!busy} onClick={() => { onFeedbackChange(draft.kind, undefined); onDraftChange(draft.kind, template.draft); }}>Discard edits</Button>
               <Button loading={busy === 'save'} disabled={!dirty || !current?.content || !!busy} onClick={() => void submit('save')}>Save template</Button>
             </Group>
           </Group>

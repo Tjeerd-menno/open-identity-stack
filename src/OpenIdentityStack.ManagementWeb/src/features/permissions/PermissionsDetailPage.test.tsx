@@ -43,3 +43,22 @@ it('keeps history and diagnostics private for registry editors without admin acc
   expect(registry.getApplicationPermissionHistory).not.toHaveBeenCalled();
   expect(registry.getApplicationPermissionDiagnostics).not.toHaveBeenCalled();
 });
+
+it('defers history and diagnostics queries until an admin opens those tabs', async () => {
+  const user = userEvent.setup();
+  renderManagementWeb(<PermissionsDetailPage />, {
+    auth: makeAuth({ permissions: ['application-permissions:read', 'application-permissions:admin'] }),
+  });
+  expect(await screen.findByRole('tab', { name: 'Permissions (0)' })).toBeVisible();
+  expect(registry.getApplicationPermissionHistory).not.toHaveBeenCalled();
+  expect(registry.getApplicationPermissionDiagnostics).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole('tab', { name: 'History' }));
+  expect(await screen.findByText('No removed permissions on record.')).toBeVisible();
+  expect(registry.getApplicationPermissionHistory).toHaveBeenCalledOnce();
+  expect(registry.getApplicationPermissionDiagnostics).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole('tab', { name: 'Diagnostics' }));
+  expect(await screen.findByText('No diagnostic issues found.')).toBeVisible();
+  expect(registry.getApplicationPermissionDiagnostics).toHaveBeenCalledOnce();
+});

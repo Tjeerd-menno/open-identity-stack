@@ -1,7 +1,7 @@
 import { Modal } from '@/components/Modal';
 import { Box, Button, Code, Group, Stack, Text, TextInput } from '@mantine/core';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { AuditEntry } from '@openidentitystack/admin-api-client';
 import { IdentityPlaceholder, type Column } from '@/components/DataTable';
 import { FilterToolbar } from '@/components/FilterToolbar';
@@ -11,7 +11,125 @@ import { FieldRow, PageHeader, SectionCard } from '@/components/primitives';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 
-const EMPTY_ADVANCED = { from: '', to: '', userId: '', action: '', entityId: '' };
+type AdvancedFilters = { from: string; to: string; userId: string; action: string; entityId: string };
+const EMPTY_ADVANCED: AdvancedFilters = { from: '', to: '', userId: '', action: '', entityId: '' };
+
+const AUDIT_COLUMNS: Column<AuditEntry>[] = [
+  {
+    key: 'action',
+    header: 'Action',
+    render: (entry) => (
+      <Text className="mw-mono" fw={600} size="sm">
+        {entry.action}
+      </Text>
+    ),
+  },
+  {
+    key: 'entity',
+    header: 'Entity',
+    placeholder: <IdentityPlaceholder />,
+    render: (entry) => (
+      <Box style={{ minWidth: 0 }}>
+        <Text size="sm">{entry.entityType}</Text>
+        <Text c="dimmed" className="mw-mono" mt={4} size="xs" truncate>
+          {entry.entityId}
+        </Text>
+      </Box>
+    ),
+  },
+  {
+    key: 'actor',
+    header: 'Actor',
+    render: (entry) => (
+      <Text c="dimmed" className="mw-mono" size="sm">
+        {entry.userId}
+      </Text>
+    ),
+  },
+  {
+    key: 'when',
+    header: 'When',
+    align: 'right',
+    render: (entry) => (
+      <Text c="dimmed" size="sm">
+        {formatDateTime(entry.timestamp)}
+      </Text>
+    ),
+  },
+];
+
+// Isolated component so typing in the 5 advanced filter draft inputs does not
+// re-render the 25–100 row audit table on every keystroke.
+function AuditAdvancedFilters({
+  hasApplied,
+  onApply,
+  onClear,
+}: {
+  hasApplied: boolean;
+  onApply: (next: AdvancedFilters) => void;
+  onClear: () => void;
+}) {
+  const [draft, setDraft] = useState<AdvancedFilters>(EMPTY_ADVANCED);
+
+  const updateField = (field: keyof AdvancedFilters, value: string) => {
+    setDraft((prev) => ({ ...prev, [field]: value }));
+  };
+
+  return (
+    <Group align="flex-end" gap="sm" mb="md" wrap="wrap">
+      <TextInput
+        label="From"
+        type="date"
+        value={draft.from}
+        w={150}
+        onChange={(event) => updateField('from', event.currentTarget.value)}
+      />
+      <TextInput
+        label="To"
+        type="date"
+        value={draft.to}
+        w={150}
+        onChange={(event) => updateField('to', event.currentTarget.value)}
+      />
+      <TextInput
+        label="Action"
+        placeholder="user.disabled"
+        value={draft.action}
+        w={170}
+        onChange={(event) => updateField('action', event.currentTarget.value)}
+      />
+      <TextInput
+        label="Actor (user ID)"
+        placeholder="user id"
+        value={draft.userId}
+        w={170}
+        onChange={(event) => updateField('userId', event.currentTarget.value)}
+      />
+      <TextInput
+        label="Entity ID"
+        placeholder="entity id"
+        value={draft.entityId}
+        w={170}
+        onChange={(event) => updateField('entityId', event.currentTarget.value)}
+      />
+      <Button variant="default" onClick={() => onApply(draft)}>
+        Apply
+      </Button>
+      {hasApplied && (
+        <Button
+          variant="subtle"
+          color="gray"
+          onClick={() => {
+            setDraft(EMPTY_ADVANCED);
+            onClear();
+          }}
+        >
+          Clear
+        </Button>
+      )}
+    </Group>
+  );
+}
 
 export function AuditPage() {
   const [search, setSearch] = useState('');
@@ -19,10 +137,7 @@ export function AuditPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const changePageSize = (size: number) => { setPageSize(size); setPage(1); };
-  // Draft holds in-progress input; applied is what the query reads, so typing doesn't refetch
-  // on every keystroke for the free-text/date filters.
-  const [draft, setDraft] = useState(EMPTY_ADVANCED);
-  const [applied, setApplied] = useState(EMPTY_ADVANCED);
+  const [applied, setApplied] = useState<AdvancedFilters>(EMPTY_ADVANCED);
   const [selected, setSelected] = useState<AuditEntry | null>(null);
 
   const query = useQuery({
@@ -44,60 +159,15 @@ export function AuditPage() {
     placeholderData: keepPreviousData,
   });
 
-  const applyAdvanced = () => {
-    setApplied(draft);
+  const applyAdvanced = useCallback((next: AdvancedFilters) => {
+    setApplied(next);
     setPage(1);
-  };
-  const clearAdvanced = () => {
-    setDraft(EMPTY_ADVANCED);
+  }, []);
+  const clearAdvanced = useCallback(() => {
     setApplied(EMPTY_ADVANCED);
     setPage(1);
-  };
+  }, []);
   const hasAdvanced = Object.values(applied).some(Boolean);
-
-  const columns: Column<AuditEntry>[] = [
-    {
-      key: 'action',
-      header: 'Action',
-      render: (entry) => (
-        <Text className="mw-mono" fw={600} size="sm">
-          {entry.action}
-        </Text>
-      ),
-    },
-    {
-      key: 'entity',
-      header: 'Entity',
-      placeholder: <IdentityPlaceholder />,
-      render: (entry) => (
-        <Box style={{ minWidth: 0 }}>
-          <Text size="sm">{entry.entityType}</Text>
-          <Text c="dimmed" className="mw-mono" mt={4} size="xs" truncate>
-            {entry.entityId}
-          </Text>
-        </Box>
-      ),
-    },
-    {
-      key: 'actor',
-      header: 'Actor',
-      render: (entry) => (
-        <Text c="dimmed" className="mw-mono" size="sm">
-          {entry.userId}
-        </Text>
-      ),
-    },
-    {
-      key: 'when',
-      header: 'When',
-      align: 'right',
-      render: (entry) => (
-        <Text c="dimmed" size="sm">
-          {formatDateTime(entry.timestamp)}
-        </Text>
-      ),
-    },
-  ];
 
   return (
     <div>
@@ -121,51 +191,7 @@ export function AuditPage() {
         count={query.data?.totalCount}
       />
 
-      <Group align="flex-end" gap="sm" mb="md" wrap="wrap">
-        <TextInput
-          label="From"
-          type="date"
-          value={draft.from}
-          w={150}
-          onChange={(event) => setDraft((prev) => ({ ...prev, from: event.currentTarget.value }))}
-        />
-        <TextInput
-          label="To"
-          type="date"
-          value={draft.to}
-          w={150}
-          onChange={(event) => setDraft((prev) => ({ ...prev, to: event.currentTarget.value }))}
-        />
-        <TextInput
-          label="Action"
-          placeholder="user.disabled"
-          value={draft.action}
-          w={170}
-          onChange={(event) => setDraft((prev) => ({ ...prev, action: event.currentTarget.value }))}
-        />
-        <TextInput
-          label="Actor (user ID)"
-          placeholder="user id"
-          value={draft.userId}
-          w={170}
-          onChange={(event) => setDraft((prev) => ({ ...prev, userId: event.currentTarget.value }))}
-        />
-        <TextInput
-          label="Entity ID"
-          placeholder="entity id"
-          value={draft.entityId}
-          w={170}
-          onChange={(event) => setDraft((prev) => ({ ...prev, entityId: event.currentTarget.value }))}
-        />
-        <Button variant="default" onClick={applyAdvanced}>
-          Apply
-        </Button>
-        {hasAdvanced && (
-          <Button variant="subtle" color="gray" onClick={clearAdvanced}>
-            Clear
-          </Button>
-        )}
-      </Group>
+      <AuditAdvancedFilters hasApplied={hasAdvanced} onApply={applyAdvanced} onClear={clearAdvanced} />
 
       <PagedTable
         query={query}
@@ -173,7 +199,7 @@ export function AuditPage() {
         pageSize={pageSize}
         onPageChange={setPage}
         onPageSizeChange={changePageSize}
-        columns={columns}
+        columns={AUDIT_COLUMNS}
         rowLabel={(entry) => `Open ${entry.action}`}
         onRowClick={(entry) => setSelected(entry)}
         emptyIcon="scroll-text"

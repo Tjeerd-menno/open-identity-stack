@@ -4,7 +4,7 @@ import { ActionRow } from '@/components/DataTable';
 import { Alert, Button, Group, Select, SimpleGrid, Stack, Table, Text, TextInput } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { AccessExplanation } from '@openidentitystack/admin-api-client';
 import { SectionCard } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
@@ -70,11 +70,25 @@ function Explanation({ applicationId, resourceId, userId, userName }: { applicat
 function Decisions({ explanation: { blocker, permissions, roleSources }, userName }: { explanation: AccessExplanation; userName: string }) {
   const [filter, setFilter] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
-  const decision = permissions.find((item) => item.permission === selected);
-  const rows = permissions.filter((item) => item.permission.toLowerCase().includes(filter.trim().toLowerCase()));
+  const decision = useMemo(
+    () => (selected ? permissions.find((item) => item.permission === selected) : undefined),
+    [permissions, selected]
+  );
+  const includedCount = useMemo(() => {
+    let count = 0;
+    for (let i = 0; i < permissions.length; i++) {
+      if (permissions[i].included) count++;
+    }
+    return count;
+  }, [permissions]);
+  const rows = useMemo(() => {
+    const needle = filter.trim().toLowerCase();
+    if (!needle) return permissions;
+    return permissions.filter((item) => item.permission.toLowerCase().includes(needle));
+  }, [permissions, filter]);
   return <>
     {blocker ? <Alert color="orange" title="Request blocked">{blocker}</Alert>
-      : <Text>{permissions.filter((item) => item.included).length} of {permissions.length} permissions included</Text>}
+      : <Text>{includedCount} of {permissions.length} permissions included</Text>}
     {!blocker && !permissions.length && <Text>No active permissions are registered for this resource.</Text>}
     {permissions.length > 0 && <>
       <TextInput label="Filter permissions" value={filter} onChange={(event) => setFilter(event.currentTarget.value)} />
@@ -111,13 +125,18 @@ function InheritancePaths({ userName, decision, sources }: {
   decision: AccessExplanation['permissions'][number];
   sources: AccessExplanation['roleSources'];
 }) {
-  const paths = sources.filter(({ role }) => decision.matchingRoles.includes(role)).flatMap(({ role, direct, groups }) => [
-    ...(direct ? [{ role, group: null }] : []),
-    ...groups.map((group) => ({ role, group })),
-  ]);
+  const paths = useMemo(() => {
+    const matchingRoles = new Set(decision.matchingRoles);
+    return sources
+      .filter(({ role }) => matchingRoles.has(role))
+      .flatMap(({ role, direct, groups }) => [
+        ...(direct ? [{ role, group: null }] : []),
+        ...groups.map((group) => ({ role, group })),
+      ]);
+  }, [decision.matchingRoles, sources]);
   if (!paths.length) return <Text>Assignment details are unavailable.</Text>;
   return <Stack gap="sm">
-    {paths.map(({ role, group }) => <ol className={styles.path} key={JSON.stringify([role, group])}
+    {paths.map(({ role, group }) => <ol className={styles.path} key={`${role}\0${group ?? ''}`}
       aria-label={group ? `Via ${group} and ${role}` : `Direct role ${role}`}>
       <li><Text size="xs" c="dimmed">User</Text>{userName}</li>
       {group && <li><Text size="xs" c="dimmed">Group</Text>{group}</li>}

@@ -65,15 +65,18 @@ export function GroupDetailPage() {
     queryFn: () => api.groups.getGroupMappings(groupId),
   });
 
-  const invalidateGroup = () => {
-    void queryClient.invalidateQueries({ queryKey: ['group', groupId] });
+  const invalidateMembers = () => {
+    void queryClient.invalidateQueries({ queryKey: ['group', groupId, 'members'] });
+  };
+  const invalidateMappings = () => {
+    void queryClient.invalidateQueries({ queryKey: ['group', groupId, 'mappings'] });
   };
 
   const removeMember = useMutation({
     mutationFn: (member: GroupMember) => api.groups.removeMemberFromGroup(groupId, member.userId),
     onSuccess: () => {
       notifications.show({ message: 'Member removed', color: 'green' });
-      invalidateGroup();
+      invalidateMembers();
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
@@ -82,7 +85,7 @@ export function GroupDetailPage() {
     mutationFn: (mapping: GroupMapping) => api.groups.removeGroupMapping(groupId, mapping.id),
     onSuccess: () => {
       notifications.show({ message: 'Mapping removed', color: 'green' });
-      invalidateGroup();
+      invalidateMappings();
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
@@ -162,13 +165,13 @@ export function GroupDetailPage() {
       </Tabs>
 
       {addMemberOpened && (
-        <AddMembersModal groupId={groupId} onAdded={invalidateGroup} onClose={addMemberControls.close} />
+        <AddMembersModal groupId={groupId} onAdded={invalidateMembers} onClose={addMemberControls.close} />
       )}
       {addMappingOpened && (
         <AddMappingModal
           groupId={groupId}
           canReadRoles={canReadRoles}
-          onAdded={invalidateGroup}
+          onAdded={invalidateMappings}
           onClose={addMappingControls.close}
         />
       )}
@@ -504,7 +507,7 @@ function GroupSettings({ group, canWrite, canDelete, onDeleted }: { group: Group
       api.groups.updateGroup(group.id, { name: values.name, description: values.description || null }),
     onSuccess: () => {
       notifications.show({ message: 'Group updated', color: 'green' });
-      void queryClient.invalidateQueries({ queryKey: ['group', group.id] });
+      void queryClient.invalidateQueries({ queryKey: ['group', group.id], exact: true });
       void queryClient.invalidateQueries({ queryKey: ['groups'] });
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),

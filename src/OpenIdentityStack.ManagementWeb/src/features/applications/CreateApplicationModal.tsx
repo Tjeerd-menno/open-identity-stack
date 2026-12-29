@@ -15,6 +15,7 @@ export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
   const policiesQuery = useQuery({
     queryKey: ['application-profile-policies'],
     queryFn: () => api.applications.getApplicationProfilePolicies(),
+    staleTime: 5 * 60_000,
   });
 
   const form = useForm({

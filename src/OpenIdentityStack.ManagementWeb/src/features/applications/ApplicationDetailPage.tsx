@@ -1,4 +1,4 @@
-import { DetailPlaceholder } from '@/components/Loading';
+import { DetailPlaceholder, RowPlaceholders } from '@/components/Loading';
 import { Modal } from '@/components/Modal';
 import {
   Box,
@@ -17,17 +17,21 @@ import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import type { Application, ApplicationCredential, AddApplicationCertificateRequest } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
 import { DataTable, type Column } from '@/components/DataTable';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { BackLink, DetailHeader, ErrorState, FieldRow, SectionCard, StatusBadge } from '@/components/primitives';
-import { EditOAuthModal } from './EditOAuthModal';
-import { AccessExplorer } from './AccessExplorer';
-import { ResourceAccessPanel } from './ResourceAccessPanel';
-import { AdministrativeAccessPanel } from './AdministrativeAccessPanel';
+
+// Non-default tabs and modals are split into separate chunks so initial detail loads stay lean.
+const EditOAuthModal = lazy(() => import('./EditOAuthModal').then((m) => ({ default: m.EditOAuthModal })));
+const AccessExplorer = lazy(() => import('./AccessExplorer').then((m) => ({ default: m.AccessExplorer })));
+const ResourceAccessPanel = lazy(() => import('./ResourceAccessPanel').then((m) => ({ default: m.ResourceAccessPanel })));
+const AdministrativeAccessPanel = lazy(() =>
+  import('./AdministrativeAccessPanel').then((m) => ({ default: m.AdministrativeAccessPanel }))
+);
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import {
@@ -71,7 +75,8 @@ export function ApplicationDetailPage() {
   const [pendingRevoke, setPendingRevoke] = useState<ApplicationCredential | null>(null);
   const [confirmDelete, deleteControls] = useDisclosure(false);
 
-  const invalidateApp = () => void queryClient.invalidateQueries({ queryKey: ['application', applicationId] });
+  const invalidateApp = () =>
+    void queryClient.invalidateQueries({ queryKey: ['application', applicationId], exact: true });
 
   const toggleStatus = useMutation({
     mutationFn: (app: Application) =>
@@ -169,7 +174,11 @@ export function ApplicationDetailPage() {
           onClose={addCertControls.close}
         />
       )}
-      {editOAuthOpened && <EditOAuthModal app={app} onSaved={invalidateApp} onClose={editOAuthControls.close} />}
+      {editOAuthOpened && (
+        <Suspense fallback={null}>
+          <EditOAuthModal app={app} onSaved={invalidateApp} onClose={editOAuthControls.close} />
+        </Suspense>
+      )}
       <ConfirmModal
         opened={pendingRevoke !== null}
         title="Revoke credential"
@@ -239,8 +248,18 @@ function ApplicationDetailTabs({
 
       <Tabs.Panel value="config"><ApplicationConfiguration app={app} /></Tabs.Panel>
       <Tabs.Panel value="oauth"><ApplicationOAuthSettings app={app} /></Tabs.Panel>
-      <Tabs.Panel value="resources"><ResourceAccessPanel applicationId={applicationId} canWrite={canWrite} /></Tabs.Panel>
-      {canExplore && <Tabs.Panel value="explorer"><AccessExplorer key={applicationId} applicationId={applicationId} /></Tabs.Panel>}
+      <Tabs.Panel value="resources">
+        <Suspense fallback={<RowPlaceholders rows={4} columns={2} height={36} />}>
+          <ResourceAccessPanel applicationId={applicationId} canWrite={canWrite} />
+        </Suspense>
+      </Tabs.Panel>
+      {canExplore && (
+        <Tabs.Panel value="explorer">
+          <Suspense fallback={<RowPlaceholders rows={4} columns={2} height={36} />}>
+            <AccessExplorer key={applicationId} applicationId={applicationId} />
+          </Suspense>
+        </Tabs.Panel>
+      )}
       <Tabs.Panel value="uris"><ApplicationRedirectUris app={app} /></Tabs.Panel>
       <Tabs.Panel value="credentials">
         <ApplicationCredentials
@@ -257,7 +276,9 @@ function ApplicationDetailTabs({
         <AppSettings app={app} canWrite={canWrite} canDelete={canDelete} onEdited={onEdited} onDelete={onDelete} />
       </Tabs.Panel>
       <Tabs.Panel value="administrative-access">
-        <AdministrativeAccessPanel applicationId={applicationId} canWrite={canWrite} />
+        <Suspense fallback={<RowPlaceholders rows={3} columns={2} height={36} />}>
+          <AdministrativeAccessPanel applicationId={applicationId} canWrite={canWrite} />
+        </Suspense>
       </Tabs.Panel>
     </Tabs>
   );

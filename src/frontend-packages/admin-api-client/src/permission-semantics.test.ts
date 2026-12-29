@@ -40,7 +40,20 @@ describe('permission semantics', () => {
   describe.each(permissionSemanticsCases)('shared permission semantics: $name', (testCase) => {
     it('matches the shared result', () => {
       expect(hasPermission([testCase.granted], testCase.required)).toBe(testCase.matches);
+      expect(hasPermission(Object.freeze([testCase.granted]), testCase.required)).toBe(testCase.matches);
     });
+  });
+
+  it('preserves exact wildcard semantics on frozen arrays', () => {
+    const frozenAll = Object.freeze(['*']);
+    expect(hasPermission(frozenAll, 'users:read')).toBe(true);
+    expect(hasPermission(frozenAll, '*')).toBe(false);
+    expect(hasPermission(frozenAll, 'a:b:c')).toBe(false);
+
+    const frozenMulti = Object.freeze(['Users:Read', 'orders:invoices:*']);
+    expect(hasAnyPermission(frozenMulti, ['roles:read', 'orders:invoices:refund'])).toBe(true);
+    expect(hasEveryPermission(frozenMulti, ['users:read', 'orders:invoices:read'])).toBe(true);
+    expect(hasEveryPermission(frozenMulti, ['users:read', 'orders:invoices:line:read'])).toBe(false);
   });
 });
 

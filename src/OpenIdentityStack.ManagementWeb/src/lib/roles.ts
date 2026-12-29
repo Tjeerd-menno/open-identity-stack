@@ -1,11 +1,32 @@
 import { api } from './api';
 
+const PAGE_SIZE = 100;
+const MAX_CONCURRENT_PAGES = 6;
+
 export async function getAllRoles() {
-  const firstPage = await api.roles.getRoles({ page: 1, pageSize: 100 });
+  const firstPage = await api.roles.getRoles({ page: 1, pageSize: PAGE_SIZE });
+  if (firstPage.totalPages <= 1) {
+    return [...firstPage.items];
+  }
+
+  const remainingPages = firstPage.totalPages - 1;
+  const pageItems = new Array<typeof firstPage.items>(remainingPages);
+  let nextPage = 2;
+
+  const fetchRemaining = async () => {
+    while (nextPage <= firstPage.totalPages) {
+      const page = nextPage++;
+      const response = await api.roles.getRoles({ page, pageSize: PAGE_SIZE });
+      pageItems[page - 2] = response.items;
+    }
+  };
+
+  const workerCount = Math.min(MAX_CONCURRENT_PAGES, remainingPages);
+  await Promise.all(Array.from({ length: workerCount }, fetchRemaining));
+
   const roles = [...firstPage.items];
-  for (let page = 2; page <= firstPage.totalPages; page++) {
-    const response = await api.roles.getRoles({ page, pageSize: 100 });
-    roles.push(...response.items);
+  for (const items of pageItems) {
+    roles.push(...items);
   }
   return roles;
 }

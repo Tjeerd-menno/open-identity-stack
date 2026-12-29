@@ -7,8 +7,10 @@ describe('getInitials', () => {
     expect(getInitials('grace brewster hopper')).toBe('GB');
   });
 
-  it('handles a single name', () => {
+  it('handles a single name and irregular whitespace', () => {
     expect(getInitials('madonna')).toBe('M');
+    expect(getInitials('  Ada\t\n  Lovelace  ')).toBe('AL');
+    expect(getInitials('   ')).toBe('');
   });
 });
 
@@ -29,8 +31,22 @@ describe('formatRelativeTime', () => {
 });
 
 describe('formatDateTime', () => {
-  it('returns an em-dash for empty values', () => {
+  it('returns an em-dash for empty or invalid values', () => {
     expect(formatDateTime(null)).toBe('—');
     expect(formatDateTime('')).toBe('—');
+    expect(formatDateTime('not-a-date')).toBe('—');
+  });
+
+  it('returns consistent cached output for repeated timestamp strings and handles eviction', () => {
+    const iso = '2026-06-15T14:30:00Z';
+    const expected = formatDateTime(new Date(iso));
+    expect(formatDateTime(iso)).toBe(expected);
+    expect(formatDateTime(iso)).toBe(expected);
+
+    for (let i = 0; i < 600; i++) {
+      const value = new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString();
+      expect(formatDateTime(value)).not.toBe('—');
+    }
+    expect(formatDateTime(iso)).toBe(expected);
   });
 });

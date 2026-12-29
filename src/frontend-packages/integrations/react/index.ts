@@ -3,6 +3,33 @@ import { permits, type IdentityClient, type PermissionGate } from '@openidentity
 
 const Context = createContext<IdentityClient | null>(null)
 
+type FocusSubscription = { count: number; listener: () => void }
+const focusSubscriptions = new WeakMap<IdentityClient, Map<string, FocusSubscription>>()
+
+function subscribeFocusRefresh(client: IdentityClient, audience: string) {
+  let byAudience = focusSubscriptions.get(client)
+  if (!byAudience) {
+    byAudience = new Map()
+    focusSubscriptions.set(client, byAudience)
+  }
+  let entry = byAudience.get(audience)
+  if (!entry) {
+    const listener = () => { void client.refresh(audience) }
+    entry = { count: 0, listener }
+    byAudience.set(audience, entry)
+    window.addEventListener('focus', listener)
+  }
+  entry.count++
+
+  return () => {
+    entry.count--
+    if (entry.count === 0) {
+      window.removeEventListener('focus', entry.listener)
+      byAudience.delete(audience)
+    }
+  }
+}
+
 export function IdentityProvider({ client, children }: { client: IdentityClient; children: ReactNode }) {
   return createElement(Context.Provider, { value: client }, children)
 }
@@ -26,14 +53,18 @@ export function useAccessToken(audience: string) {
 export function usePermissions(audience: string) {
   const client = useIdentity()
   const session = useSession()
-  const read = () => client.getPermissions(audience)
-  const access = useSyncExternalStore(client.subscribe, read, read)
+  const subscribe = useCallback(
+    (listener: () => void) => client.subscribePermissions(audience, listener),
+    [client, audience]
+  )
+  const read = useCallback(() => client.getPermissions(audience), [client, audience])
+  const access = useSyncExternalStore(subscribe, read, read)
   useEffect(() => {
     if (session.status !== 'authenticated') return
-    const update = () => { void client.refresh(audience) }
-    update()
-    window.addEventListener('focus', update)
-    return () => window.removeEventListener('focus', update)
+    if (client.getPermissions(audience).status !== 'ready') {
+      void client.refresh(audience)
+    }
+    return subscribeFocusRefresh(client, audience)
   }, [client, audience, session])
   return access
 }

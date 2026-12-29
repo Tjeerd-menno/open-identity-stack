@@ -2,7 +2,7 @@ import { RowPlaceholders } from '@/components/Loading';
 import { Alert, Button, Checkbox, Group, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { AccessPreview, AssignmentChange } from '@openidentitystack/admin-api-client';
 import { api, getApiErrorMessage } from '@/lib/api';
 
@@ -79,15 +79,27 @@ function Preview({ applicationId, resourceId, userId, change, target }: Selectio
 
 function Comparison({ permissions }: Pick<AccessPreview, 'permissions'>) {
   const [showAll, setShowAll] = useState(false);
-  const changed = permissions.filter((item) => item.grantedBefore !== item.grantedAfter);
-  const gained = changed.filter((item) => item.grantedAfter).length;
+  const { changed, gained, tokenChanges } = useMemo(() => {
+    const diff: AccessPreview['permissions'] = [];
+    let gainedCount = 0;
+    let tokenChangeCount = 0;
+    for (let i = 0; i < permissions.length; i++) {
+      const item = permissions[i];
+      if (item.grantedBefore !== item.grantedAfter) {
+        diff.push(item);
+        if (item.grantedAfter) gainedCount++;
+        if (item.allowedByClient) tokenChangeCount++;
+      }
+    }
+    return { changed: diff, gained: gainedCount, tokenChanges: tokenChangeCount };
+  }, [permissions]);
   const visible = showAll ? permissions : changed;
   return <>
     <Group>
       {changed.length ? <>
         <Text fw={600} size="sm">{gained} gained</Text>
         <Text fw={600} size="sm">{changed.length - gained} lost</Text>
-        <Text size="sm">Delegated token changes: {changed.filter((item) => item.allowedByClient).length}</Text>
+        <Text size="sm">Delegated token changes: {tokenChanges}</Text>
       </> : <Text>No permission changes for this resource.</Text>}
       <Checkbox label="Show unchanged" checked={showAll} onChange={(event) => setShowAll(event.currentTarget.checked)} />
     </Group>

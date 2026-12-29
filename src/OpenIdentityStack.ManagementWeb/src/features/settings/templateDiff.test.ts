@@ -16,3 +16,14 @@ it('highlights whole placeholders without marking the surrounding wording', () =
   expect(left.filter(part => part.changed)).toEqual([{ text: '{{review_url}}', changed: true }]);
   expect(right.filter(part => part.changed)).toEqual([{ text: '{{account_url}}', changed: true }]);
 });
+
+it('isolates localized edits in long multi-paragraph templates', () => {
+  const paragraphs = Array.from({ length: 12 }, (_, i) => `Paragraph ${i + 1} with {{request_id}} details.`);
+  const before = paragraphs.join('\n\n');
+  const after = paragraphs.map((p, i) => (i === 5 ? p.replace('details', 'summary') : p)).join('\n\n');
+  const { left, right } = templateDiff(before, after);
+  expect(left.map(part => part.text).join('')).toBe(before);
+  expect(right.map(part => part.text).join('')).toBe(after);
+  expect(left.filter(part => part.changed)).toEqual([{ text: 'details', changed: true }]);
+  expect(right.filter(part => part.changed)).toEqual([{ text: 'summary', changed: true }]);
+});
