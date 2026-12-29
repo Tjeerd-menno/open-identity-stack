@@ -19,7 +19,12 @@ internal static class AccountJourneys
         await page.GotoAsync(Account + "/Login?returnUrl=%2FAccount");
         await page.Locator("input[name=Email]").FillAsync(user + "@example.test");
         await page.Locator("input[name=Password]").FillAsync(password);
-        if (factor) await page.Locator("#UseAuthenticator").CheckAsync();
+        if (factor)
+        {
+            var authenticator = page.GetByLabel("Use an authenticator or recovery code");
+            await authenticator.ClickAsync();
+            await Expect(authenticator).ToBeCheckedAsync();
+        }
         await page.Locator("input[name=Password]").PressAsync("Enter");
     }
 
@@ -65,7 +70,9 @@ internal static class AccountJourneys
 
         await page.GetByText("Sessions and activity").ClickAsync();
         await Expect(page.Locator("details")).ToHaveCountAsync(2);
-        await page.GetByLabel("Confirm signing out multiple devices").CheckAsync();
+        var confirm = page.GetByLabel("Confirm signing out multiple devices");
+        await confirm.ClickAsync();
+        await Expect(confirm).ToBeCheckedAsync();
         await page.GetByText("Sign out other devices").ClickAsync();
         await Expect(page.Locator("details")).ToHaveCountAsync(1);
         await other.GotoAsync(Account);
