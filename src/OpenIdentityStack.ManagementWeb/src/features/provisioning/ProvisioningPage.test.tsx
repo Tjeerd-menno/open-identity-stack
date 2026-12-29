@@ -55,4 +55,23 @@ describe('ProvisioningPage', () => {
       expect(mockApi.provisioning.history).toHaveBeenCalledWith('okta-scim', 'corr-99')
     );
   });
+
+  it('discards a pending debounced correlation ID when switching sources', async () => {
+    mockApi.provisioning.inventory.mockResolvedValue({
+      sources: ['okta-scim', 'entra-scim'],
+      groups: [],
+      targets: [],
+    });
+    renderManagementWeb(<ProvisioningPage />, { auth: makeAuth() });
+    await waitFor(() => expect(mockApi.provisioning.history).toHaveBeenCalledWith('okta-scim', ''));
+
+    fireEvent.change(screen.getByLabelText('Correlation ID'), { target: { value: 'stale-corr' } });
+    const sourceInput = screen.getByRole('combobox', { name: 'Source' });
+    fireEvent.click(sourceInput);
+    fireEvent.click(await screen.findByText('entra-scim'));
+
+    expect(screen.getByLabelText('Correlation ID')).toHaveValue('');
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(mockApi.provisioning.history).not.toHaveBeenCalledWith('entra-scim', 'stale-corr');
+  });
 });

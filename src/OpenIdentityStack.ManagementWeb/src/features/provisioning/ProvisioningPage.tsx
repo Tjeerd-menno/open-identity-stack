@@ -111,7 +111,7 @@ export default function ProvisioningPage() {
     <SectionCard title="Synchronization history" description={history.data?.lastSuccess
       ? 'Last success ' + formatDateTime(history.data.lastSuccess) : 'No successful synchronization recorded.'}>
       <Stack>
-        <CorrelationIdInput value={correlation} onChange={handleCorrelationChange} />
+        <CorrelationIdInput key={source} value={correlation} onChange={handleCorrelationChange} />
         {!history.isLoading && !history.data?.events.length && <Text c="dimmed">No matching events.</Text>}
         {history.data?.events.map(event => <Stack key={event.id} gap={2}>
           <Text fw={600} size="sm">{formatDateTime(event.timestamp)} · {event.operation} · {event.status}</Text>

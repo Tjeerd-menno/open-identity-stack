@@ -24,11 +24,14 @@ export default function MailTemplatesPage() {
   const templates = useQuery({ queryKey, queryFn: api.settings.getMailTemplates, refetchOnWindowFocus: false });
   const settings = useQuery({ queryKey: ['email-settings'], queryFn: api.settings.getEmailSettings });
   const [active, setActive] = useState<string>('submitted');
-  // Lift unsaved drafts and cached previews so Tabs can use keepMounted={false}
-  // (mounting only the active editor in DOM) without discarding unsaved edits or
-  // re-fetching unchanged previews when switching tabs.
+  // Lift unsaved drafts, cached previews, and pending operation state so Tabs can
+  // use keepMounted={false} (mounting only the active editor in DOM) without
+  // discarding unsaved edits, re-fetching unchanged previews, or losing in-flight
+  // save/test busy state when switching tabs.
   const [draftsByKind, setDraftsByKind] = useState<Partial<Record<Kind, Draft>>>({});
   const [previewsByKind, setPreviewsByKind] = useState<Partial<Record<Kind, Preview>>>({});
+  const [busyByKind, setBusyByKind] = useState<Partial<Record<Kind, 'test' | 'save'>>>({});
+  const [feedbackByKind, setFeedbackByKind] = useState<Partial<Record<Kind, { color: string; message: string }>>>({});
 
   const updateDraft = useCallback((kind: Kind, next: Draft) => {
     setDraftsByKind((prev) => ({ ...prev, [kind]: next }));
@@ -36,6 +39,14 @@ export default function MailTemplatesPage() {
 
   const updatePreview = useCallback((kind: Kind, next: Preview) => {
     setPreviewsByKind((prev) => ({ ...prev, [kind]: next }));
+  }, []);
+
+  const updateBusy = useCallback((kind: Kind, next: 'test' | 'save' | undefined) => {
+    setBusyByKind((prev) => ({ ...prev, [kind]: next }));
+  }, []);
+
+  const updateFeedback = useCallback((kind: Kind, next: { color: string; message: string } | undefined) => {
+    setFeedbackByKind((prev) => ({ ...prev, [kind]: next }));
   }, []);
 
   return <Stack gap="lg">
@@ -71,9 +82,13 @@ export default function MailTemplatesPage() {
               template={template}
               draft={draft}
               preview={previewsByKind[kind]}
+              busy={busyByKind[kind]}
+              feedback={feedbackByKind[kind]}
               settings={settings.data}
               onDraftChange={updateDraft}
               onPreviewChange={updatePreview}
+              onBusyChange={updateBusy}
+              onFeedbackChange={updateFeedback}
             />
           </Tabs.Panel>
         );
@@ -86,22 +101,28 @@ function Editor({
   template,
   draft,
   preview,
+  busy,
+  feedback,
   settings,
   onDraftChange,
   onPreviewChange,
+  onBusyChange,
+  onFeedbackChange,
 }: {
   template: Template;
   draft: Draft;
   preview?: Preview;
+  busy?: 'test' | 'save';
+  feedback?: { color: string; message: string };
   settings?: Settings;
   onDraftChange: (kind: Kind, next: Draft) => void;
   onPreviewChange: (kind: Kind, next: Preview) => void;
+  onBusyChange: (kind: Kind, next: 'test' | 'save' | undefined) => void;
+  onFeedbackChange: (kind: Kind, next: { color: string; message: string } | undefined) => void;
 }) {
   const cache = useQueryClient();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [recipient, setRecipient] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'test' | 'save'>();
-  const [feedback, setFeedback] = useState<{ color: string; message: string }>();
   const subject = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLTextAreaElement>(null);
   const target = useRef<'subject' | 'body'>('body');
@@ -156,7 +177,7 @@ function Editor({
   }, [draft, onPreviewChange, settings?.revision, template.draft]);
 
   function edit(changes: Partial<Draft>) {
-    setFeedback(undefined);
+    onFeedbackChange(draft.kind, undefined);
     onDraftChange(draft.kind, { ...draft, ...changes });
   }
 
@@ -177,26 +198,27 @@ function Editor({
     void cache.invalidateQueries({ queryKey: ['mail-versions', saved.draft.kind] });
     onDraftChange(saved.draft.kind, saved.draft);
     setHistoryOpen(false);
-    setFeedback({ color: 'teal', message: restoredFrom
+    onFeedbackChange(saved.draft.kind, { color: 'teal', message: restoredFrom
       ? `Version ${restoredFrom} restored as a new published version.`
       : 'Template saved. Future deliveries will use this version.' });
   }
 
   async function submit(action: 'save' | 'test') {
-    setBusy(action);
-    setFeedback(undefined);
+    const kind = draft.kind;
+    onBusyChange(kind, action);
+    onFeedbackChange(kind, undefined);
     try {
       if (action === 'save') {
         published(await api.settings.saveMailTemplate(draft));
       } else if (settings && address) {
         await api.settings.testMailTemplate(settings.revision, address, draft);
-        setFeedback({ color: 'teal', message: `The relay accepted a sample for ${address}. Your saved template is unchanged.` });
+        onFeedbackChange(kind, { color: 'teal', message: `The relay accepted a sample for ${address}. Your saved template is unchanged.` });
       }
     } catch (error) {
-      setFeedback({ color: 'red', message: getApiErrorMessage(error) });
+      onFeedbackChange(kind, { color: 'red', message: getApiErrorMessage(error) });
     } finally {
       if (action === 'test') void cache.invalidateQueries({ queryKey: ['mail-history'] });
-      setBusy(undefined);
+      onBusyChange(kind, undefined);
     }
   }
 
@@ -228,7 +250,7 @@ function Editor({
           <Group justify="space-between">
             <Button variant="subtle" size="xs" disabled={!!busy} onClick={() => edit(template.defaults)}>Restore default</Button>
             <Group gap="xs">
-              <Button variant="default" disabled={!dirty || !!busy} onClick={() => { setFeedback(undefined); onDraftChange(draft.kind, template.draft); }}>Discard edits</Button>
+              <Button variant="default" disabled={!dirty || !!busy} onClick={() => { onFeedbackChange(draft.kind, undefined); onDraftChange(draft.kind, template.draft); }}>Discard edits</Button>
               <Button loading={busy === 'save'} disabled={!dirty || !current?.content || !!busy} onClick={() => void submit('save')}>Save template</Button>
             </Group>
           </Group>

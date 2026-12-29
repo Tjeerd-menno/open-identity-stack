@@ -77,4 +77,35 @@ describe('MailTemplatesPage', () => {
     expect(screen.getByLabelText('Subject')).toHaveValue('Updated subject');
     expect(screen.getByText('Rendered(submitted): Updated subject')).toBeInTheDocument();
   });
+
+  it('preserves pending save state across tab switches until the save completes', async () => {
+    let resolveSave!: (saved: (typeof templates)[number]) => void;
+    mockApi.settings.saveMailTemplate.mockReturnValue(
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      })
+    );
+
+    renderManagementWeb(<MailTemplatesPage />, { auth: makeAuth() });
+    expect(await screen.findByText('Rendered(submitted): New {{request_id}}')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'In-flight subject' } });
+    await waitFor(() => expect(screen.getByText('Rendered(submitted): In-flight subject')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save template' }));
+    expect(screen.getByLabelText('Subject')).toBeDisabled();
+
+    // Switch away and back while save is still pending: inputs must stay disabled.
+    fireEvent.click(screen.getByRole('tab', { name: 'Approved' }));
+    expect(await screen.findByText('Rendered(approved): Approved {{request_id}}')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'New request' }));
+    expect(screen.getByLabelText('Subject')).toBeDisabled();
+
+    resolveSave({
+      ...templates[0],
+      draft: { ...templates[0].draft, revision: 'r2', subject: 'In-flight subject' },
+    });
+    await waitFor(() => expect(screen.getByLabelText('Subject')).not.toBeDisabled());
+    expect(screen.getByText(/Template saved/)).toBeInTheDocument();
+  });
 });
