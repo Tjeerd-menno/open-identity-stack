@@ -79,7 +79,11 @@ describe('MailTemplatesPage', () => {
   });
 
   it('preserves pending save state across tab switches until the save completes', async () => {
-    let resolveSave!: (saved: (typeof templates)[number]) => void;
+    let resolveSave!: (saved: {
+      draft: { kind: 'submitted'; revision: string; subject: string; body: string };
+      defaults: { subject: string; body: string };
+      fields: string[];
+    }) => void;
     mockApi.settings.saveMailTemplate.mockReturnValue(
       new Promise((resolve) => {
         resolveSave = resolve;
@@ -102,8 +106,9 @@ describe('MailTemplatesPage', () => {
     expect(screen.getByLabelText('Subject')).toBeDisabled();
 
     resolveSave({
-      ...templates[0],
-      draft: { ...templates[0].draft, revision: 'r2', subject: 'In-flight subject' },
+      defaults: templates[0].defaults,
+      fields: templates[0].fields,
+      draft: { kind: 'submitted', revision: 'r2', subject: 'In-flight subject', body: templates[0].draft.body },
     });
     await waitFor(() => expect(screen.getByLabelText('Subject')).not.toBeDisabled());
     expect(screen.getByText(/Template saved/)).toBeInTheDocument();
