@@ -76,6 +76,54 @@ public sealed class ScimLifecycleTests
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token["access_token"]!.GetValue<string>());
     }
 
+    private static async Task CheckGroupUpdatesAsync(HttpClient client, string firstId, string memberId)
+    {
+        JsonNode extra = await SendAsync(client, HttpMethod.Post, "Groups", HttpStatusCode.Created,
+            new { schemas = new[] { Core + "Group" }, externalId = "review", displayName = "Review" });
+        string secondId = extra["id"]!.GetValue<string>();
+        var seen = new HashSet<string>();
+        for (int index = 1; index <= 2; index++)
+        {
+            JsonNode page = await SendAsync(client, HttpMethod.Get, $"Groups?startIndex={index}&count=1", HttpStatusCode.OK);
+            page["totalResults"]!.GetValue<int>().ShouldBe(2);
+            page["startIndex"]!.GetValue<int>().ShouldBe(index);
+            seen.Add(page["Resources"]!.AsArray().Single()!["id"]!.GetValue<string>()).ShouldBeTrue();
+        }
+        seen.SetEquals([firstId, secondId]).ShouldBeTrue();
+
+        // Both changes must survive if both writers succeed. Retry only an explicit conflict.
+        string path = "Groups/" + secondId;
+        object[] edits = [Patch(Replace("displayName", "Reviewers")),
+            Patch(new { op = "Add", path = "members", value = new[] { new { value = memberId } } })];
+        async Task<HttpStatusCode> UpdateAsync(object edit)
+        {
+            using var content = new StringContent(JsonSerializer.Serialize(edit), Encoding.UTF8, Media);
+            using HttpResponseMessage response = await client.PatchAsync(Root + path, content);
+            if (response.StatusCode == HttpStatusCode.Conflict)
+            {
+                JsonNode error = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+                error["detail"]!.GetValue<string>().ShouldContain("retry");
+            }
+            else { response.StatusCode.ShouldBe(HttpStatusCode.OK); }
+            return response.StatusCode;
+        }
+        HttpStatusCode[] outcomes = await Task.WhenAll(edits.Select(UpdateAsync));
+        outcomes.ShouldContain(HttpStatusCode.OK);
+        for (int i = 0; i < edits.Length; i++)
+        {
+            if (outcomes[i] == HttpStatusCode.Conflict)
+            {
+                await SendAsync(client, HttpMethod.Get, path, HttpStatusCode.OK);
+                await SendAsync(client, HttpMethod.Patch, path, HttpStatusCode.OK, edits[i]);
+            }
+        }
+        JsonNode updated = await SendAsync(client, HttpMethod.Get, path, HttpStatusCode.OK);
+        updated["id"]!.GetValue<string>().ShouldBe(secondId);
+        updated["displayName"]!.GetValue<string>().ShouldBe("Reviewers");
+        updated["members"]!.AsArray().Single()!["value"]!.GetValue<string>().ShouldBe(memberId);
+        await SendAsync(client, HttpMethod.Delete, path, HttpStatusCode.NoContent);
+    }
+
     [Fact]
     public async Task EntraCompatibleLifecycle()
     {
@@ -269,6 +317,35 @@ public sealed class ScimLifecycleTests
         await ApplyAsync(mapping, plan, local.Id.Value);
         (await HasRoleAsync()).ShouldBeTrue();
         await ApplyAsync(mapping, plan, local.Id.Value, HttpStatusCode.Conflict);
+
+        // A second source can use the same external ID and name without inheriting the mapping.
+        using HttpClient south = Browser();
+        await AuthenticateAsync(south, "south");
+        JsonNode twin = await SendAsync(south, HttpMethod.Post, "Groups", HttpStatusCode.Created,
+            new { schemas = new[] { Core + "Group" }, externalId = "staff", displayName = "Team 2" });
+        string northId = groupPath.Split('/')[1];
+        string southId = twin["id"]!.GetValue<string>();
+        southId.ShouldNotBe(northId);
+        await SendAsync(south, HttpMethod.Get, groupPath, HttpStatusCode.NotFound);
+        async Task CheckMappingAsync(string northName)
+        {
+            JsonNode current = (await reviewer.GetFromJsonAsync<JsonNode>("/api/admin/provisioning"))!;
+            JsonArray groups = current["groups"]!.AsArray();
+            JsonNode northGroup = groups.Single(g => g!["id"]!.ToString() == northId)!;
+            JsonNode southGroup = groups.Single(g => g!["id"]!.ToString() == southId)!;
+            northGroup["source"]!.ToString().ShouldBe("north");
+            northGroup["displayName"]!.ToString().ShouldBe(northName);
+            northGroup["localGroupId"]!.GetValue<Guid>().ShouldBe(local.Id.Value);
+            southGroup["source"]!.ToString().ShouldBe("south");
+            southGroup["displayName"]!.ToString().ShouldBe("Team 2");
+            southGroup["localGroupId"].ShouldBeNull();
+            (await HasRoleAsync()).ShouldBeTrue();
+        }
+        await CheckMappingAsync("Team 2");
+        await SendAsync(client, HttpMethod.Patch, groupPath, HttpStatusCode.OK, Patch(Replace("displayName", "Renamed team")));
+        await CheckMappingAsync("Renamed team");
+        await CheckGroupUpdatesAsync(client, northId, id);
+
         // A direct wildcard covers the narrower directory grant in both directions.
         Role wildcard = Role.Create("direct-users", "Direct", null).Value;
         wildcard.SetPermissions(["users:*"]);

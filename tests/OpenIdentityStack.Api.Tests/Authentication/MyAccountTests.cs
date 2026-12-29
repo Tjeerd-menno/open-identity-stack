@@ -141,6 +141,32 @@ public sealed partial class MyAccountTests(AppHostFixture fixture)
     }
 
     [Fact]
+    public async Task EmailConfirmation_AddressClaimedWhilePendingPreservesBothAccounts()
+    {
+        Guid owner = await fixture.CreateTestUserAsync(this.address, "Owner", this.password);
+        using HttpClient browser = fixture.CreateClient(false);
+        await this.LoginAsync(browser);
+        string pending = $"pending-{this.address}";
+        const string request = "/Account/Email";
+        using HttpResponseMessage issued = await PostAsync(browser, request, await browser.GetStringAsync(request), ("address", pending));
+        issued.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        string code = await this.CodeAsync(owner, AccountPurpose.Email);
+
+        Guid claimant = await fixture.CreateTestUserAsync(pending, "Claimant", this.password);
+        const string confirm = "/Account/ConfirmEmail";
+        using HttpResponseMessage denied = await PostAsync(browser, confirm, await browser.GetStringAsync(confirm), ("code", code));
+        denied.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await denied.Content.ReadAsStringAsync()).ShouldNotContain(code);
+        await fixture.ExecuteDbContextAsync(async db =>
+        {
+            (await db.Users.FindAsync(new UserId(owner)))!.Email.ShouldBe(this.address);
+            (await db.Users.FindAsync(new UserId(claimant)))!.Email.ShouldBe(pending);
+            (await db.AuditLogEntries.AnyAsync(e => e.EntityId == owner.ToString() && e.Action == "Account.EmailChangeDenied")).ShouldBeTrue();
+        });
+        (await browser.GetAsync("/Account")).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Recovery_HasGenericResponsesAndOneUseVersionedLinks()
     {
         Guid owner = await fixture.CreateTestUserAsync(this.address, "Owner", this.password);
