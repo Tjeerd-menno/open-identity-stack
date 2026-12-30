@@ -11,7 +11,10 @@ const RELATIVE_UNITS: Array<{ limit: number; divisor: number; unit: Intl.Relativ
 ];
 
 const relativeFormatter = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-const dateTimeFormatter = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' });
+// Use the audit time zone for absolute management timestamps, including expiry.
+const dateTimeFormatter = new Intl.DateTimeFormat('en', {
+  dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC',
+});
 
 const DATE_TIME_CACHE_LIMIT = 512;
 const dateTimeCache = new Map<string, string>();
@@ -55,7 +58,7 @@ export function formatDateTime(value: string | number | Date | null | undefined)
     return '—';
   }
 
-  const formatted = dateTimeFormatter.format(date);
+  const formatted = `${dateTimeFormatter.format(date)} UTC`;
   if (typeof value === 'string') {
     if (dateTimeCache.size >= DATE_TIME_CACHE_LIMIT) {
       const oldest = dateTimeCache.keys().next().value;

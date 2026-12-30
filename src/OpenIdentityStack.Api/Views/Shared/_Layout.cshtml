@@ -15,39 +15,91 @@
         
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            background-color: #f5f5f5;
+            background-color: #f3f6fa;
+            color: #17243b;
+            line-height: 1.5;
             margin: 0;
-            padding: 0;
+            padding: 16px;
             min-height: 100vh;
             display: flex;
+            flex-direction: column;
+            gap: 16px;
             align-items: center;
             justify-content: center;
         }
         
         .container {
             background: white;
-            border-radius: 8px;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-            padding: 40px;
+            border-radius: 14px;
+            box-shadow: 0 4px 18px rgba(23, 36, 59, 0.09);
+            padding: clamp(18px, 5vw, 36px);
             width: 100%;
-            max-width: 400px;
-            margin: 20px;
+            min-width: 0;
+            max-width: 480px;
+            overflow-wrap: anywhere;
         }
-        
-        .logo {
-            text-align: center;
-            margin-bottom: 30px;
+
+        h1 { margin: 0 0 16px; font-size: 1.625rem; line-height: 1.25; }
+        h2 { margin: 24px 0 8px; font-size: 1.125rem; }
+        ul { margin-top: 8px; padding-inline-start: 20px; }
+        img { max-width: 100%; height: auto; }
+        li + li { margin-top: 8px; }
+        .consent-details li { text-wrap: pretty; }
+        @@media (max-width: 480px) {
+            .consent h2 { margin-top: 16px; }
+            .consent .consent-details { margin-bottom: 8px; }
         }
-        
-        .logo h1 {
-            color: #333;
-            font-size: 24px;
-            margin: 0;
+        details { margin-top: 12px; }
+        summary { padding: 10px 0; cursor: pointer; font-weight: 600; }
+        a { color: #0758aa; text-underline-offset: 3px; }
+        a:hover { color: #073663; }
+        :focus-visible { outline: 3px solid #0758aa; outline-offset: 3px; }
+        fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+        code { color: #465769; font-size: 0.875rem; }
+        time { font-variant-numeric: tabular-nums; }
+        .decision { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: 12px; }
+        .account-settings h3 { margin: 16px 0 4px; font-size: 1rem; }
+        .account-settings li + li { margin: 0; }
+        .account-settings a { display: block; min-height: 44px; padding-block: 10px; }
+        .account-home small { display: block; color: #465769; }
+        .account-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+        .account-heading h1 { margin: 0; }
+        .account-heading a { padding-block: 10px; min-height: 44px; font-weight: 600; }
+        #profile-status:not(:empty) { position: sticky; top: 0; padding-block: 8px; background: white; font-weight: 600; }
+        .account-home :is(h2, a, button) { scroll-margin-block-start: 4rem; }
+        @@media (min-width: 52rem) {
+            .account-home { max-width: 56rem; }
+            .account-home .decision { max-width: 20rem; }
+            .account-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3rem; }
         }
+        .setup-deadline { text-wrap: pretty; }
+        .setup-deadline strong { display: block; font-variant-numeric: tabular-nums; }
+        .setup-deadline time { display: inline-block; }
+
+        .service {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            max-width: 100%;
+            font-weight: 700;
+            overflow-wrap: anywhere;
+        }
+
+        .service svg {
+            flex: none;
+            background: #0066cc;
+            border-radius: 8px;
+            padding: 5px;
+        }
+
+        .service strong { color: #0758aa; }
+        @@media print { .service { display: none; } }
         
         .form-group {
             margin-bottom: 20px;
         }
+
+        .form-group :is(input, select, textarea) { scroll-margin-block: 4rem; }
         
         .form-group label {
             display: block;
@@ -56,6 +108,24 @@
             color: #333;
         }
         
+        .password-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 12px; }
+        .password-actions a { padding-block: 10px; }
+        .password-visibility {
+            min-height: 44px;
+            margin-block: 6px;
+            border: 0;
+            background: transparent;
+            color: #0758aa;
+            padding: 0;
+            font: inherit;
+            text-decoration: underline;
+            cursor: pointer;
+        }
+        #password-rules { margin-top: 0; }
+        #reason-feedback:not(:empty) { margin-top: 6px; }
+        .name-passkey { color: #0758aa; }
+        .form-group textarea { font: inherit; resize: vertical; }
+        .form-group textarea,
         .form-group select,
         .form-group input[type="number"],
         .form-group input[type="text"],
@@ -63,48 +133,57 @@
         .form-group input[type="password"] {
             width: 100%;
             padding: 12px;
-            border: 1px solid #ddd;
+            border: 1px solid #778899;
             border-radius: 4px;
             font-size: 16px;
             transition: border-color 0.2s;
         }
         
-        .form-group select:focus,
-        .form-group input:focus {
-            outline: none;
-            border-color: #0066cc;
-            box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.1);
-        }
+        :is(input, textarea)::placeholder { color: #5a6674; opacity: 1; }
         
         .form-check {
             display: flex;
             align-items: center;
-            margin-bottom: 20px;
+            min-height: 44px;
+            margin-bottom: 12px;
         }
         
         .form-check input {
-            margin-right: 8px;
+            flex-shrink: 0;
+            margin-inline-end: 8px;
         }
-        
-        .btn-primary {
+
+        .form-check label { padding-block: 10px; }
+        .factor-option .form-check { margin-bottom: 0; }
+        .factor-option small { display: block; margin: 0 0 12px 25px; font-size: 0.875rem; color: #465769; text-wrap: pretty; }
+        .recovery-method[open] + form,
+        .recovery-method[open] .use-recovery,
+        .recovery-method:not([open]) .use-authenticator { display: none; }
+
+        .btn-primary, .btn-secondary {
             width: 100%;
-            padding: 14px;
+            min-height: 48px;
+            padding: 12px;
             background-color: #0066cc;
             color: white;
             border: none;
             border-radius: 4px;
-            font-size: 16px;
-            font-weight: 500;
+            font: inherit;
+            font-weight: 600;
+            text-align: center;
+            text-decoration: none;
             cursor: pointer;
+            overflow-wrap: anywhere;
             transition: background-color 0.2s;
         }
         
         .btn-primary:hover {
+            color: white;
             background-color: #0052a3;
         }
         
         .validation-error {
-            color: #dc3545;
+            color: #b42434;
             font-size: 14px;
             margin-top: 5px;
         }
@@ -122,6 +201,10 @@
             margin: 0;
             padding-left: 20px;
         }
+
+        .validation-summary a { color: inherit; }
+        .form-group :is(input, select, textarea)[aria-invalid="true"] { border-color: #b42434; }
+        button:disabled { opacity: 0.65; cursor: default; }
         
         .btn-external {
             display: block;
@@ -131,19 +214,19 @@
         }
         
         .btn-secondary {
-            padding: 10px 16px;
-            background-color: #6c757d;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            font-size: 14px;
-            cursor: pointer;
-            margin-left: 10px;
+            background-color: #e6eef7;
+            color: #164778;
         }
+
+        button + .btn-secondary, form + .btn-secondary { margin-top: 10px; }
+        .decision .btn-secondary { margin-top: 0; }
         
         .btn-secondary:hover {
-            background-color: #5a6268;
+            background-color: #d3e2f2;
         }
+
+        .btn-secondary.danger { background: white; border: 1px solid currentColor; color: #a51d31; }
+        .btn-secondary.danger:hover { background: #fff1f2; }
         
         .external-provider-section {
             text-align: center;
@@ -166,7 +249,7 @@
         
         .divider span {
             padding: 0 15px;
-            color: #999;
+            color: #5a6674;
             font-size: 14px;
             text-transform: lowercase;
         }
@@ -181,6 +264,12 @@
     </style>
 </head>
 <body>
+    <header class="service">
+        <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zM9 12l2 2 4-4" />
+        </svg>
+        <span>OpenIdentity<strong>Stack</strong></span>
+    </header>
     @RenderBody()
 </body>
 </html>

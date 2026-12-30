@@ -1,55 +1,34 @@
-import { useEffect, useRef } from 'react';
+import { useState } from 'react';
 import type { UseFormReturnType } from '@mantine/form';
 
-function areValuesEqual(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
-  if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) {
-    return false;
-  }
-  if (Array.isArray(left) || Array.isArray(right)) {
-    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
-      return false;
-    }
-    for (let i = 0; i < left.length; i++) {
-      if (!areValuesEqual(left[i], right[i])) return false;
-    }
-    return true;
-  }
-  const leftObj = left as Record<string, unknown>;
-  const rightObj = right as Record<string, unknown>;
-  const leftKeys = Object.keys(leftObj);
-  if (leftKeys.length !== Object.keys(rightObj).length) return false;
-  for (let i = 0; i < leftKeys.length; i++) {
-    const key = leftKeys[i];
-    if (!Object.prototype.hasOwnProperty.call(rightObj, key) || !areValuesEqual(leftObj[key], rightObj[key])) {
-      return false;
-    }
-  }
-  return true;
-}
-
-/**
- * Reseed when the server values or record ID changes. Identical refetches preserve edits,
- * but switching records must discard edits even when both records have the same values.
- */
-export function useSyncedForm<T extends Record<string, unknown>>(
+export function useSyncedForm<T extends Record<string, string>>(
   form: UseFormReturnType<T>,
   values: T,
   recordId: string
-): void {
-  const syncedRef = useRef<{ recordId: string; values: T } | null>(null);
+) {
+  const [source, setSource] = useState({ recordId, values });
+  const fields = Object.keys(values) as (keyof T & string)[];
+  const changed = fields.filter(key => values[key] !== source.values[key]);
+  const conflict = recordId === source.recordId && changed.length > 0 && form.isDirty()
+    && fields.some(key => form.values[key] !== values[key]);
 
-  useEffect(() => {
-    const previous = syncedRef.current;
-    if (previous && previous.recordId === recordId && areValuesEqual(previous.values, values)) {
-      return;
+  function apply(keepEdits: boolean) {
+    const next = { ...values };
+    if (keepEdits) {
+      for (const key of fields) {
+        if (form.isDirty(key)) next[key] = form.values[key];
+      }
     }
-    const snapshot = { ...values };
-    syncedRef.current = { recordId, values: snapshot };
-    form.setValues(snapshot);
-    form.resetDirty(snapshot);
-    // `form` is intentionally omitted: Mantine returns a fresh object each render, so including
-    // it would re-run this effect on every render and clobber whatever the user is typing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recordId, values]);
+    form.setValues(next);
+    form.resetDirty(values);
+    setSource({ recordId, values });
+  }
+
+  if (!conflict && (recordId !== source.recordId || changed.length)) apply(false);
+
+  return conflict ? {
+    changes: changed.map(key => ({ key, value: values[key] })),
+    reload: () => apply(false),
+    keepEdits: () => apply(true),
+  } : null;
 }

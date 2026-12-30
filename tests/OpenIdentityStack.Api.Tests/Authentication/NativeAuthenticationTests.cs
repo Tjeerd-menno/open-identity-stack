@@ -46,6 +46,7 @@ public sealed partial class InteractiveFeaturesTests
     {
         await this.StartAsync(client, email, false);
         string form = await client.GetStringAsync("/Account/Authenticator");
+        form.ShouldContain("autocomplete=\"current-password\" required");
         using HttpResponseMessage setup = await PostAsync(client, "/Account/Authenticator", form,
             ("operation", "enroll"), ("password", this.password));
         setup.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -118,7 +119,12 @@ public sealed partial class InteractiveFeaturesTests
         string challenge = await this.StartAsync(client, email, true);
         using HttpResponseMessage verified = await PostAsync(client, verify, challenge, ("code", Code(key, 0)));
         verified.StatusCode.ShouldBe(HttpStatusCode.Redirect);
-        string manage = await client.GetStringAsync("/Account/Authenticator");
+        string options = await client.GetStringAsync("/Account/Authenticator");
+        options.ShouldNotContain("type=\"submit\"");
+        options.ShouldContain("href=\"?operation=codes\"");
+        string manage = await client.GetStringAsync("/Account/Authenticator?operation=codes");
+        manage.ShouldContain("name=\"operation\" value=\"codes\"");
+        manage.ShouldContain("autocomplete=\"current-password\" required");
         using HttpResponseMessage codes = await PostAsync(client, "/Account/Authenticator", manage,
             ("operation", "codes"), ("password", this.password));
         codes.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -163,7 +169,7 @@ public sealed partial class InteractiveFeaturesTests
         results.Count(response => response.StatusCode == HttpStatusCode.Redirect).ShouldBe(1);
         results.Count(response => response.StatusCode == HttpStatusCode.BadRequest).ShouldBe(1);
         HttpClient winner = results[0].StatusCode == HttpStatusCode.Redirect ? first : second;
-        string manage = await winner.GetStringAsync("/Account/Authenticator");
+        string manage = await winner.GetStringAsync("/Account/Authenticator?operation=codes");
         async Task<string> GenerateAsync()
         {
             using HttpResponseMessage response = await PostAsync(winner, "/Account/Authenticator", manage,
@@ -250,7 +256,7 @@ public sealed partial class InteractiveFeaturesTests
         string challenge = await required.Content.ReadAsStringAsync();
         (await PostAsync(replica, "/Account/Authenticator/Verify", challenge, ("code", Code(key, 0))))
             .StatusCode.ShouldBe(HttpStatusCode.Redirect);
-        string manage = await replica.GetStringAsync("/Account/Authenticator");
+        string manage = await replica.GetStringAsync("/Account/Authenticator?operation=remove");
         (await PostAsync(replica, "/Account/Authenticator", manage, ("operation", "remove"), ("password", this.password)))
             .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         await fixture.ExecuteDbContextAsync(async db =>
@@ -266,7 +272,8 @@ public sealed partial class InteractiveFeaturesTests
         using var creation = JsonDocument.Parse(await options.Content.ReadAsStringAsync());
         string handle = creation.RootElement.GetProperty("user").GetProperty("id").GetString()!;
         string credential = Credential(key, id, handle, creation.RootElement.GetProperty("challenge").GetString()!, true);
-        using HttpResponseMessage added = await PostAsync(client, "/Account/Passkeys/Finish", page, ("credential", credential));
+        using HttpResponseMessage added = await PostAsync(client, "/Account/Passkeys/Finish", page,
+            ("credential", credential), ("deviceName", "  Office <key>  "));
         added.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         return handle;
     }
@@ -305,10 +312,21 @@ public sealed partial class InteractiveFeaturesTests
         string login = await fresh.GetStringAsync("/Account/Login");
         (await AssertAsync(fresh, login, "/", false)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await AssertAsync(fresh, login, "/")).StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        string authenticator = await fresh.GetStringAsync("/Account/Authenticator");
+        authenticator.ShouldContain("href=\"/Account\">My Account");
+        authenticator.ShouldContain("Your recent passkey sign-in confirms your identity.");
+        authenticator.ShouldNotContain("name=\"password\"");
         string page = await fresh.GetStringAsync("/Account/Passkeys");
-        (await PostAsync(fresh, "/Account/Passkeys/RemovePassword", page)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        page.ShouldContain("Remove <bdi>Office &lt;key&gt;</bdi>");
+        page.ShouldContain("<time datetime=");
+        const string removePassword = "/Account/Passkeys/RemovePassword";
+        page.ShouldNotContain("backupConfirmed");
+        (await PostAsync(fresh, removePassword, page, ("backupConfirmed", "true"))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         await RegisterAsync(fresh, backup, RandomNumberGenerator.GetBytes(32), "");
-        (await PostAsync(fresh, "/Account/Passkeys/RemovePassword", page)).StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        page = await fresh.GetStringAsync("/Account/Passkeys");
+        page.ShouldContain("name=\"backupConfirmed\" value=\"true\" required");
+        (await PostAsync(fresh, removePassword, page)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await PostAsync(fresh, removePassword, page, ("backupConfirmed", "true"))).StatusCode.ShouldBe(HttpStatusCode.Redirect);
         (await owner.GetAsync("/Account/Passkeys")).StatusCode.ShouldBe(HttpStatusCode.Redirect);
         using HttpClient previous = fixture.CreateClient(false);
         using HttpResponseMessage request = await PostAsync(previous, "/Account/Recover",
@@ -342,10 +360,16 @@ public sealed partial class InteractiveFeaturesTests
         (await session.Client.DeleteAsync($"/api/admin/sessions/{disposable}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         string list = await admin.GetStringAsync("/Account/Passkeys");
         list.ShouldNotContain("name=\"password\"");
-        (await PostAsync(admin, "/Account/Passkeys/Remove", list, ("id", Convert.ToHexString(SHA256.HashData(id)))))
+        list.ShouldContain("Active passkeys after removal: <strong>1</strong>");
+        list.ShouldContain("Add another passkey before removing this one");
+        list.ShouldNotContain("name=\"removalConfirmed\"");
+        (await PostAsync(admin, "/Account/Passkeys/Remove", list, ("id", Convert.ToHexString(SHA256.HashData(id))), ("removalConfirmed", "true")))
             .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         using var extra = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         await RegisterAsync(admin, extra, RandomNumberGenerator.GetBytes(32), "");
+        string updated = await admin.GetStringAsync("/Account/Passkeys");
+        updated.ShouldContain("Active passkeys after removal: <strong>2</strong>");
+        updated.ShouldContain("name=\"removalConfirmed\"");
         string endpoint = $"/api/admin/users/{target}/reset-authenticator";
         (await admin.PostAsJsonAsync(endpoint, new { reason = "Missing acknowledgement" })).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         using HttpClient withoutTrust = fixture.CreateClient(false);

@@ -35,7 +35,10 @@ public partial class AccountController
         string actor = owner?.Value.ToString() ?? this.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous";
         await this.HttpContext.RequestServices.GetRequiredService<IAdministrativeApprovalAudit>()
             .LogAsync(actor, "Authentication.FactorDenied", "User", actor);
-        return this.BadRequest(message ?? "Verification failed or expired. Sign in again to retry.");
+        ViewResult failure = this.View("FactorDenied", model: message ?? "Verification failed or expired. Sign in again to retry.");
+        failure.StatusCode = StatusCodes.Status400BadRequest;
+        this.Response.Headers.CacheControl = "no-store";
+        return failure;
     }
 
     private async Task<IActionResult> BeginFactorLoginAsync(ValidateUserCredentialsResult account, string? returnUrl, bool rememberMe)
@@ -60,7 +63,8 @@ public partial class AccountController
         if (account is null || !account.HasPassword()) { return this.NotFound(); }
         int remaining = await db.FactorRecoveryCodes.CountAsync(row => row.UserId == account.Id &&
             row.SecurityVersion == account.SecurityVersion, ct);
-        return this.View(new AuthenticatorSummary(account.MfaEnabled, remaining, this.FreshProof()));
+        return this.View(new AuthenticatorSummary(account.MfaEnabled, remaining, this.FreshProof(),
+            PasswordRequired: !this.FreshProof(passkeyOnly: true)));
     }
 
     [HttpPost("~/Account/Authenticator")]
@@ -143,7 +147,7 @@ public partial class AccountController
     }
 }
 
-public sealed record AuthenticatorSummary(bool Enabled, int Remaining, bool Fresh);
+public sealed record AuthenticatorSummary(bool Enabled, int Remaining, bool Fresh, bool PasswordRequired = true);
 public sealed record AuthenticatorSetup(string Key, string Qr)
 {
     internal static AuthenticatorSetup Create(AccountUser account, string key)

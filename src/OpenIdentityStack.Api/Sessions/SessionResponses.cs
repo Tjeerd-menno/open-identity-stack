@@ -12,6 +12,9 @@ namespace OpenIdentityStack.Api.Sessions;
 /// <param name="LastActivityAt">Last activity timestamp.</param>
 /// <param name="ExpiresAt">When the session expires.</param>
 /// <param name="CreatedAt">When the session was created.</param>
+/// <param name="UserDisplayName">Directory name when available and authorized.</param>
+/// <param name="UserEmail">Directory email when available and authorized.</param>
+/// <param name="Applications">Client IDs and known application names for authorized detail views.</param>
 public sealed record SessionResponse(
     Guid Id,
     Guid UserId,
@@ -21,7 +24,10 @@ public sealed record SessionResponse(
     int ClientCount,
     DateTimeOffset LastActivityAt,
     DateTimeOffset ExpiresAt,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string? UserDisplayName = null,
+    string? UserEmail = null,
+    IReadOnlyDictionary<string, string?>? Applications = null);
 
 /// <summary>
 /// Paginated response for listing sessions.

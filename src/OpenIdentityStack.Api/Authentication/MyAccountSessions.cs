@@ -77,6 +77,7 @@ public sealed partial class MyAccountController
         int completed = await ended.CountAsync(c => c.LogoutStatus == LogoutStatus.Completed, ct);
         SessionSummary[] active = sessions.Select(s => new SessionSummary(s.Id.Value, s.Id == this.CurrentSession,
             Browser(s.UserAgent), s.CreatedAt, s.LastActivityAt, s.ExpiresAt, s.ClientSessions.Select(c => c.ClientId).ToArray())).ToArray();
+        this.ViewData["ZoneInfo"] = user.ZoneInfo;
         return this.View(new SecurityPage(active, activity.Take(size).ToArray(), page, activity.Count > size, pending, completed));
     }
 

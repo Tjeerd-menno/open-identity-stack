@@ -1,58 +1,101 @@
+@using System.Globalization
 @model OpenIdentityStack.Api.Authentication.AccountProfile
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["Title"] = "My Account";
+    var languages = CultureInfo.GetCultures(CultureTypes.AllCultures).Where(c => c.Name.Length > 0).OrderBy(c => c.EnglishName).ToArray();
+    var languageName = languages.FirstOrDefault(c => string.Equals(c.Name, Model.Locale, StringComparison.OrdinalIgnoreCase))?.EnglishName;
 }
-<main class="container">
-    <h1>My Account</h1>
-    <p>@Model.Source</p>
-    <p>@Model.Email · @(Model.Verified ? "Verified" : "Unverified")</p>
-    <nav aria-label="Account settings">
-        <ul>
-            <li><a href="#profile">Profile</a></li>
-            <li><a href="@Url.Action("Sessions")">Sessions and activity</a></li>
-            <li><a href="@Url.Action("Access")">Roles and application consent</a></li>
-            <li><a href="@Url.Action("Connections")">Connected identities</a></li>
-            @if (Model.Local)
-            {
-                <li><a href="@Url.Action("Email")">Verify or change email</a></li>
-                @if (Model.HasPassword)
-                {
-                    <li><a href="@Url.Action("Password")">Change password</a></li>
-                    <li><a href="@Url.Action("Authenticator","Account")">Authenticator and recovery codes</a></li>
-                }
-                <li><a href="@Url.Action("Passkeys","Account")">Passkeys</a></li>
-            }
-            <li><a href="@Url.Action("AccessRequests","Account")">Request access and view decisions</a></li>
-        </ul>
+<main class="container account-home">
+    <header class="account-heading">
+        <h1>My Account</h1>
+        <a href="@Url.Content("~/connect/logout")">Sign out</a>
+    </header>
+    <p><bdi>@Model.Email</bdi> · @(Model.Verified ? "Verified" : "Unverified")<br />
+        Sign-in source: <bdi>@Model.Source</bdi></p>
+    <nav class="decision" aria-label="Account shortcuts">
+        <a class="btn-secondary" href="#security">Security</a>
+        <a class="btn-secondary" href="#access">Access</a>
     </nav>
-    <h2 id="profile">Profile</h2>
-    <p role="status">@TempData["Status"]</p>
-    @if (!Model.Local)
-    {
-        <p>These details are read-only. Contact your identity provider to change them.</p>
-    }
-    <form method="post" action="@Url.Action("SaveProfile")">
+    <div role="status" id="profile-status">@TempData["Status"]</div>
+    <div class="account-columns">
+    <form method="post" id="profile" action="@Url.Action("SaveProfile")" data-invalid="@(!ViewData.ModelState.IsValid ? "true" : null)">
+        <h2>Profile</h2>
+        @if (!Model.Local)
+        {
+            <p>These details are read-only. Contact your identity provider to change them.</p>
+        }
         @Html.AntiForgeryToken()
         <input type="hidden" name="revision" value="@Model.Revision" />
         <fieldset disabled="@(!Model.Local)">
-            <legend>Display name and preferences</legend>
             <div class="form-group">
                 <label for="displayName">Display name</label>
                 <input type="text" id="displayName" name="displayName" value="@Model.DisplayName" required maxlength="256" aria-describedby="name-error" />
                 <span id="name-error" role="alert">@Html.ValidationMessage("displayName")</span>
             </div>
             <div class="form-group">
-                <label for="locale">Language (for example nl-NL)</label>
-                <input type="text" id="locale" name="locale" value="@Model.Locale" maxlength="35" aria-describedby="locale-error" />
+                <label for="locale">Language</label>
+                <input type="text" id="locale" name="locale" value="@Model.Locale" list="languages" placeholder="Search languages" maxlength="35" aria-describedby="locale-error language-name language-help" />
+                <datalist id="languages">
+                    @foreach (var language in languages)
+                    {
+                        <option value="@language.Name" label="@language.EnglishName"></option>
+                    }
+                </datalist>
+                <small id="language-name">@languageName</small>
+                <small id="language-help">@(Model.Local ? "Search by language name or code." : null)</small>
                 <span id="locale-error" role="alert">@Html.ValidationMessage("locale")</span>
             </div>
             <div class="form-group">
-                <label for="zoneInfo">Time zone (for example Europe/Amsterdam)</label>
-                <input type="text" id="zoneInfo" name="zoneInfo" value="@Model.ZoneInfo" maxlength="128" aria-describedby="zone-error" />
+                <label for="zoneInfo">Time zone</label>
+                <input type="text" id="zoneInfo" name="zoneInfo" value="@Model.ZoneInfo" list="zones" placeholder="Search time zones" maxlength="128" aria-describedby="zone-error zone-help" />
+                <datalist id="zones">
+                    @foreach (var zone in TimeZoneInfo.GetSystemTimeZones())
+                    {
+                        <option value="@zone.Id" label="@zone.DisplayName"></option>
+                    }
+                </datalist>
+                <small id="zone-help">@(Model.Local ? "Search by city or time zone." : null)</small>
                 <span id="zone-error" role="alert">@Html.ValidationMessage("zoneInfo")</span>
             </div>
             @if (Model.Local) { <button type="submit" class="btn-primary">Save profile</button> }
         </fieldset>
     </form>
+    <nav class="account-settings" aria-label="Account settings">
+        <h2 id="security" tabindex="-1">Security</h2>
+        <h3>Sign-in methods</h3>
+        <ul>
+            <li><a href="@Url.Action("Connections")">Connected identities</a></li>
+            @if (Model.Local)
+            {
+                <li><a href="@Url.Action("Passkeys","Account")">Passkeys</a></li>
+                @if (Model.HasPassword)
+                {
+                    <li><a href="@Url.Action("Password")">Change password</a></li>
+                }
+            }
+        </ul>
+        @if (Model.Local)
+        {
+            <h3>Recovery</h3>
+            <ul>
+                <li><a href="@Url.Action("Email")">Verify or change email</a></li>
+                @if (Model.HasPassword)
+                {
+                    <li><a href="@Url.Action("Authenticator","Account")">Authenticator and recovery codes</a></li>
+                }
+            </ul>
+        }
+        <h3>Activity</h3>
+        <ul>
+            <li><a href="@Url.Action("Sessions")">Sessions and activity</a></li>
+        </ul>
+        <h2 id="access" tabindex="-1">Access and permissions</h2>
+        <ul>
+            <li><a href="@Url.Action("Access")">Roles and application consent</a></li>
+            <li><a href="@Url.Action("AccessRequests","Account")">Request access and view decisions</a></li>
+        </ul>
+    </nav>
+    </div>
+    @if (Model.Local) { <script src="~/profile.js" defer></script> }
 </main>

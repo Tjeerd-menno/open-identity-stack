@@ -1,19 +1,27 @@
+using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Server;
+using OpenIdentityStack.Api.Authorization;
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Authorization;
 using OpenIdentityStack.Domain.Settings;
 using OpenIdentityStack.Domain.Federation;
+using OpenIdentityStack.Domain.Roles;
+using OpenIdentityStack.Domain.Applications;
 using OpenIdentityStack.Infrastructure.Persistence;
 
 namespace OpenIdentityStack.Api.Admin;
 
 public sealed record IdentityCheck(string Id, string Title, string Status, string Detail);
-public sealed record IdentityHealthReport(DateTimeOffset CheckedAt, IReadOnlyList<IdentityCheck> Checks, int TemporaryRoles);
+public sealed record CredentialAlert(Guid ApplicationId, string ClientId, Guid CredentialId, string? Thumbprint, DateTimeOffset ExpiresAt);
+public sealed record TemporaryGrant(Guid UserId, string Email, Guid RoleId, string Role, DateTimeOffset ExpiresAt);
+public sealed record IdentityHealthReport(DateTimeOffset CheckedAt, IReadOnlyList<IdentityCheck> Checks, int TemporaryRoles,
+    IReadOnlyList<CredentialAlert>? CredentialAlerts = null, IReadOnlyList<TemporaryGrant>? TemporaryGrants = null,
+    int CredentialCount = 0, int ExpiredCredentialCount = 0, int ExpiringCredentialCount = 0);
 
 internal static class IdentityHealthApi
 {
@@ -22,15 +30,25 @@ internal static class IdentityHealthApi
         endpoints.MapGet("/api/admin/identity-health", ReadAsync)
             .RequireAuthorization(Permissions.System.ViewMetrics)
             .WithName("GetIdentityHealth").WithTags("Identity health")
-            .Produces<IdentityHealthReport>().Produces(403);
+            .Produces<IdentityHealthReport>().Produces(400).Produces(403);
     }
 
     private static async Task<IResult> ReadAsync(HttpResponse response, HealthCheckService readiness,
         IOptionsMonitor<OpenIddictServerOptions> server, IConfiguration configuration,
-        IPermissionDiagnosticsReader diagnostics,
-        OpenIdentityStackDbContext db, CancellationToken ct)
+        IPermissionDiagnosticsReader diagnostics, ClaimsPrincipal user, AdministrativeRequestAuthorization authorization,
+        OpenIdentityStackDbContext db, CancellationToken ct, int credentialPage = 1, int grantPage = 1,
+        string? credentialStatus = null)
     {
         response.Headers.CacheControl = "no-store";
+        const int pageSize = 20;
+        if (credentialPage < 1 || grantPage < 1)
+        {
+            return Results.BadRequest("Page numbers must be positive.");
+        }
+        if (credentialStatus is not (null or "expired" or "expiring"))
+        {
+            return Results.BadRequest("Choose expired or expiring credentials.");
+        }
         DateTimeOffset now = DateTimeOffset.UtcNow;
         var checks = new List<IdentityCheck>();
         HealthReport health = await readiness.CheckHealthAsync(ct);
@@ -58,19 +76,57 @@ internal static class IdentityHealthApi
             available ? (local ? "Local sign-in is the default." : "The default upstream provider is enabled.")
                 : "Review authentication settings and select an enabled sign-in provider."));
 
-        List<DateTimeOffset?> expirations = await db.ApplicationCredentials.AsNoTracking()
-            .Where(item => item.RevokedAt == null && item.ExpiresAt != null)
-            .Select(item => item.ExpiresAt).ToListAsync(ct);
-        int expired = expirations.Count(end => end <= now);
-        int due = expirations.Count(end => end > now && end <= now.AddDays(30));
+        IReadOnlyList<string> permissions = await authorization.EvaluateAsync(user);
+        bool Can(string permission) => permissions.Any(value => Permissions.Matches(value, permission));
+        DateTimeOffset deadline = now.AddDays(30);
+        IQueryable<ApplicationCredential> credentials = db.ApplicationCredentials.AsNoTracking()
+            .Where(item => item.RevokedAt == null && item.ExpiresAt <= deadline);
+        int expired = await credentials.CountAsync(item => item.ExpiresAt <= now, ct);
+        int due = await credentials.CountAsync(item => item.ExpiresAt > now, ct);
         checks.Add(new("credentials", "Application credentials", expired + due > 0 ? "warning" : "healthy",
             $"{expired} expired and {due} expire within 30 days. Review rotation before retiring old credentials."));
 
         int issues = (await diagnostics.ListIssuesAsync(ct)).Issues.Count;
         checks.Add(new("permissions", "Role permission catalog", issues == 0 ? "healthy" : "warning",
             issues == 0 ? "No permission catalog issues found." : $"{issues} permission references need review. Check role grants against the active catalog."));
-        int temporary = await db.RoleAssignments.CountAsync(item => item.ExpiresAtUnixSeconds != null, ct);
-        return TypedResults.Ok(new IdentityHealthReport(now, checks, temporary));
+        IQueryable<RoleAssignment> assignments = db.RoleAssignments.AsNoTracking().Where(item => item.ExpiresAtUnixSeconds > now.ToUnixTimeSeconds());
+        int temporary = await assignments.CountAsync(ct);
+        List<CredentialAlert>? alerts = null;
+        if (Can(Permissions.Applications.Read))
+        {
+            int count = expired + due;
+            if (credentialStatus == "expired")
+            {
+                credentials = credentials.Where(item => item.ExpiresAt <= now);
+                count = expired;
+            }
+            else if (credentialStatus == "expiring")
+            {
+                credentials = credentials.Where(item => item.ExpiresAt > now);
+                count = due;
+            }
+            alerts = await (from credential in credentials
+                            join app in db.Applications on credential.ApplicationId equals app.Id
+                            orderby credential.ExpiresAt, credential.Id
+                            select new CredentialAlert(app.Id.Value, app.ClientId, credential.Id, credential.Thumbprint, credential.ExpiresAt!.Value))
+                .Skip(Math.Min(credentialPage - 1, (count - 1) / pageSize) * pageSize)
+                .Take(pageSize).ToListAsync(ct);
+        }
+
+        List<TemporaryGrant>? grants = null;
+        if (Can(Permissions.Users.Read) && Can(Permissions.Roles.Read))
+        {
+            grants = await (from assignment in assignments
+                            join account in db.Users on assignment.UserId equals account.Id
+                            join role in db.Roles on assignment.RoleId equals role.Id
+                            orderby assignment.ExpiresAtUnixSeconds, account.Id, role.Id
+                            select new TemporaryGrant(account.Id.Value, account.Email, role.Id.Value, role.DisplayName,
+                                DateTimeOffset.FromUnixTimeSeconds(assignment.ExpiresAtUnixSeconds!.Value)))
+                .Skip(Math.Min(grantPage - 1, (temporary - 1) / pageSize) * pageSize)
+                .Take(pageSize).ToListAsync(ct);
+        }
+
+        return TypedResults.Ok(new IdentityHealthReport(now, checks, temporary, alerts, grants, expired + due, expired, due));
     }
 
     private static IdentityCheck CheckKeys(string id, string title, IEnumerable<SecurityKey> keys, DateTimeOffset now)

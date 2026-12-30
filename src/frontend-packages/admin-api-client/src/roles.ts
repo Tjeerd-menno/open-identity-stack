@@ -70,8 +70,10 @@ export function createRolesContract(client: AdminApiClient): RolesContract {
     previewImpact: (subjectId, change, target, page) => client.get<ChangeImpact>(`/api/admin/roles/${subjectId}/change-impact`, { change, target, page }),
     getRoles: (params) => client.get<RoleListResponse>('/api/admin/roles', params),
     getRole: (roleId) => client.get<Role>(`/api/admin/roles/${roleId}`),
-    createRole: (data) => client.post<Role>('/api/admin/roles', data),
-    updateRole: (roleId, data) => client.put<Role>(`/api/admin/roles/${roleId}`, data),
+    createRole: (data) => client.post<Role>('/api/admin/roles', data, undefined,
+      { action: 'Create role', effect: `Create ${data.name} with permissions ${data.permissions.join(', ') || 'None'}.` }),
+    updateRole: (roleId, data) => client.put<Role>(`/api/admin/roles/${roleId}`, data,
+      { action: 'Update role', effect: `Set permissions for ${data.displayName} (${roleId}) to ${data.permissions.join(', ') || 'None'}. This changes access for members.` }),
     deleteRole: (roleId) => client.delete<void>(`/api/admin/roles/${roleId}`),
     getPlatformPermissionCatalog: () => client.get<PlatformPermissionCatalogResponse>('/api/admin/permissions/platform'),
   };

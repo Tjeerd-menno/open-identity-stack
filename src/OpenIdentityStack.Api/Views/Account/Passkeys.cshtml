@@ -4,6 +4,9 @@
     ViewData["Title"] = "Manage passkeys";
     bool confirmed = ViewData["Confirmed"] is true;
     bool passwordless = ViewData["Passwordless"] is true;
+    var activeCount = Model.Count(key => key.Active);
+    var minimum = (int)ViewData["MinimumPasskeys"]!;
+    var confirmUrl = Url.Action("Login", "Account", new { fresh = true, returnUrl = "/Account/Passkeys" });
 }
 <main class="container">
     <a href="@Url.Action("Home","MyAccount")">My Account</a>
@@ -12,7 +15,7 @@
     <p>Use your device PIN, fingerprint or face to sign in.</p>
     @if (!confirmed)
     {
-        <p><a href="@Url.Action("Login", "Account", new { fresh = true, returnUrl = "/Account/Passkeys" })">Confirm with a passkey</a></p>
+        <p><a href="@confirmUrl">Confirm with a passkey</a></p>
     }
     @if (passwordless)
     {
@@ -27,6 +30,7 @@
         <form method="post" action="@Url.Action("FinishPasskey", "Account")" data-passkey="@Url.Action("PasskeyOptions", "Account")" data-cancel="@Url.Action("CancelPasskey", "Account")">
             @Html.AntiForgeryToken()
             <input type="hidden" name="register" value="true" />
+            <partial name="_PasskeyName" />
             @if (!confirmed)
             {
                 <div class="form-group">
@@ -36,32 +40,102 @@
             }
             <button type="submit" class="btn-primary">Add a passkey</button>
             <p role="status"></p>
+            @if (confirmed)
+            {
+                <a href="@confirmUrl" data-confirm-passkey hidden>Sign in again with a passkey</a>
+            }
         </form>
+        @if (Model.Length > 0)
+        {
+            <h2>Your passkeys</h2>
+            @if (Model.Any(key => key.Active && key.Name is null))
+            {
+                <p>Try a name like “Work&nbsp;laptop”.</p>
+            }
+            else
+            {
+                <p>Select a passkey to rename or remove it.</p>
+            }
+            @if (activeCount > 1)
+            {
+                <p>Unsure which is which? <a href="@confirmUrl">Sign in with the passkey you want to identify</a>. It will be marked here.</p>
+            }
+        }
         @foreach (var key in Model)
         {
+            var name = key.Name ?? (key.IsUsb ? "USB security key" : "Passkey");
+            var suffix = key.Id[^8..];
+            var remaining = activeCount - (key.Active ? 1 : 0);
             <details>
-                <summary>Added @key.CreatedAt.UtcDateTime.ToString("u") · @key.Id[..8] @(key.Active ? "" : "(inactive)")</summary>
-                <form method="post" action="@Url.Action("RemovePasskey", "Account")">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="id" value="@key.Id" />
-                    @if (!confirmed)
+                <summary>
+                    <bdi>@name</bdi> · @suffix @(key.Active ? "" : "(inactive)")<br />
+                    Added <partial name="_AccountTime" model="key.CreatedAt" />
+                    @if (key.Id == (ViewData["SignInPasskey"] as string))
                     {
-                        <div class="form-group">
-                            <label for="password-@key.Id">Current password</label>
-                            <input type="password" name="password" id="password-@key.Id" autocomplete="current-password" required />
-                        </div>
+                        <br /><strong>Used for this sign-in</strong>
                     }
-                    <button type="submit" class="btn-secondary">Remove this passkey</button>
-                </form>
+                    @if (key.Active && key.Name is null)
+                    {
+                        <br /><span class="name-passkey">Name this passkey</span>
+                    }
+                </summary>
+                @if (key.Active)
+                {
+                    <form method="post" action="@Url.Action("RenamePasskey", "Account")">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@key.Id" />
+                        <div class="form-group">
+                            <label for="name-@key.Id">Name for passkey ending in @suffix</label>
+                            <input type="text" name="deviceName" id="name-@key.Id" value="@key.Name" maxlength="64" autocomplete="off" required />
+                        </div>
+                        @if (!confirmed)
+                        {
+                            <div class="form-group">
+                                <label for="rename-password-@key.Id">Current password</label>
+                                <input type="password" name="password" id="rename-password-@key.Id" autocomplete="current-password" required />
+                            </div>
+                        }
+                        <button type="submit" class="btn-secondary" aria-label="Save name for passkey ending in @suffix">Save name</button>
+                    </form>
+                }
+                <p>Active passkeys after removal: <strong>@remaining</strong></p>
+                @if (remaining < minimum)
+                {
+                    <p>Add another passkey before removing this one. Your account needs at least @minimum active @(minimum == 1 ? "passkey" : "passkeys").</p>
+                }
+                else
+                {
+                    <form method="post" action="@Url.Action("RemovePasskey", "Account")">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@key.Id" />
+                        @if (!confirmed)
+                        {
+                            <div class="form-group">
+                                <label for="password-@key.Id">Current password</label>
+                                <input type="password" name="password" id="password-@key.Id" autocomplete="current-password" required />
+                            </div>
+                        }
+                        <label class="form-check">
+                            <input type="checkbox" name="removalConfirmed" value="true" required />
+                            I checked the name and date. I want to remove this passkey.
+                        </label>
+                        <button type="submit" class="btn-secondary danger">Remove <bdi>@name</bdi> · @suffix</button>
+                    </form>
+                }
             </details>
         }
     }
-    @if (confirmed && !passwordless && Model.Count(key => key.Active) >= 2)
+    @if (confirmed && !passwordless && activeCount >= 2)
     {
         <form method="post" action="@Url.Action("RemovePassword", "Account")">
             @Html.AntiForgeryToken()
-            <p>Keep two passkeys on independently accessible devices. Removing your password also retires the authenticator and recovery codes and signs you out everywhere.</p>
-            <button type="submit" class="btn-secondary">Remove password and use passkeys only</button>
+            <h2>Switch to passkeys only</h2>
+            <p>Removing your password also disables your authenticator and recovery codes and signs you out everywhere.</p>
+            <label class="form-check">
+                <input type="checkbox" name="backupConfirmed" value="true" required />
+                I can sign in with a backup passkey even if I lose this device.
+            </label>
+            <button type="submit" class="btn-secondary danger">Remove password and use passkeys only</button>
         </form>
     }
     <p><a href="@Url.Action("Login", "Account")">Back to sign-in</a></p>

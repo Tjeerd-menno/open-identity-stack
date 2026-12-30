@@ -26,6 +26,15 @@ public sealed class SessionRepository : ISessionRepository
     }
 
     /// <inheritdoc/>
+    public async Task<IReadOnlyDictionary<string, string>> GetApplicationNamesAsync(string[] clientIds, CancellationToken cancellationToken)
+    {
+        return await this.context.Applications.AsNoTracking()
+            .Where(app => clientIds.Contains(app.ClientId))
+            .Select(app => new { app.ClientId, app.DisplayName })
+            .ToDictionaryAsync(app => app.ClientId, app => app.DisplayName, cancellationToken);
+    }
+
+    /// <inheritdoc/>
     public async Task<UserSession?> GetByIdAsync(SessionId id, CancellationToken cancellationToken = default)
     {
         return await this.context.UserSessions

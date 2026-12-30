@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { ManagementThemeProvider } from '@/components/ThemeProvider';
 import { AuthContextProvider, type AuthContextValue } from '@/lib/auth-context';
 
@@ -33,11 +33,12 @@ export function renderManagementWeb(ui: ReactElement, options: RenderOptions = {
 
   const tree = options.auth ? <AuthContextProvider value={options.auth}>{ui}</AuthContextProvider> : ui;
 
+  const router = createMemoryRouter([{
+    path: '*', element: <ManagementThemeProvider env="test">{tree}</ManagementThemeProvider>,
+  }], { initialEntries: options.initialEntries });
   return render(
-    <MemoryRouter initialEntries={options.initialEntries}>
-      <QueryClientProvider client={queryClient}>
-        <ManagementThemeProvider env="test">{tree}</ManagementThemeProvider>
-      </QueryClientProvider>
-    </MemoryRouter>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   );
 }

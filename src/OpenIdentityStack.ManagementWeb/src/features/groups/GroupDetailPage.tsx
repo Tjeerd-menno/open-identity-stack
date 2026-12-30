@@ -1,3 +1,4 @@
+import { ApprovalFreshness } from '@/components/ApprovalFreshness';
 import { DetailPlaceholder, RowPlaceholders } from '@/components/Loading';
 import { Modal } from '@/components/Modal';
 import {
@@ -6,7 +7,6 @@ import {
   Button,
   Group,
   Select,
-  Skeleton,
   Stack,
   Tabs,
   Text,
@@ -16,40 +16,48 @@ import {
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Navigate, useParams } from 'react-router';
+import { useSectionTab } from '@/lib/use-section-tab';
 import type { Group as GroupModel, GroupMapping, GroupMember } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
 import { IdentityPlaceholder, DataTable, type Column } from '@/components/DataTable';
-import { SearchInput } from '@/components/ListControls';
+import { AddMembersModal } from './AddMembersModal';
 import { RowMenu } from '@/components/RowMenu';
 import { ConfirmModal } from '@/components/ConfirmModal';
-import { BackLink, DetailHeader, ErrorState, MetaStrip, SectionCard } from '@/components/primitives';
+import { BackLink, DetailError, DetailHeader, ErrorState, MetaStrip, SectionCard } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
-import { getAllRoles } from '@/lib/roles';
+import { getAllRoles, roleLabel } from '@/lib/roles';
 import { useAuth } from '@/lib/auth-context';
-import { ChangeImpactButton } from '@/components/ChangeImpactButton';
-import { groupsDelete, groupsManageMembers, groupsWrite, rolesRead } from '@/lib/generated-permissions';
+import { ChangeImpactButton, RemovalReview } from '@/components/ChangeImpactButton';
+import { groupsDelete, groupsManageMembers, groupsWrite, rolesRead, usersRead } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
 import { formatDateTime, getInitials } from '@/lib/format';
 import { useSyncedForm } from '@/lib/use-synced-form';
+import { FormConflict } from '@/components/FormConflict';
+import { UnsavedChanges, UnsavedChangesGroup } from '@/components/UnsavedChanges';
+import { useDraftDismissal } from '@/components/useDraftDismissal';
 
 export function GroupDetailPage() {
   const { groupId = '' } = useParams();
-  const navigate = useNavigate();
+  const section = useSectionTab('members', 'mappings', 'settings');
   const auth = useAuth();
   const queryClient = useQueryClient();
   const canWrite = hasPermission(auth.permissions, groupsWrite);
   // Membership endpoints require groups:manage-members; deletion requires groups:delete —
   // both are authorized independently of groups:write.
   const canManageMembers = hasPermission(auth.permissions, groupsManageMembers);
+  const canReadUsers = hasPermission(auth.permissions, usersRead);
+  const canAddMembers = canManageMembers && canReadUsers;
   const canDelete = hasPermission(auth.permissions, groupsDelete);
   const canReadRoles = hasPermission(auth.permissions, rolesRead);
   const [page, setPage] = useState(1);
   const pageSize = 25;
   const [addMemberOpened, addMemberControls] = useDisclosure(false);
   const [addMappingOpened, addMappingControls] = useDisclosure(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [removal, setRemoval] = useState<{ groupId: string; userId: string } | null>(null);
 
   const groupQuery = useQuery({ queryKey: ['group', groupId], queryFn: () => api.groups.getGroup(groupId) });
   const membersQuery = useQuery({
@@ -64,6 +72,12 @@ export function GroupDetailPage() {
     queryKey: ['group', groupId, 'mappings'],
     queryFn: () => api.groups.getGroupMappings(groupId),
   });
+  const mappedRoles = useQuery({
+    queryKey: ['roles', 'all'],
+    queryFn: getAllRoles,
+    enabled: canReadRoles && section.value === 'mappings' && !!mappingsQuery.data?.items.some(mapping => mapping.type === 'Role'),
+    select: roles => new Map(roles.map(role => [role.id, roleLabel(role)])),
+  });
 
   const invalidateMembers = () => {
     void queryClient.invalidateQueries({ queryKey: ['group', groupId, 'members'] });
@@ -76,6 +90,7 @@ export function GroupDetailPage() {
     mutationFn: (member: GroupMember) => api.groups.removeMemberFromGroup(groupId, member.userId),
     onSuccess: () => {
       notifications.show({ message: 'Member removed', color: 'green' });
+      setRemoval(null);
       invalidateMembers();
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
@@ -85,20 +100,39 @@ export function GroupDetailPage() {
     mutationFn: (mapping: GroupMapping) => api.groups.removeGroupMapping(groupId, mapping.id),
     onSuccess: () => {
       notifications.show({ message: 'Mapping removed', color: 'green' });
+      setRemovingId(null);
       invalidateMappings();
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
 
+  const removeGroup = useMutation({
+    mutationFn: (id: string) => api.groups.deleteGroup(id),
+    onSuccess: () => {
+      notifications.show({ message: 'Group deleted', color: 'green' });
+      void queryClient.invalidateQueries({ queryKey: ['groups'] });
+    },
+    onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
+  });
+
+  if (removeGroup.isSuccess) return <Navigate to="/groups" replace />;
   if (groupQuery.isLoading) {
     return <DetailPlaceholder title="Members" meta={1} tabs={3} rows={5} columns={3} />;
   }
   if (groupQuery.isError || !groupQuery.data) {
-    return <ErrorState message={getApiErrorMessage(groupQuery.error)} />;
+    return <DetailError title="Group details" back="Back to groups" to="/groups"
+      message={getApiErrorMessage(groupQuery.error)} onRetry={() => void groupQuery.refetch()} />;
   }
 
   const group = groupQuery.data;
-  const mappings = mappingsQuery.data?.items ?? [];
+  const memberToRemove = removal?.groupId === groupId && membersQuery.isSuccess
+    ? membersQuery.data.items.find(member => member.userId === removal.userId) : undefined;
+  const mappings = (mappingsQuery.data?.items ?? []).map(mapping => ({
+    ...mapping,
+    label: mapping.type === 'Role' && canReadRoles && mappedRoles.isSuccess
+      ? mappedRoles.data.get(mapping.value) ?? mapping.value : mapping.value,
+  }));
+  const removing = mappings.find(mapping => mapping.id === removingId);
   // The group endpoint does not return memberCount, so it is always undefined.
   // Do not fall back to the current page length — that would misrepresent a paginated
   // subset as the total. Infer whether a next page exists from whether a full page returned.
@@ -106,15 +140,16 @@ export function GroupDetailPage() {
   const hasNextPage = (membersQuery.data?.items.length ?? 0) === pageSize;
 
   return (
-    <div>
+    <UnsavedChangesGroup key={group.id}>
       <BackLink label="Back to groups" to="/groups" />
       <DetailHeader
         icon="users-round"
         title={group.name}
+        tabLabel={`${group.name} · Group`}
         description={group.description ?? undefined}
         actions={
-          canManageMembers ? (
-            <Button variant="default" leftSection={<Icon name="user-plus" size={16} />} onClick={addMemberControls.open}>
+          canAddMembers ? (
+            <Button variant="default" mih={44} disabled={!membersQuery.isSuccess} leftSection={<Icon name="user-plus" size={16} />} onClick={addMemberControls.open}>
               Add members
             </Button>
           ) : undefined
@@ -127,15 +162,17 @@ export function GroupDetailPage() {
         ]}
       />
 
-      <Tabs defaultValue="members" color="blue" keepMounted={false}>
+      <Tabs key={group.id} {...section} color="blue" keepMounted={false} keepMountedMode="display-none">
         <Tabs.List mb="lg">
-          <Tabs.Tab value="members">Members{memberCount !== undefined ? ` (${memberCount})` : ''}</Tabs.Tab>
-          <Tabs.Tab value="mappings">Mappings ({mappingsQuery.isLoading ? '…' : mappings.length})</Tabs.Tab>
+          <Tabs.Tab value="members">Members{membersQuery.isError ? ' (unavailable)' : memberCount !== undefined ? ` (${memberCount})` : ''}</Tabs.Tab>
+          <Tabs.Tab value="mappings">Mappings ({mappingsQuery.isError ? 'unavailable' : mappingsQuery.isLoading ? '…' : mappings.length})</Tabs.Tab>
           <Tabs.Tab value="settings">Settings</Tabs.Tab>
         </Tabs.List>
 
         <Tabs.Panel value="members">
-          <GroupMembersPanel
+          {!canReadUsers && <Text mb="sm" size="sm">Directory read permission is required to open user profiles or search for new members.</Text>}
+          {membersQuery.isError ? <ErrorState title="Members unavailable" message={getApiErrorMessage(membersQuery.error)}
+            onRetry={() => void membersQuery.refetch()} /> : <GroupMembersPanel
             members={membersQuery.data?.items ?? []}
             isLoading={membersQuery.isLoading}
             isRefreshing={membersQuery.isPlaceholderData}
@@ -143,31 +180,48 @@ export function GroupDetailPage() {
             page={page}
             hasNextPage={hasNextPage}
             onPageChange={setPage}
-            navigate={navigate}
+            canReadUsers={canReadUsers}
             canManageMembers={canManageMembers}
-            onRemoveMember={(member) => removeMember.mutate(member)}
-          />
+            onRemoveMember={({ userId }) => setRemoval({ groupId, userId })}
+          />}
         </Tabs.Panel>
 
         <Tabs.Panel value="mappings">
-          {mappingsQuery.isLoading ? <RowPlaceholders rows={3} columns={3} height={36} /> : <GroupMappingsPanel
+          {mappingsQuery.isError ? <ErrorState title="Mappings unavailable" message={getApiErrorMessage(mappingsQuery.error)}
+            onRetry={() => void mappingsQuery.refetch()} /> : mappingsQuery.isLoading ? <RowPlaceholders rows={3} columns={3} height={36} /> : <GroupMappingsPanel
             groupId={groupId}
             mappings={mappings}
             canWrite={canWrite}
             onAdd={addMappingControls.open}
-            onRemove={(mapping) => removeMapping.mutate(mapping)}
+            onRemove={(mapping) => setRemovingId(mapping.id)}
           />}
         </Tabs.Panel>
 
-        <Tabs.Panel value="settings">
-          <GroupSettings group={group} canWrite={canWrite} canDelete={canDelete} onDeleted={() => navigate('/groups')} />
+        <Tabs.Panel value="settings" keepMounted>
+          <GroupSettings group={group} canWrite={canWrite} canDelete={canDelete}
+            deleting={removeGroup.isPending} onDelete={() => removeGroup.mutate(group.id)} />
         </Tabs.Panel>
       </Tabs>
 
-      {addMemberOpened && (
-        <AddMembersModal groupId={groupId} onAdded={invalidateMembers} onClose={addMemberControls.close} />
+      {canManageMembers && <ConfirmModal opened={!!memberToRemove} title="Remove member?" confirmLabel="Remove member"
+        message={`Remove ${memberToRemove?.displayName} (${memberToRemove?.email}) from ${group.name}? They will lose access granted only through this group.`}
+        loading={removeMember.isPending} onClose={() => !removeMember.isPending && setRemoval(null)}
+        onConfirm={() => memberToRemove && removeMember.mutate(memberToRemove)} />}
+      {canWrite && mappingsQuery.isSuccess && removing && <RemovalReview
+        message={removing.type === 'Role'
+          ? `Remove the role mapping ${removing.label} from ${group.name}? Members will lose any access granted only by this mapping.`
+          : `Remove the claim mapping ${removing.value} from ${group.name}? This claim will no longer match the group. Users who rely on it may lose access.`}
+        impact={removing.type === 'Role' ? { subjectId: groupId, change: 'remove-mapping', target: removing.id, label: removing.label } : undefined}
+        loading={removeMapping.isPending}
+        onConfirm={() => removeMapping.mutate(removing)}
+        onClose={() => setRemovingId(null)}
+      />}
+      {canAddMembers && addMemberOpened && (
+        <AddMembersModal key={`members-${group.id}`} group={group} onAdded={invalidateMembers} onClose={addMemberControls.close}
+          completeMembers={page === 1 && !membersQuery.isPlaceholderData && !hasNextPage && !membersQuery.data?.nextPageToken
+            ? membersQuery.data?.items : undefined} />
       )}
-      {addMappingOpened && (
+      {canWrite && mappingsQuery.isSuccess && addMappingOpened && (
         <AddMappingModal
           groupId={groupId}
           canReadRoles={canReadRoles}
@@ -175,7 +229,7 @@ export function GroupDetailPage() {
           onClose={addMappingControls.close}
         />
       )}
-    </div>
+    </UnsavedChangesGroup>
   );
 }
 
@@ -187,7 +241,7 @@ function GroupMembersPanel({
   page,
   hasNextPage,
   onPageChange,
-  navigate,
+  canReadUsers,
   canManageMembers,
   onRemoveMember,
 }: {
@@ -198,7 +252,7 @@ function GroupMembersPanel({
   page: number;
   hasNextPage: boolean;
   onPageChange: (page: number | ((current: number) => number)) => void;
-  navigate: ReturnType<typeof useNavigate>;
+  canReadUsers: boolean;
   canManageMembers: boolean;
   onRemoveMember: (member: GroupMember) => void;
 }) {
@@ -212,24 +266,15 @@ function GroupMembersPanel({
           <Avatar color="blue" name={member.displayName} size={34} radius="xl">
             {getInitials(member.displayName)}
           </Avatar>
-          <Box style={{ minWidth: 0 }}>
-            <Text fw={600} size="sm" truncate>
+          <Box style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+            <Text fw={600} size="sm">
               {member.displayName}
             </Text>
-            <Text c="dimmed" size="xs" truncate>
+            <Text c="dimmed" size="xs">
               {member.email}
             </Text>
           </Box>
         </Group>
-      ),
-    },
-    {
-      key: 'added',
-      header: 'Added',
-      render: (member) => (
-        <Text c="dimmed" size="sm">
-          {member.addedAt ? formatDateTime(member.addedAt) : '—'}
-        </Text>
       ),
     },
     {
@@ -239,6 +284,7 @@ function GroupMembersPanel({
       width: 48,
       render: (member) => (
         <RowMenu
+          label={`Row actions for ${member.email}`}
           items={[
             { label: 'Remove from group', icon: 'user-minus', danger: true, disabled: !canManageMembers, onClick: () => onRemoveMember(member) },
           ]}
@@ -253,8 +299,8 @@ function GroupMembersPanel({
         columns={columns}
         rows={members}
         getRowKey={(member) => member.userId}
-        rowLabel={(member) => `Open ${member.displayName}`}
-        onRowClick={(member) => navigate(`/users/${member.userId}`)}
+        rowLabel={(member) => `Open ${member.displayName} (${member.email})`}
+        rowLink={canReadUsers ? member => ({ to: `/users/${member.userId}` }) : undefined}
         isLoading={isLoading}
         isRefreshing={isRefreshing}
         emptyIcon="users"
@@ -268,7 +314,7 @@ function GroupMembersPanel({
           <Group gap="sm">
             <Button
               variant="default"
-              size="xs"
+              mih={44}
               leftSection={<Icon name="arrow-left" size={14} />}
               disabled={page <= 1 || isFetching}
               onClick={() => onPageChange((current) => Math.max(1, current - 1))}
@@ -277,7 +323,7 @@ function GroupMembersPanel({
             </Button>
             <Button
               variant="default"
-              size="xs"
+              mih={44}
               rightSection={<Icon name="arrow-right" size={14} />}
               disabled={!hasNextPage || isFetching}
               onClick={() => onPageChange((current) => current + 1)}
@@ -298,7 +344,7 @@ function GroupMappingsPanel({
   onAdd,
   onRemove,
 }: {
-  mappings: GroupMapping[];
+  mappings: (GroupMapping & { label: string })[];
   groupId: string;
   canWrite: boolean;
   onAdd: () => void;
@@ -307,102 +353,28 @@ function GroupMappingsPanel({
   return (
     <SectionCard
       title="External mappings"
-      right={canWrite ? <Button size="xs" leftSection={<Icon name="plus" size={14} />} onClick={onAdd}>Add mapping</Button> : undefined}
+      right={canWrite ? <Button mih={44} leftSection={<Icon name="plus" size={14} />} onClick={onAdd}>Add mapping</Button> : undefined}
     >
       {mappings.length === 0 ? (
         <Text c="dimmed" size="sm">No mappings configured.</Text>
       ) : (
         <Stack gap="xs">
           {mappings.map((mapping) => (
-            <Group key={mapping.id} justify="space-between" wrap="nowrap" gap="md">
-              <Group gap="sm" wrap="nowrap">
-                <Text size="sm">{mapping.type}</Text>
-                <Text className="mw-mono" size="sm">{mapping.value}</Text>
-              </Group>
+            <Group key={mapping.id} justify="space-between" gap="sm">
+              <Stack gap={2} style={{ minWidth: 0, flex: '1 1 240px' }}>
+                <Text size="sm" fw={600}>{mapping.type}</Text>
+                <Text id={`mapping-${mapping.id}`} className="mw-mono" size="sm" style={{ overflowWrap: 'anywhere' }}>{mapping.label}</Text>
+              </Stack>
               <Group gap="xs">
-                {mapping.type === 'Role' && <ChangeImpactButton subjectId={groupId} change="remove-mapping" target={mapping.id} label={mapping.value} />}
-                {canWrite && <Button color="red" size="xs" variant="subtle" onClick={() => onRemove(mapping)}>Remove</Button>}
+                {mapping.type === 'Role' && <ChangeImpactButton subjectId={groupId} change="remove-mapping" target={mapping.id} label={mapping.label} />}
+                {canWrite && <Button color="red" mih={44} variant="subtle" aria-describedby={`mapping-${mapping.id}`}
+                  onClick={() => onRemove(mapping)}>Remove</Button>}
               </Group>
             </Group>
           ))}
         </Stack>
       )}
     </SectionCard>
-  );
-}
-
-function AddMembersModal({ groupId, onAdded, onClose }: { groupId: string; onAdded: () => void; onClose: () => void }) {
-  const [search, setSearch] = useState('');
-  const usersQuery = useQuery({
-    queryKey: ['users', 'picker', search],
-    queryFn: () => api.users.getUsers({ page: 1, pageSize: 8, search: search || undefined }),
-    placeholderData: keepPreviousData,
-  });
-
-  const add = useMutation({
-    mutationFn: (userId: string) => api.groups.addMemberToGroup(groupId, userId),
-    onSuccess: () => {
-      notifications.show({ message: 'Member added', color: 'green' });
-      onAdded();
-    },
-    onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
-  });
-
-  return (
-    <Modal opened onClose={onClose} title="Add members" centered>
-      <Stack gap="md">
-        <SearchInput placeholder="Search users…" value={search} onChange={setSearch} width="100%" />
-        <Stack gap={4} h={300} style={{ overflowY: 'auto' }} aria-busy={usersQuery.isLoading}>
-          {usersQuery.isLoading && Array.from({ length: 5 }, (_, i) => (
-            <Group key={i} p="xs" grow><IdentityPlaceholder size={32} avatar /><Skeleton maw={64} height={30} /></Group>
-          ))}
-          {usersQuery.isError && <ErrorState message={getApiErrorMessage(usersQuery.error)} />}
-          {(usersQuery.data?.items ?? []).map((user) => (
-            <Group
-              key={user.id}
-              justify="space-between"
-              wrap="nowrap"
-              gap="sm"
-              p="xs"
-              style={{ borderRadius: 'var(--mantine-radius-md)' }}
-            >
-              <Group gap="sm" wrap="nowrap">
-                <Avatar color="blue" name={user.displayName} size={32} radius="xl">
-                  {getInitials(user.displayName)}
-                </Avatar>
-                <Box style={{ minWidth: 0 }}>
-                  <Text fw={600} size="sm" truncate>
-                    {user.displayName}
-                  </Text>
-                  <Text c="dimmed" size="xs" truncate>
-                    {user.email}
-                  </Text>
-                </Box>
-              </Group>
-              <Button
-                size="xs"
-                variant="light"
-                leftSection={<Icon name="plus" size={14} />}
-                loading={add.isPending && add.variables === user.id}
-                onClick={() => add.mutate(user.id)}
-              >
-                Add
-              </Button>
-            </Group>
-          ))}
-          {usersQuery.data?.items.length === 0 && (
-            <Text c="dimmed" py="sm" size="sm" ta="center">
-              No users match your search.
-            </Text>
-          )}
-        </Stack>
-        <Group justify="flex-end">
-          <Button variant="default" onClick={onClose}>
-            Done
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
   );
 }
 
@@ -418,7 +390,7 @@ function AddMappingModal({
   onClose: () => void;
 }) {
   const form = useForm({
-    initialValues: { type: 'Role' as 'Role' | 'Claim', value: '' },
+    initialValues: { type: (canReadRoles ? 'Role' : 'Claim') as 'Role' | 'Claim', value: '' },
     validate: { value: (value) => (value.trim() ? null : 'Required') },
   });
 
@@ -427,11 +399,14 @@ function AddMappingModal({
   const rolesQuery = useQuery({
     queryKey: ['roles', 'all'],
     queryFn: getAllRoles,
-    enabled: canReadRoles,
+    enabled: canReadRoles && form.values.type === 'Role',
   });
+  const selectedRole = form.values.type === 'Role' && canReadRoles && rolesQuery.isSuccess
+    ? rolesQuery.data.find(role => role.id === form.values.value) : undefined;
+  const ready = form.values.type === 'Role' ? !!selectedRole : !!form.values.value.trim();
 
   const mutation = useMutation({
-    mutationFn: (values: typeof form.values) => api.groups.addGroupMapping(groupId, { type: values.type, value: values.value }),
+    mutationFn: (values: typeof form.values) => api.groups.addGroupMapping(groupId, values, selectedRole && roleLabel(selectedRole)),
     onSuccess: () => {
       notifications.show({ message: 'Mapping added', color: 'green' });
       onAdded();
@@ -440,11 +415,13 @@ function AddMappingModal({
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
 
+  const draft = useDraftDismissal(form.isDirty(), onClose, 'Discard mapping draft?');
   return (
-    <Modal opened onClose={onClose} title="Add mapping" centered>
-      <form onSubmit={form.onSubmit((values) => mutation.mutate(values))}>
+    <Modal opened {...draft.modal} title="Add mapping" centered>
+      <form onSubmit={form.onSubmit((values) => { if (ready) mutation.mutate(values); })}>
         <Stack gap="md">
-          <Select
+          <ApprovalFreshness />
+          {canReadRoles ? <Select
             label="Type"
             data={['Role', 'Claim']}
             allowDeselect={false}
@@ -454,15 +431,19 @@ function AddMappingModal({
               form.setFieldValue('type', value as 'Role' | 'Claim');
               form.setFieldValue('value', '');
             }}
-          />
-          {form.values.type === 'Role' ? (
-            <Select
+          /> : <Text size="sm">Role mappings require permission to read roles (roles:read). You can add a claim mapping.</Text>}
+          {form.values.type === 'Role' ? canReadRoles && (
+            rolesQuery.isError ? <ErrorState title="Could not load roles" message={getApiErrorMessage(rolesQuery.error)}
+              onRetry={() => void rolesQuery.refetch()} /> :
+            rolesQuery.isPending ? <Text size="sm" role="status">Loading roles…</Text> :
+            !rolesQuery.data.length ? <Text size="sm">No roles are available to map.</Text> : <Select
               label="Role"
-              placeholder={canReadRoles ? 'Select a role' : 'Requires roles:read'}
+              placeholder="Select a role"
               searchable
+              nothingFoundMessage="No matching roles"
               required
-              disabled={!canReadRoles}
-              data={(rolesQuery.data ?? []).map((role) => ({ value: role.id, label: role.displayName }))}
+              styles={{ option: { overflowWrap: 'anywhere' } }}
+              data={rolesQuery.data.map((role) => ({ value: role.id, label: roleLabel(role) }))}
               value={form.values.value || null}
               error={form.errors.value}
               onChange={(value) => form.setFieldValue('value', value ?? '')}
@@ -476,23 +457,29 @@ function AddMappingModal({
               {...form.getInputProps('value')}
             />
           )}
-          {form.values.type === 'Role' && form.values.value && <ChangeImpactButton inline key={form.values.value} subjectId={groupId} change="add-mapping"
-              target={form.values.value} label={rolesQuery.data?.find((role) => role.id === form.values.value)?.displayName ?? form.values.value} />}
+          {selectedRole && <>
+            <Text id="mapping-summary" size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}>Map this group to {roleLabel(selectedRole)}</Text>
+            <ChangeImpactButton inline key={selectedRole.id} subjectId={groupId} change="add-mapping"
+              target={selectedRole.id} label={roleLabel(selectedRole)} />
+          </>}
           <Group justify="flex-end" gap="sm" mt="xs">
-            <Button variant="default" onClick={onClose}>
+            <Button variant="default" onClick={draft.modal.onClose}>
               Cancel
             </Button>
-            <Button type="submit" loading={mutation.isPending}>
+            <Button type="submit" aria-describedby={selectedRole ? 'mapping-summary' : undefined} disabled={!ready} loading={mutation.isPending}>
               Add mapping
             </Button>
           </Group>
         </Stack>
       </form>
+      {draft.confirmation}
     </Modal>
   );
 }
 
-function GroupSettings({ group, canWrite, canDelete, onDeleted }: { group: GroupModel; canWrite: boolean; canDelete: boolean; onDeleted: () => void }) {
+function GroupSettings({ group, canWrite, canDelete, deleting, onDelete }: {
+  group: GroupModel; canWrite: boolean; canDelete: boolean; deleting: boolean; onDelete: () => void;
+}) {
   const queryClient = useQueryClient();
   const [confirmDeleteOpened, confirmDeleteControls] = useDisclosure(false);
   const form = useForm({
@@ -500,12 +487,13 @@ function GroupSettings({ group, canWrite, canDelete, onDeleted }: { group: Group
     validate: { name: (value) => (value.trim() ? null : 'Required') },
   });
 
-  useSyncedForm(form, { name: group.name, description: group.description ?? '' }, group.id);
+  const conflict = useSyncedForm(form, { name: group.name, description: group.description ?? '' }, group.id);
 
   const save = useMutation({
     mutationFn: (values: typeof form.values) =>
       api.groups.updateGroup(group.id, { name: values.name, description: values.description || null }),
-    onSuccess: () => {
+    onSuccess: (_, values) => {
+      form.resetDirty(values);
       notifications.show({ message: 'Group updated', color: 'green' });
       void queryClient.invalidateQueries({ queryKey: ['group', group.id], exact: true });
       void queryClient.invalidateQueries({ queryKey: ['groups'] });
@@ -513,26 +501,18 @@ function GroupSettings({ group, canWrite, canDelete, onDeleted }: { group: Group
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
 
-  const remove = useMutation({
-    mutationFn: () => api.groups.deleteGroup(group.id),
-    onSuccess: () => {
-      notifications.show({ message: 'Group deleted', color: 'green' });
-      void queryClient.invalidateQueries({ queryKey: ['groups'] });
-      onDeleted();
-    },
-    onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
-  });
-
   return (
     <Stack gap="lg">
+      {canWrite && form.isDirty() && <UnsavedChanges subject="group" />}
       <SectionCard title="General">
-        <form onSubmit={form.onSubmit((values) => save.mutate(values))}>
+        <form onSubmit={form.onSubmit((values) => { if (canWrite && !conflict) save.mutate(values); })}>
           <Stack gap="md">
-            <TextInput label="Group name" disabled={!canWrite} {...form.getInputProps('name')} />
-            <Textarea label="Description" autosize minRows={2} disabled={!canWrite} {...form.getInputProps('description')} />
+            <FormConflict conflict={conflict} />
+            <TextInput label="Group name" readOnly={!canWrite} {...form.getInputProps('name')} />
+            <Textarea label="Description" autosize minRows={2} readOnly={!canWrite} {...form.getInputProps('description')} />
             {canWrite && (
               <Group justify="flex-end">
-                <Button type="submit" loading={save.isPending} disabled={!form.isDirty()}>
+                <Button type="submit" loading={save.isPending} disabled={!form.isDirty() || !!conflict}>
                   Save changes
                 </Button>
               </Group>
@@ -554,8 +534,8 @@ function GroupSettings({ group, canWrite, canDelete, onDeleted }: { group: Group
         title="Delete group"
         message={`Permanently delete ${group.name}? This cannot be undone.`}
         confirmLabel="Delete group"
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        loading={deleting}
+        onConfirm={onDelete}
         onClose={confirmDeleteControls.close}
       />
     </Stack>

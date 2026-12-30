@@ -1,9 +1,13 @@
 import { Modal } from '@/components/Modal';
+import { useDraftDismissal } from '@/components/useDraftDismissal';
 import { Alert, Box, Button, Checkbox, Group, Select, Stack, Text, TextInput } from '@mantine/core';
 import { useForm } from '@mantine/form';
+import { focusInvalidField } from '@/lib/focus-invalid-field';
+import { notifications } from '@mantine/notifications';
+import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo } from 'react';
-import type { ApplicationProfile } from '@openidentitystack/admin-api-client';
+import type { ApplicationProfile, ApplicationProfilePolicy } from '@openidentitystack/admin-api-client';
+import { ErrorState } from '@/components/primitives';
 import { Icon } from '@/components/Icon';
 import { UriList } from '@/components/UriList';
 import { api, getApiErrorMessage } from '@/lib/api';
@@ -33,18 +37,14 @@ export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
     },
   });
 
-  const policy = useMemo(
-    () => (policiesQuery.data ?? []).find((item) => item.applicationProfile === form.values.profile),
-    [policiesQuery.data, form.values.profile]
-  );
-  const policies = policiesQuery.data ?? [];
-  const requiresRedirect = policy?.requiresRedirectUris ?? false;
+  const policies = policiesQuery.isSuccess ? policiesQuery.data.filter((item) => item.isSelectable) : [];
+  const policy = policies.find((item) => item.applicationProfile === form.values.profile);
 
   const mutation = useMutation({
-    mutationFn: () => {
-      const redirectUris = form.values.redirectUris.map((uri) => uri.trim()).filter(Boolean);
-      const postLogoutRedirectUris = form.values.postLogoutRedirectUris.map((uri) => uri.trim()).filter(Boolean);
-      const grants = new Set(policy?.defaultGrantTypes ?? ['authorization_code']);
+    mutationFn: (selected: ApplicationProfilePolicy) => {
+      const redirectUris = selected.requiresRedirectUris ? form.values.redirectUris.map((uri) => uri.trim()).filter(Boolean) : [];
+      const postLogoutRedirectUris = selected.requiresRedirectUris ? form.values.postLogoutRedirectUris.map((uri) => uri.trim()).filter(Boolean) : [];
+      const grants = new Set(selected.defaultGrantTypes);
       const scopes = new Set(['openid', 'profile', 'email']);
       if (form.values.allowRefreshTokens && grants.has('authorization_code')) {
         grants.add('refresh_token');
@@ -53,32 +53,40 @@ export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
       return api.applications.createApplication({
         clientId: form.values.clientId.trim(),
         displayName: form.values.displayName.trim(),
-        profile: form.values.profile,
-        clientType: policy?.defaultClientProfile ?? 'Confidential',
+        profile: selected.applicationProfile,
+        clientType: selected.defaultClientProfile,
         allowedGrantTypes: [...grants],
         allowedScopes: [...scopes],
         redirectUris,
         postLogoutRedirectUris,
-        requirePkce: policy?.defaultRequirePkce ?? false,
-        requireConsent: policy?.defaultRequireConsent ?? false,
+        requirePkce: selected.defaultRequirePkce,
+        requireConsent: selected.defaultRequireConsent,
       });
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
+      notifications.show({
+        color: 'green',
+        title: `Created application ${created.clientId}`,
+        message: <Link to={`/applications/${created.id}`}>Open configuration</Link>,
+      });
       void queryClient.invalidateQueries({ queryKey: ['applications'] });
       onClose();
     },
   });
 
-  const submit = form.onSubmit(() => {
-    if (requiresRedirect && form.values.redirectUris.every((uri) => !uri.trim())) {
+  const submit = form.onSubmit((_, event) => {
+    if (!policy) return;
+    if (policy.requiresRedirectUris && form.values.redirectUris.every((uri) => !uri.trim())) {
       form.setFieldError('redirectUris', 'At least one redirect URI is required for this profile.');
+      focusInvalidField(event?.currentTarget ?? null);
       return;
     }
-    mutation.mutate();
+    mutation.mutate(policy);
   });
 
+  const draft = useDraftDismissal(form.isDirty(), onClose, 'Discard application draft?');
   return (
-    <Modal opened onClose={onClose} title="Create application" centered size="lg">
+    <Modal opened {...draft.modal} title="Create application" centered size="lg">
       <form onSubmit={submit}>
         <Stack gap="md">
           {mutation.isError && (
@@ -86,25 +94,36 @@ export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
               {getApiErrorMessage(mutation.error)}
             </Alert>
           )}
-          <TextInput label="Display name" placeholder="Northwind Web" required {...form.getInputProps('displayName')} />
+          <TextInput data-autofocus label="Display name" placeholder="Northwind Web" required {...form.getInputProps('displayName')} />
           <TextInput
             label="Client ID"
             placeholder="northwind-web"
             required
             {...form.getInputProps('clientId')}
           />
-          <Select
-            label="Application profile"
-            required
-            allowDeselect={false}
-            data={policies
-              .filter((item) => item.isSelectable)
-              .map((item) => ({ value: item.applicationProfile, label: PROFILE_LABELS[item.applicationProfile] ?? item.applicationProfile }))}
-            value={form.values.profile}
-            onChange={(value) => value && form.setFieldValue('profile', value as ApplicationProfile)}
-          />
+          {policiesQuery.isPending ? (
+            <Text role="status">Loading application profiles…</Text>
+          ) : !policies.length ? (
+            <ErrorState message={policiesQuery.isError ? getApiErrorMessage(policiesQuery.error) : 'No application profiles are available.'}
+              onRetry={() => void policiesQuery.refetch()} />
+          ) : (
+            <Select
+              label="Application profile"
+              description={policy?.applicationProfile === 'Web'
+                ? 'For sites where a server handles sign-in, such as a customer portal.'
+                : policy?.applicationProfile === 'SinglePage'
+                  ? 'For apps that sign in directly in the browser, such as a JavaScript dashboard.'
+                  : undefined}
+              placeholder="Choose a profile"
+              required
+              allowDeselect={false}
+              data={policies.map((item) => ({ value: item.applicationProfile, label: PROFILE_LABELS[item.applicationProfile] ?? item.applicationProfile }))}
+              value={policy?.applicationProfile ?? null}
+              onChange={(value) => value && form.setFieldValue('profile', value as ApplicationProfile)}
+            />
+          )}
 
-          {requiresRedirect ? (
+          {policy?.requiresRedirectUris ? (
             <>
               <UriList
                 label="Redirect URIs *"
@@ -120,7 +139,7 @@ export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
                 placeholder="https://app.example.com/signed-out"
               />
             </>
-          ) : (
+          ) : policy?.applicationProfile === 'MachineToMachine' && (
             <Alert color="blue" icon={<Icon name="server" size={18} />} variant="light">
               Machine-to-machine clients use <code style={{ fontFamily: 'var(--mw-mono)' }}>client_credentials</code> and never redirect a user, so no redirect URIs are needed.
             </Alert>
@@ -153,7 +172,7 @@ export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
                     PKCE
                   </Text>
                   <Text fw={600} size="sm">
-                    {policy.defaultRequirePkce ? 'Required' : 'Not applicable'}
+                    {policy.defaultRequirePkce ? 'Required' : 'Not required'}
                   </Text>
                 </Group>
               </Stack>
@@ -165,15 +184,16 @@ export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
           )}
 
           <Group justify="flex-end" gap="sm" mt="xs">
-            <Button variant="default" onClick={onClose}>
+            <Button variant="default" onClick={draft.modal.onClose}>
               Cancel
             </Button>
-            <Button type="submit" loading={mutation.isPending} disabled={policiesQuery.isLoading}>
+            <Button type="submit" loading={mutation.isPending} disabled={!policy}>
               Create application
             </Button>
           </Group>
         </Stack>
       </form>
+      {draft.confirmation}
     </Modal>
   );
 }

@@ -1,36 +1,68 @@
-import { Group, Skeleton, SimpleGrid, Stack, Text, ThemeIcon, UnstyledButton } from '@mantine/core';
+import { Anchor, Button, Group, Skeleton, SimpleGrid, Stack, Text, ThemeIcon, UnstyledButton } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
+import { activityLabel, useActivitySubject } from '@/features/audit/activity';
 import { Link } from 'react-router';
-import { Icon, type IconName } from '@/components/Icon';
+import type { AuditEntry, IdentityHealthReport } from '@openidentitystack/admin-api-client';
+import { Icon } from '@/components/Icon';
+import { visibleNavigation } from '@/lib/navigation';
 import { PageHeader, SectionCard } from '@/components/primitives';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import {
   applicationsRead,
   auditLogsRead,
-  groupsRead,
   providersRead,
-  rolesRead,
   sessionsRead,
+  systemViewMetrics,
   usersRead,
 } from '@/lib/generated-permissions';
-import { hasPermission } from '@/lib/permissions';
+import { accessRequestPermissions, hasEveryPermission, hasPermission } from '@/lib/permissions';
 import { formatRelativeTime } from '@/lib/format';
 
-type DomainLink = { label: string; to: string; icon: IconName; permission: string };
+function ActivityLink({ entry }: { entry: AuditEntry }) {
+  const { entityId: id, entityType: type, action } = entry;
+  const subject = useActivitySubject(entry);
+  return (
+    <Anchor component={Link} size="sm" display="block" mih={44} style={{ overflowWrap: 'anywhere' }}
+      to={`/audit-entries?${new URLSearchParams({ action, entityId: id })}`}>
+      {activityLabel(action)} · {subject || id || type}
+      <Text component="span" display="block" c="dimmed" size="xs">{formatRelativeTime(entry.timestamp)}</Text>
+    </Anchor>
+  );
+}
 
-const DOMAINS: DomainLink[] = [
-  { label: 'Users', to: '/users', icon: 'users', permission: usersRead },
-  { label: 'Roles', to: '/roles', icon: 'shield', permission: rolesRead },
-  { label: 'Groups', to: '/groups', icon: 'users-round', permission: groupsRead },
-  { label: 'Applications', to: '/applications', icon: 'app-window', permission: applicationsRead },
-  { label: 'Sessions', to: '/sessions', icon: 'activity', permission: sessionsRead },
-  { label: 'Identity providers', to: '/providers', icon: 'globe', permission: providersRead },
-];
+function HealthSummary({ checks }: { checks: IdentityHealthReport['checks'] }) {
+  const critical = checks.filter(check => check.status === 'critical');
+  const warnings = checks.filter(check => check.status === 'warning');
+  if (!critical.length && !warnings.length) return <Text fw={600}>All identity checks healthy</Text>;
+  return <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+    {critical.length > 0 && <Text c="red" size="xl" fw={700}>
+      {critical.length} critical {critical.length === 1 ? 'check' : 'checks'} · {critical.map(check => check.title).join(', ')}
+    </Text>}
+    {warnings.length > 0 && <Text size={critical.length ? 'md' : 'lg'} fw={critical.length ? 400 : 600}>
+      {warnings.length} {warnings.length === 1 ? 'warning' : 'warnings'} · {warnings.map(check => check.title).join(', ')}
+    </Text>}
+  </div>;
+}
 
 export function OverviewPage() {
   const auth = useAuth();
   const can = (permission: string) => hasPermission(auth.permissions, permission);
+  const canReview = hasEveryPermission(auth.permissions, accessRequestPermissions);
+  const canViewHealth = can(systemViewMetrics);
+  const requests = useQuery({
+    queryKey: ['access-requests'],
+    queryFn: api.users.getAccessRequests,
+    enabled: canReview,
+    refetchInterval: 60_000,
+  });
+  const health = useQuery({
+    queryKey: ['identity-health'],
+    queryFn: () => api.settings.getIdentityHealth(),
+    enabled: canViewHealth,
+    refetchInterval: 60_000,
+  });
+  const reviewCount = requests.data?.filter(item => !item.isOwn).length;
 
   const usersQuery = useQuery({
     queryKey: ['overview', 'users'],
@@ -58,42 +90,60 @@ export function OverviewPage() {
     enabled: can(auditLogsRead),
   });
 
-  const counts: Record<string, number | undefined> = {
-    '/users': usersQuery.data?.totalCount,
-    '/applications': appsQuery.data?.totalCount,
-    '/sessions': sessionsQuery.data?.totalCount,
-    '/providers': providersQuery.data?.length,
+  const counts: Record<string, string | number> = {
+    '/users': usersQuery.isError ? 'Unavailable' : usersQuery.data?.totalCount ?? 'Loading…',
+    '/applications': appsQuery.isError ? 'Unavailable' : appsQuery.data?.totalCount ?? 'Loading…',
+    '/sessions': sessionsQuery.isError ? 'Unavailable' : sessionsQuery.data?.totalCount ?? 'Loading…',
+    '/providers': providersQuery.isError ? 'Unavailable' : providersQuery.data?.length ?? 'Loading…',
   };
-  const visibleDomains = DOMAINS.filter((domain) => can(domain.permission));
+  const failed = [usersQuery, appsQuery, sessionsQuery, providersQuery, auditQuery, requests, health]
+    .filter(query => query.isEnabled && (query.isError || (query === health && health.data?.checks.length === 0)));
+  const visibleDomains = visibleNavigation(auth.permissions).flatMap(group => group.links)
+    .filter(item => !['/', '/identity-health', '/access-requests', '/audit-entries'].includes(item.to));
+  const counted = visibleDomains.filter(domain => domain.to in counts);
+  const shortcuts = counted.length ? counted : visibleDomains;
 
   return (
     <div>
-      <PageHeader title="Overview" />
+      <PageHeader title="Overview" actions={failed.length > 0 && <Button variant="default"
+        loading={failed.some(query => query.isFetching)} onClick={() => failed.forEach(query => void query.refetch())}>
+        Retry unavailable data
+      </Button>} />
+      {(canReview || canViewHealth) && <Stack component="section" aria-label="Review and health" mb="xl" gap="md">
+        {canReview && <Group gap="md" style={{ rowGap: 0 }}>
+          <Text size={reviewCount ? 'xl' : 'md'} fw={700}>{requests.isError ? 'Request count unavailable' : reviewCount === undefined
+            ? 'Loading requests…' : `${reviewCount} access ${reviewCount === 1 ? 'request' : 'requests'} awaiting your review`}</Text>
+          <Anchor component={Link} to="/access-requests" fw={600} py={{ base: 'sm', sm: 0 }}>Open access requests</Anchor>
+        </Group>}
+        {canViewHealth && <Group gap="md" style={{ rowGap: 0 }}>
+          {health.isError || health.data?.checks.length === 0 ? <Text fw={600}>Health report unavailable</Text>
+            : health.data ? <HealthSummary checks={health.data.checks} /> : <Text fw={600}>Checking identity health…</Text>}
+          <Anchor component={Link} to="/identity-health" fw={600} py={{ base: 'sm', sm: 0 }}>Open health report</Anchor>
+        </Group>}
+      </Stack>}
       <SimpleGrid cols={{ base: 1, lg: visibleDomains.length && can(auditLogsRead) ? 2 : 1 }} spacing="lg" style={{ alignItems: 'start' }}>
         {visibleDomains.length > 0 && <SectionCard title="Administration">
-          <Stack gap="xs">
-            {visibleDomains.map((domain) => (
+          <Stack gap={0}>
+            {shortcuts.map((domain) => (
               <UnstyledButton
                 key={domain.to}
                 className="mw-domain-link"
                 component={Link}
                 to={domain.to}
+                mih={{ base: 44, sm: 36 }}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: 12,
-                  padding: 12,
+                  padding: '6px 0',
                   borderRadius: 'var(--mantine-radius-md)',
-                  border: '1px solid var(--mw-border)',
                 }}
               >
-                <ThemeIcon color="blue" radius="md" size={36} variant="light">
-                  <Icon name={domain.icon} size={18} />
-                </ThemeIcon>
+                <Icon name={domain.icon} size={18} />
                 <Text fw={600} size="sm" style={{ flex: 1 }}>{domain.label}</Text>
                 {domain.to in counts && <Group gap={4}>
-                  <Text size="sm">{counts[domain.to] ?? '—'}</Text>
-                  {domain.to === '/sessions' && <Text size="sm">active</Text>}
+                  <Text size="sm">{counts[domain.to]}</Text>
+                  {domain.to === '/sessions' && typeof counts[domain.to] === 'number' && <Text size="sm">active</Text>}
                 </Group>}
                 <Icon name="chevron-right" size={16} />
               </UnstyledButton>
@@ -101,7 +151,8 @@ export function OverviewPage() {
           </Stack>
         </SectionCard>}
 
-        {can(auditLogsRead) && <SectionCard title="Recent activity">
+        {can(auditLogsRead) && <SectionCard title="Recent activity"
+          right={<Anchor component={Link} to="/audit-entries" size="sm">Open audit</Anchor>}>
           <Stack gap={0} aria-busy={auditQuery.isLoading}>
             {auditQuery.isLoading && Array.from({ length: 6 }, (_, index) => (
               <Group key={index} py="sm" gap="sm">
@@ -125,12 +176,7 @@ export function OverviewPage() {
                   <Icon name="scroll-text" size={16} />
                 </ThemeIcon>
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <Text className="mw-mono" size="sm" truncate>
-                    {entry.action}
-                  </Text>
-                  <Text c="dimmed" size="xs">
-                    {entry.entityType} · {formatRelativeTime(entry.timestamp)}
-                  </Text>
+                  <ActivityLink entry={entry} />
                 </div>
               </Group>
             ))}
@@ -143,7 +189,8 @@ export function OverviewPage() {
           {auditQuery.isError && <Text c="red">Could not load recent activity.</Text>}
         </SectionCard>}
       </SimpleGrid>
-      {!visibleDomains.length && !can(auditLogsRead) && <Text>No overview data available.</Text>}
+      {!visibleDomains.length && !can(auditLogsRead) && !canReview && !canViewHealth &&
+        <Text>Your account has no management access. Contact your administrator to request access.</Text>}
     </div>
   );
 }

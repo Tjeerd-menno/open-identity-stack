@@ -18,6 +18,14 @@ namespace OpenIdentityStack.Api.Authentication;
 
 internal static class AccountPasskeys
 {
+    public static string? DeviceName(string? name)
+    {
+        string? label = name?.Trim();
+        return label is { Length: > 0 and <= 64 } && !label.Any(c => char.IsControl(c) ||
+            (c is not ('\u200C' or '\u200D') && char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format))
+            ? label : null;
+    }
+
     public static Uri? Origin(IConfiguration configuration) =>
         Uri.TryCreate(configuration["Passkeys:Origin"] ?? configuration["OpenIddict:Issuer"], UriKind.Absolute, out Uri? uri)
         && uri.Scheme == "https" && uri.HostNameType == UriHostNameType.Dns && uri.UserInfo.Length == 0 ? uri : null;
@@ -50,6 +58,7 @@ internal static class AccountPasskeys
 public partial class AccountController
 {
     private const string challengeCookie = "__Host-ois-passkey";
+    private const string signInPasskeyProperty = "SignInPasskey";
 
     [HttpGet("~/Account/Passkeys")]
     [Authorize(AuthenticationSchemes = "Cookies")]
@@ -58,12 +67,20 @@ public partial class AccountController
     {
         AccountUser? account = await this.CurrentLocalAccountAsync(db, ct);
         if (account is null) { return this.NotFound(); }
-        List<PasskeyRecord> records = await db.Passkeys.AsNoTracking().Where(key => key.UserId == account.Id).ToListAsync(ct);
+        IQueryable<PasskeyRecord> activeKeys = this.Factors.ActiveKeys(account);
+        var records = await db.Passkeys.AsNoTracking().Where(key => key.UserId == account.Id)
+            .Select(key => new { Key = key, Active = activeKeys.Any(active => active.Id == key.Id) }).ToListAsync(ct);
+        this.ViewData["MinimumPasskeys"] = this.Factors.MinimumPasskeys(account);
         this.ViewData["Email"] = account.Email;
+        this.ViewData["ZoneInfo"] = account.ZoneInfo;
         this.ViewData["Passwordless"] = account.IsPasswordless;
         this.ViewData["Confirmed"] = this.FreshProof(passkeyOnly: true);
-        return this.View(records.Select(key => new PasskeySummary(key.Id, PasskeyStore.Decode(key).CreatedAt,
-            key.SecurityVersion == account.SecurityVersion)).OrderByDescending(key => key.CreatedAt).ToArray());
+        this.ViewData[signInPasskeyProperty] = (await this.HttpContext.AuthenticateAsync("Cookies")).Properties?.GetString(signInPasskeyProperty);
+        return this.View(records.Select(record =>
+        {
+            UserPasskeyInfo info = PasskeyStore.Decode(record.Key);
+            return new PasskeySummary(record.Key.Id, info.CreatedAt, record.Active, info.Name, info.Transports?.Contains("usb") == true);
+        }).OrderByDescending(key => key.CreatedAt).ToArray());
     }
 
     [HttpPost("~/Account/Passkeys/Options")]
@@ -130,7 +147,7 @@ public partial class AccountController
     [ValidateAntiForgeryToken, EnableRateLimiting("PasskeyFinish"), RequestSizeLimit(131072)]
     public async Task<IActionResult> FinishPasskey([FromServices] IPasskeyHandler<AccountUser> handler,
         [FromServices] OpenIdentityStackDbContext db, [FromServices] IUserStore<AccountUser> store,
-        [FromForm] string? credential, [FromForm] string? returnUrl, CancellationToken ct)
+        [FromForm] string? credential, [FromForm] string? returnUrl, [FromForm] string? deviceName, CancellationToken ct)
     {
         if (!await this.LocalPasskeysAllowedAsync(ct)) { return this.NotFound(); }
         string? handle = this.Request.Cookies[challengeCookie];
@@ -163,6 +180,7 @@ public partial class AccountController
                 return await this.PasskeyDeniedAsync();
             }
 
+            registration.Passkey.Name = AccountPasskeys.DeviceName(deviceName);
             try { await keys.AddOrUpdatePasskeyAsync(account, registration.Passkey, ct); }
             catch (DbUpdateException exception)
             {
@@ -190,16 +208,32 @@ public partial class AccountController
             return await this.PasskeyDeniedAsync();
         }
         await this.audit.LogAsync(user.Id.Value.ToString(), "Passkey.Verified", "User", user.Id.Value.ToString(), cancellationToken: ct);
-        return await this.CompleteLocalLoginAsync(new(user.Id, user.Email, user.DisplayName, user.SecurityVersion), null, returnUrl, method: Authorization.LocalAuthenticationPolicy.Passkey);
+        return await this.CompleteLocalLoginAsync(new(user.Id, user.Email, user.DisplayName, user.SecurityVersion), null, returnUrl,
+            method: Authorization.LocalAuthenticationPolicy.Passkey, signInPasskey: PasskeyStore.Key(assertion.Passkey.CredentialId));
+    }
+
+    [HttpPost("~/Account/Passkeys/Rename")]
+    [Authorize(AuthenticationSchemes = "Cookies"), ValidateAntiForgeryToken, EnableRateLimiting("ManageFactor")]
+    public async Task<IActionResult> RenamePasskey([FromServices] OpenIdentityStackDbContext db,
+        [FromForm] string id, [FromForm] string? deviceName, [FromForm] string? password, CancellationToken ct)
+    {
+        string? name = AccountPasskeys.DeviceName(deviceName);
+        AccountUser? account = await this.ConfirmLocalAccountAsync(db, password, ct);
+        if (name is null || account is null || !await this.Factors.RenameKeyAsync(account, id, name, ct))
+        {
+            return await this.PasskeyDeniedAsync();
+        }
+
+        return this.RedirectToAction(nameof(Passkeys));
     }
 
     [HttpPost("~/Account/Passkeys/Remove")]
     [Authorize(AuthenticationSchemes = "Cookies"), ValidateAntiForgeryToken, EnableRateLimiting("ManageFactor")]
     public async Task<IActionResult> RemovePasskey([FromServices] OpenIdentityStackDbContext db,
-        [FromForm] string id, [FromForm] string? password, CancellationToken ct)
+        [FromForm] string id, [FromForm] string? password, [FromForm] bool removalConfirmed, CancellationToken ct)
     {
         AccountUser? account = await this.ConfirmLocalAccountAsync(db, password, ct);
-        if (account is null || !await this.Factors.RemoveKeyAsync(account, id, ct))
+        if (!removalConfirmed || account is null || !await this.Factors.RemoveKeyAsync(account, id, ct))
         {
             return await this.PasskeyDeniedAsync();
         }
@@ -209,10 +243,11 @@ public partial class AccountController
 
     [HttpPost("~/Account/Passkeys/RemovePassword")]
     [Authorize(AuthenticationSchemes = "Cookies"), ValidateAntiForgeryToken, EnableRateLimiting("ManageFactor")]
-    public async Task<IActionResult> RemovePassword([FromServices] OpenIdentityStackDbContext db, CancellationToken ct)
+    public async Task<IActionResult> RemovePassword([FromServices] OpenIdentityStackDbContext db,
+        [FromForm] bool backupConfirmed, CancellationToken ct)
     {
         AccountUser? account = await this.CurrentLocalAccountAsync(db, ct);
-        if (account is null || !account.HasPassword() || !this.FreshProof(passkeyOnly: true) ||
+        if (!backupConfirmed || account is null || !account.HasPassword() || !this.FreshProof(passkeyOnly: true) ||
             !await this.Factors.RotateAsync(account, null, true, ct))
         {
             return await this.PasskeyDeniedAsync();
@@ -263,4 +298,4 @@ public partial class AccountController
     }
 }
 
-public sealed record PasskeySummary(string Id, DateTimeOffset CreatedAt, bool Active);
+public sealed record PasskeySummary(string Id, DateTimeOffset CreatedAt, bool Active, string? Name = null, bool IsUsb = false);

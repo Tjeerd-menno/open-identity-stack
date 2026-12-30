@@ -40,6 +40,9 @@
             0% { transform: rotate(0deg); }
             100% { transform: rotate(360deg); }
         }
+        @@media (prefers-reduced-motion: reduce) {
+            .spinner { display: none; }
+        }
         h1 {
             color: #333;
             font-size: 1.5rem;
@@ -56,7 +59,7 @@
 </head>
 <body>
     <div id="logout-redirect" data-url="@redirectUri" data-state="@state"></div>
-    <div class="logout-container">
+    <div class="logout-container" role="status">
         <div class="spinner"></div>
         <h1>Signing out...</h1>
     </div>

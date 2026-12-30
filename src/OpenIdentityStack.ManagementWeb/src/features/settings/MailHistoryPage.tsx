@@ -1,7 +1,7 @@
 import { Drawer } from '@/components/Modal';
-import { ActionRow } from '@/components/DataTable';
+import { DataTable } from '@/components/DataTable';
 import { useState } from 'react';
-import { Alert, Button, Group, Skeleton, Pagination, Select, Stack, Table, Text } from '@mantine/core';
+import { Alert, Button, Group, Pagination, Select, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -22,7 +22,7 @@ export default function MailHistoryPage() {
   const cache = useQueryClient();
   const [filter, setFilter] = useState('all');
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState<Delivery>();
   const history = useQuery({
     queryKey: ['mail-history', filter, page],
     queryFn: () => api.settings.getMailHistory(filter === 'all' ? '' : filter, page),
@@ -37,7 +37,8 @@ export default function MailHistoryPage() {
     onSettled: () => cache.invalidateQueries({ queryKey: ['mail-history'] }),
   });
   const data = history.data;
-  const item = data?.items.find(row => row.id === selected);
+  const current = data?.items.find(row => row.id === selected?.id);
+  const item = current ?? selected;
   const pages = data ? Math.ceil(data.total / data.pageSize) : 0;
 
   return <Stack gap="lg">
@@ -53,34 +54,33 @@ export default function MailHistoryPage() {
     </Group>
     {history.error && <Alert color="red" title="Unable to refresh history">{getApiErrorMessage(history.error)}</Alert>}
     {data && !data.enabled && <Alert color="yellow">Delivery is paused. Only test emails can be sent or retried.</Alert>}
-    {(data || history.isLoading) && <SectionCard title={data ? `Deliveries (${data.total})` : 'Deliveries'}>
+    {(data || history.isLoading) && <SectionCard title={data?.total ? `Deliveries (${data.total})` : 'Deliveries'}>
       <Stack>
-        {data?.items.length === 0 ? <Text c="dimmed">No deliveries on this page.</Text> :
-          <Table.ScrollContainer minWidth={720}>
-            <Table highlightOnHover verticalSpacing="sm">
-              <Table.Thead><Table.Tr>
-                {['Notification', 'Recipient', 'Status', 'Queued', ''].map(name => <Table.Th key={name}>{name}</Table.Th>)}
-              </Table.Tr></Table.Thead>
-              <Table.Tbody aria-busy={history.isLoading}>
-                {history.isLoading && Array.from({ length: 5 }, (_, i) => <Table.Tr key={i}>
-                  {Array.from({ length: 4 }, (_, j) => <Table.Td key={j}><Skeleton height={16} width="80%" /></Table.Td>)}
-                  <Table.Td px="xs"><Skeleton width={28} height={28} /></Table.Td>
-                </Table.Tr>)}
-                {data?.items.map(row => <ActionRow key={row.id} label={`Inspect ${row.kind} for ${row.recipient}`}
-                  onOpen={() => { retry.reset(); setSelected(row.id); }}>
-                  <Table.Td>{row.kind}</Table.Td>
-                  <Table.Td style={{ overflowWrap: 'anywhere', maxWidth: 310 }}>{row.recipient}</Table.Td>
-                  <Table.Td><StatusBadge status={row.status} /></Table.Td>
-                  <Table.Td>{formatDateTime(row.queuedAt)}</Table.Td>
-                </ActionRow>)}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>}
+        {data?.items.length === 0 ? <Group>
+          <Text c="dimmed" role="status">{page > 1 ? 'No deliveries on this page.'
+            : filter === 'all' ? 'No emails sent yet.' : `No ${filter} deliveries.`}</Text>
+          {page > 1 ? <Button variant="default" onClick={() => setPage(1)}>First page</Button>
+            : filter !== 'all' && <Button variant="default" onClick={() => { setFilter('all'); setSelected(undefined); }}>Clear filter</Button>}
+        </Group> : <DataTable<Delivery> unframed rows={data?.items ?? []} isLoading={history.isLoading}
+          getRowKey={row => row.id} rowLabel={row => `Inspect ${row.kind} for ${row.recipient}`}
+          onRowClick={row => { retry.reset(); setSelected(row); }}
+          columns={[
+            { key: 'kind', header: 'Notification', render: row => row.kind },
+            { key: 'recipient', header: 'Recipient', render: row => row.recipient },
+            { key: 'status', header: 'Status', render: row => <StatusBadge status={row.status} /> },
+            { key: 'queued', header: 'Queued', render: row => formatDateTime(row.queuedAt) },
+          ]} />}
         {(pages > 1 || page > 1) && <Pagination total={Math.max(page, pages)} value={page} onChange={setPage} />}
       </Stack>
     </SectionCard>}
     <Drawer opened={!!item} onClose={() => setSelected(undefined)} position="right" title="Delivery details">
       {item && <Stack>
+        {(history.error || !current) ? <Alert color="orange" title="Showing earlier details">
+          {history.error ? 'Could not refresh delivery history.' : 'This delivery is no longer on this page or may no longer match the filter.'}
+          {' '}Retry is unavailable until the current delivery is verified.
+          <Button mt="sm" variant="default" loading={history.isFetching} onClick={() => void history.refetch()}>Refresh history</Button>
+        </Alert> : selected && current.status !== selected.status &&
+          <Text size="sm" role="status">Delivery changed from {selected.status} to {current.status}.</Text>}
         <Group justify="space-between">
           <Text fw={600}>{item.kind}</Text>
           <StatusBadge status={item.status} />
@@ -95,9 +95,15 @@ export default function MailHistoryPage() {
         {item.nextRetryAt && <Detail label="Next automatic retry" value={formatDateTime(item.nextRetryAt)} />}
         {item.requestId && <Detail label="Request ID" value={item.requestId} />}
         <Detail label="Delivery ID" value={item.id} />
-        {item.status === 'failed' && (item.canRetry ?
-          <Button loading={retry.isPending} disabled={!!history.error} onClick={() => retry.mutate(item)}>Retry delivery</Button> :
-          <Text size="sm" c="dimmed">Check delivery settings and the recipient before retrying.</Text>)}
+        {current && !history.error && current.status === 'failed' && (current.canRetry ?
+          <Button loading={retry.isPending} disabled={history.isFetching} onClick={() => retry.mutate(current)}>Retry delivery</Button> :
+          <Stack gap="xs">
+            <Text size="sm">Manual retry is unavailable for this delivery.
+              {!data?.enabled && ' Delivery is paused. Only test emails can be retried.'}
+            </Text>
+            {!current.lastError && <Text size="sm">No error details were recorded. If you need help, send support the delivery ID and queued time.</Text>}
+            <Button component={Link} to="/settings/email" variant="default">Check email settings</Button>
+          </Stack>)}
         {retry.error && <Alert color="red" title="Retry failed">{getApiErrorMessage(retry.error)}</Alert>}
       </Stack>}
     </Drawer>

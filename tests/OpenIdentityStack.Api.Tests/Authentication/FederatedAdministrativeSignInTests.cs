@@ -210,8 +210,10 @@ public sealed class FederatedAdministrativeSignInTests
         }
         foreach (string decision in new[] { "cancel", "confirm" })
         {
+            string connect = await browser.GetStringAsync(connections + "?provider=staff");
+            connect.ShouldContain("id=\"name\" value=\"staff\"");
             using HttpResponseMessage start = await MyAccountTests.PostAsync(browser, connections + "/Start",
-                await browser.GetStringAsync(connections), ("name", provider.Name));
+                connect, ("name", provider.Name));
             start.StatusCode.ShouldBe(HttpStatusCode.Redirect);
             Uri challenge = start.Headers.Location!;
             QueryHelpers.ParseQuery(challenge.Query)["prompt"].ToString().ShouldBe("login");
@@ -224,7 +226,7 @@ public sealed class FederatedAdministrativeSignInTests
                 return;
             }
             string confirmation = await browser.GetStringAsync(callback);
-            confirmation.ShouldContain("Connect Staff identity?");
+            confirmation.ShouldContain("Connect <bdi>Staff identity</bdi>?");
             string revision = MyAccountTests.Field(confirmation, "revision");
             await fixture.ExecuteDbContextAsync(async db =>
                 (await db.Users.FindAsync(new UserId(owner)))!.UpstreamIdentities.ShouldBeEmpty());

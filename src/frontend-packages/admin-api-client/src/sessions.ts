@@ -5,10 +5,13 @@ export type SessionStatus = 'Active' | 'LoggedOut' | 'Expired' | 'Revoked';
 export type Session = {
   id: string;
   userId: string;
+  userDisplayName?: string | null;
+  userEmail?: string | null;
   ipAddress: string;
   userAgent: string;
   status: SessionStatus;
   clientCount: number;
+  applications?: Record<string, string | null> | null;
   lastActivityAt: string;
   expiresAt: string;
   createdAt: string;

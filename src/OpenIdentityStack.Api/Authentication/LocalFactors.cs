@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -23,15 +24,16 @@ internal sealed class LocalFactors(OpenIdentityStackDbContext db, IDataProtectio
     internal string GenerateKey() => manager.GenerateNewAuthenticatorKey();
     internal string ProtectSeed(UserId owner, string key) => this.Seed(owner).Protect(key);
 
-    internal async Task BeginAsync(HttpContext context, UserId owner, long version, string purpose, string state, CancellationToken ct)
+    internal async Task<long> BeginAsync(HttpContext context, UserId owner, long version, string purpose, string state, CancellationToken ct)
     {
         long now = this.Now;
         await db.LocalChallenges.Where(item => item.Expires <= now).ExecuteDeleteAsync(ct);
         string handle = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         string id = Digest(handle);
+        long expires = now + 180;
         db.LocalChallenges.Add(new LocalChallenge
         {
-            Id = id, UserId = owner, SecurityVersion = version, Purpose = purpose, Created = now, Expires = now + 180,
+            Id = id, UserId = owner, SecurityVersion = version, Purpose = purpose, Created = now, Expires = expires,
             ProtectedState = protection.CreateProtector("ois.challenge.v1", id, purpose, owner.Value.ToString()).Protect(state)
         });
         await db.SaveChangesAsync(ct);
@@ -39,6 +41,7 @@ internal sealed class LocalFactors(OpenIdentityStackDbContext db, IDataProtectio
         {
             Path = "/", Secure = true, HttpOnly = true, SameSite = SameSiteMode.Strict, MaxAge = TimeSpan.FromMinutes(3)
         });
+        return expires;
     }
 
     internal const string Invitation = "invitation";
@@ -103,11 +106,36 @@ internal sealed class LocalFactors(OpenIdentityStackDbContext db, IDataProtectio
             row.SecurityVersion == user.SecurityVersion && row.CredentialRevision == user.CredentialRevision)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.SecurityVersion, row => row.SecurityVersion), ct) == 1;
 
-    private IQueryable<PasskeyRecord> ActiveKeys(User user)
+    internal IQueryable<PasskeyRecord> ActiveKeys(User user)
     {
         string? rp = AccountPasskeys.Origin(configuration)?.IdnHost;
         return db.Passkeys.Where(key => key.UserId == user.Id && key.SecurityVersion == user.SecurityVersion &&
             rp != null && key.RelyingParty == rp);
+    }
+
+    internal int MinimumPasskeys(User user)
+    {
+        if (user.IsPasswordless) { return 2; }
+        return policy.Local.RequiresPasskey || (policy.Local.RequiresFactor && !user.MfaEnabled) ? 1 : 0;
+    }
+
+    internal async Task<bool> RenameKeyAsync(User user, string id, string name, CancellationToken ct)
+    {
+        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+        if (!await this.LockOwnerAsync(user, ct)) { return false; }
+        IQueryable<PasskeyRecord> keys = this.ActiveKeys(user).Where(key => key.Id == id);
+        PasskeyRecord? record = await keys.AsNoTracking().SingleOrDefaultAsync(ct);
+        if (record is null) { return false; }
+        UserPasskeyInfo info = PasskeyStore.Decode(record);
+        info.Name = name;
+        string credential = JsonSerializer.Serialize(info);
+        // A concurrent sign-in may have advanced the counter in the same JSON record.
+        if (await keys.Where(key => key.Revision == record.Revision)
+            .ExecuteUpdateAsync(set => set.SetProperty(key => key.Credential, credential)
+                .SetProperty(key => key.Revision, Guid.NewGuid()), ct) != 1) { return false; }
+        await audit.LogAsync(user.Id.Value.ToString(), "Passkey.Renamed", "User", user.Id.Value.ToString(), cancellationToken: ct);
+        await transaction.CommitAsync(ct);
+        return true;
     }
 
     internal async Task<bool> RemoveKeyAsync(User user, string id, CancellationToken ct)
@@ -115,8 +143,7 @@ internal sealed class LocalFactors(OpenIdentityStackDbContext db, IDataProtectio
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
         if (!await this.LockOwnerAsync(user, ct)) { return false; }
         int remaining = await this.ActiveKeys(user).CountAsync(key => key.Id != id, ct);
-        if ((user.IsPasswordless && remaining < 2) ||
-            (remaining == 0 && (policy.Local.RequiresPasskey || (policy.Local.RequiresFactor && !user.MfaEnabled))) ||
+        if (remaining < this.MinimumPasskeys(user) ||
             await db.Passkeys.Where(key => key.Id == id && key.UserId == user.Id).ExecuteDeleteAsync(ct) != 1) { return false; }
         await audit.LogAsync(user.Id.Value.ToString(), "Passkey.Removed", "User", user.Id.Value.ToString(), cancellationToken: ct);
         await transaction.CommitAsync(ct);

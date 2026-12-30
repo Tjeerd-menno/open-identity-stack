@@ -1,58 +1,135 @@
 @model OpenIdentityStack.Api.Authentication.AccessRequestPage
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
+    // Role.Description is for administrators. Only publish explicitly supplied requester guidance.
+    string Purpose(Guid id) => Configuration[$"AccessRequests:RoleDescriptions:{id:D}"] is string text && !string.IsNullOrWhiteSpace(text)
+        ? text : "Ask your administrator what this role allows before requesting it.";
     ViewData["Title"] = "Temporary access";
+    var roleError = ViewData.ModelState["roleId"]?.Errors.LastOrDefault();
+    var durationError = ViewData.ModelState["durationMinutes"]?.Errors.LastOrDefault();
+    var reasonError = ViewData.ModelState["justification"]?.Errors.LastOrDefault();
+    var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    var active = Model.History.Where(item => item.IsGranted && item.Request.GrantedUntil > now)
+        .OrderBy(item => item.Request.GrantedUntil).ToArray();
 }
 <main class="container">
     <a href="@Url.Action("Home","MyAccount")">My Account</a>
     <h1>Temporary access</h1>
-    <p>Request a renewal like any other grant. A reviewer can approve it after the current grant expires. A request never extends current access.</p>
-    <p>@Model.Email</p>
-    @Html.ValidationSummary(false, "", new { @class = "validation-error" })
+    @if (active.Length > 0)
+    {
+        <h2>Approved access</h2>
+        <ul>
+            @foreach (var item in active)
+            {
+                var expiry = DateTimeOffset.FromUnixTimeSeconds(item.Request.GrantedUntil!.Value);
+                <li><strong><bdi>@item.Label</bdi></strong><br />Expires <partial name="_AccountTime" model="expiry" /></li>
+            }
+        </ul>
+        <a class="btn-secondary btn-external" href="@Url.Action("Login", "Account", new { fresh = true, returnUrl = Url.Action("AccessRequests", "Account") })">Sign in again to use this access</a>
+        <p>Already signed in since approval? Return to your application.</p>
+        @if (Model.Available.Length > 0) { <h2>Request access</h2> }
+    }
+    @if (Model.History.Length > 0 && Model.Available.Length > 0)
+    {
+        <a href="#requests">View my requests and decisions</a>
+    }
+    <p><bdi>@Model.Email</bdi></p>
     @if (Model.Available.Length > 0)
     {
-        <form method="post" action="@Url.Action("RequestAccess", "Account")">
+        <p>Your time starts at approval. You’ll need to sign in again to use the role.</p>
+        @if (!ViewData.ModelState.IsValid)
+        {
+            <script src="~/field-errors.js" defer></script>
+            <div class="validation-summary" role="alert">
+                Check your request
+                <ul>
+                    @if (roleError is not null) { <li><a href="#role">Role</a></li> }
+                    @if (durationError is not null) { <li><a href="#duration">Duration</a></li> }
+                    @if (reasonError is not null) { <li><a href="#reason">Reason for access</a></li> }
+                </ul>
+            </div>
+        }
+        <form id="request-access" method="post" action="@Url.Action("RequestAccess", "Account")">
             @Html.AntiForgeryToken()
             <div class="form-group">
                 <label for="role">Role</label>
-                <select id="role" name="roleId" required>
+                <select id="role" name="roleId" required aria-invalid="@(roleError is null ? null : "true")"
+                        aria-describedby="@(roleError is null ? "role-name role-purpose" : "role-error role-name role-purpose")">
                     <option value="">Choose a role</option>
                     @foreach (var role in Model.Available)
                     {
-                        <option value="@role.Id.Value">@role.DisplayName (@role.Name)</option>
+                        <option value="@role.Id.Value" selected="@(role.Id.Value == Model.SelectedRole)"
+                                data-name="@role.Name" data-display="@role.DisplayName" data-purpose="@Purpose(role.Id.Value)">@role.DisplayName (@role.Name)</option>
                     }
                 </select>
+                <code id="role-name" dir="auto"></code>
+                <div id="role-purpose" aria-live="polite"></div>
+                @if (roleError is not null) { <div class="validation-error" id="role-error">@roleError.ErrorMessage</div> }
+                <noscript>
+                    <details>
+                        <summary>Show full role names</summary>
+                        <ul>
+                            @foreach (var role in Model.Available)
+                            {
+                                <li>@role.DisplayName · <code>@role.Name</code> — @Purpose(role.Id.Value)</li>
+                            }
+                        </ul>
+                    </details>
+                </noscript>
             </div>
             <div class="form-group">
                 <label for="duration">Duration in minutes (5–1440)</label>
-                <input id="duration" name="durationMinutes" type="number" min="5" max="1440" value="60" required />
+                <input id="duration" name="durationMinutes" type="number" min="5" max="1440" value="@Model.Duration" required
+                       aria-invalid="@(durationError is null ? null : "true")" aria-describedby="@(durationError is null ? "duration-help" : "duration-error duration-help")" />
+                <div id="duration-help" aria-live="polite">60 minutes is 1 hour. 480 minutes is 8 hours.</div>
+                @if (durationError is not null) { <div class="validation-error" id="duration-error">@durationError.ErrorMessage</div> }
             </div>
             <div class="form-group">
                 <label for="reason">Why do you need access?</label>
-                <input type="text" id="reason" name="justification" maxlength="250" required placeholder="Task or incident reference" />
+                <p id="reason-help">One line, up to 250 characters. Your reason goes into the audit log. Leave out passwords and secrets.</p>
+                <textarea id="reason" name="justification" rows="3" maxlength="250" required placeholder="Task or incident reference"
+                          aria-invalid="@(reasonError is null ? null : "true")"
+                          aria-describedby="@(reasonError is null ? "reason-help" : "reason-error reason-help")">@Model.Justification</textarea>
+                @if (reasonError is not null) { <div class="validation-error" id="reason-error">@reasonError.ErrorMessage</div> }
+                <div id="reason-feedback" role="status"></div>
             </div>
-            <p>Access starts when approved. Your justification goes into the audit log. Leave out passwords and secrets.</p>
             <button type="submit" class="btn-primary">Request access</button>
         </form>
+        <script src="~/access-requests.js" defer></script>
+        <noscript>Leaving this page will clear an unsent request.</noscript>
     }
     else
     {
         <p>No additional roles are available to request.</p>
     }
-    <h2>My requests</h2>
+    <h2 id="requests" tabindex="-1">My requests</h2>
     @if (Model.History.Length == 0) { <p>No requests yet.</p> }
     @foreach (var item in Model.History)
     {
         var request = item.Request;
+        var expired = request.GrantedUntil <= now;
+        var canRequest = request.GrantedUntil is not null && Model.Available.Any(role => role.Id == request.RoleId);
         <details>
-            <summary>@item.Role · @request.DurationMinutes min · @(request.Approved switch { true => "Approved", false => "Denied", null => "Pending" })</summary>
-            <p>Submitted @request.RequestedAt.ToString("u")</p>
-            <p>@request.Justification</p>
-            @if (request.GrantedUntil is long end)
+            <summary>
+                <bdi>@item.Label</bdi> · @request.DurationMinutes min · @(request.Approved switch { true => "Approved", false => "Denied", null => "Pending" })
+                @if (request.GrantedUntil is long end)
+                {
+                    var expiry = DateTimeOffset.FromUnixTimeSeconds(end);
+                    <br /><span>@(expired ? "Expired" : "Scheduled expiry") <partial name="_AccountTime" model="expiry" /></span>
+                }
+            </summary>
+            @if (canRequest && item.IsGranted && !expired)
             {
-                <p>Scheduled expiry @DateTimeOffset.FromUnixTimeSeconds(end).ToString("u"). Sign in again to pick up new permissions.</p>
+                <p>To renew, request this role again. A reviewer can approve it after this grant expires. Your request won’t extend the current grant.</p>
             }
+            <p>Submitted <partial name="_AccountTime" model="request.RequestedAt" /></p>
+            <p>@request.Justification</p>
         </details>
+        @if (canRequest && (expired || !item.IsGranted))
+        {
+            <a href="#role">Choose <bdi>@item.Label</bdi> to request access again</a>
+        }
     }
     <p><a href="@Url.Action("AccessRequests", "Account")">Refresh status</a></p>
 </main>

@@ -12,6 +12,8 @@ internal interface ISessionRepository
     /// </summary>
     Task<UserSession?> GetByIdAsync(SessionId id, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyDictionary<string, string>> GetApplicationNamesAsync(string[] clientIds, CancellationToken cancellationToken);
+
     /// <summary>
     /// Reads the fields needed to validate a credential without tracking the session or its clients.
     /// </summary>

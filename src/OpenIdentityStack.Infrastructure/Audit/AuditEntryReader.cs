@@ -14,6 +14,10 @@ public sealed class AuditEntryReader : IAuditEntryReader
         this.dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
     }
 
+    public async Task<IReadOnlyList<string>> ListActionsAsync(CancellationToken cancellationToken) =>
+        await this.dbContext.AuditLogEntries.Select(entry => entry.Action).Distinct().OrderBy(action => action)
+            .ToListAsync(cancellationToken);
+
     public async Task<ListAuditEntriesResult> ListAsync(
         ListAuditEntriesQuery query,
         CancellationToken cancellationToken = default)

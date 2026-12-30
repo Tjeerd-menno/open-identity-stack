@@ -163,13 +163,20 @@ export type AccessRequest = {
 
 export type OnboardingStatus = { id: string; displayName: string; state: string; expiresAt: string | null };
 
+type GrantLabels = { role: string; user: string };
+
+function grantTarget(userId: string, roleId: string, labels?: GrantLabels) {
+  return labels ? `Grant ${labels.role} (${roleId}) to ${labels.user} (${userId})` : `Grant role ${roleId} to user ${userId}`;
+}
+
 export type UsersContract = {
   inviteUser: (data: Pick<CreateUserRequest, 'email' | 'displayName'>) => Promise<OnboardingStatus>;
   getOnboarding: (userId: string) => Promise<OnboardingStatus>;
   updateInvitation: (userId: string, operation: 'cancel' | 'resend') => Promise<void>;
   requirePasswordChange: (userId: string) => Promise<void>;
   getAccessRequests: () => Promise<AccessRequest[]>;
-  reviewAccessRequest: (id: string, decision: 'approve' | 'deny') => Promise<void>;
+  reviewAccessRequest: (id: string, decision: 'approve' | 'deny',
+    request?: Pick<AccessRequest, 'email' | 'role' | 'durationMinutes'> & Partial<Pick<AccessRequest, 'roleId' | 'justification'>>) => Promise<void>;
   getUsers: (params?: UserListParams) => Promise<PaginatedResponse<UserListItem>>;
   getUser: (userId: string) => Promise<User>;
   createUser: (data: CreateUserRequest) => Promise<User>;
@@ -179,8 +186,8 @@ export type UsersContract = {
   deleteUser: (userId: string) => Promise<void>;
   resetUserPassword: (userId: string, data: ResetPasswordRequest) => Promise<PasswordResetResponse>;
   getUserRoles: (userId: string) => Promise<RoleListItem[]>;
-  assignTemporaryRole: (userId: string, roleId: string, durationMinutes: number, reason: string) => Promise<void>;
-  assignUserRole: (userId: string, roleId: string) => Promise<void>;
+  assignTemporaryRole: (userId: string, roleId: string, durationMinutes: number, reason: string, labels?: GrantLabels) => Promise<void>;
+  assignUserRole: (userId: string, roleId: string, labels?: GrantLabels) => Promise<void>;
   unassignUserRole: (userId: string, roleId: string) => Promise<void>;
   getUserGroups: (userId: string) => Promise<UserGroup[]>;
   getIdentityMigrationInventory: (params: { providerId?: string; page?: number; pageSize?: number }) => Promise<IdentityMigrationInventory>;
@@ -207,9 +214,11 @@ export function createUsersContract(client: AdminApiClient): UsersContract {
     createUser: (data) => client.post<User>('/api/admin/users', data),
     updateUser: (userId, data) => client.put<UpdateUserResponse>(`/api/admin/users/${userId}`, data),
     disableUser: (userId, data) => client.post<UserStatusChangeResponse>(`/api/admin/users/${userId}/disable`, data),
-    enableUser: (userId) => client.post<UserStatusChangeResponse>(`/api/admin/users/${userId}/enable`),
+    enableUser: (userId) => client.post<UserStatusChangeResponse>(`/api/admin/users/${userId}/enable`, undefined, undefined,
+      { action: 'Enable user', effect: `Restore sign-in for user ${userId} with their existing access.` }),
     deleteUser: (userId) => client.delete<void>(`/api/admin/users/${userId}`),
-    resetUserPassword: (userId, data) => client.post<PasswordResetResponse>(`/api/admin/users/${userId}/reset-password`, data),
+    resetUserPassword: (userId, data) => client.post<PasswordResetResponse>(`/api/admin/users/${userId}/reset-password`, data, undefined,
+      { action: 'Reset password', effect: `Replace the password for user ${userId}. Their current password will stop working.` }),
     getUserRoles: async (userId) => {
       const response = await client.get<{ userId: string; roles: RoleListItem[] }>(
         `/api/admin/users/${userId}/roles`
@@ -217,10 +226,20 @@ export function createUsersContract(client: AdminApiClient): UsersContract {
       return normalizeUserRolesResponse(response);
     },
     getAccessRequests: () => client.get<AccessRequest[]>('/api/admin/access-requests'),
-    reviewAccessRequest: (id, decision) => client.post<void>(`/api/admin/access-requests/${id}/${decision}`),
-    assignTemporaryRole: (userId, roleId, durationMinutes, reason) =>
-      client.post<void>(`/api/admin/users/${userId}/roles/${roleId}/temporary`, { durationMinutes, reason }),
-    assignUserRole: (userId, roleId) => client.post<void>(`/api/admin/users/${userId}/roles/${roleId}`),
+    reviewAccessRequest: (id, decision, request) => client.post<void>(`/api/admin/access-requests/${id}/${decision}`, undefined, undefined, {
+      action: decision === 'approve' ? 'Grant temporary access' : 'Deny access',
+      effect: request ? `${request.email} requested ${request.role} for ${request.durationMinutes} minutes.` : `Access request ${id}`,
+      accessRequest: {
+        id, decision, roleId: request?.roleId, justification: request?.justification,
+        consequence: decision === 'approve' ? 'access starts on approval and expires automatically.'
+          : 'this request will close without granting access.',
+      },
+    }),
+    assignTemporaryRole: (userId, roleId, durationMinutes, reason, labels) =>
+      client.post<void>(`/api/admin/users/${userId}/roles/${roleId}/temporary`, { durationMinutes, reason }, undefined,
+        { action: 'Grant temporary access', effect: `${grantTarget(userId, roleId, labels)}. Access expires ${durationMinutes} minutes after approval.` }),
+    assignUserRole: (userId, roleId, labels) => client.post<void>(`/api/admin/users/${userId}/roles/${roleId}`, undefined, undefined,
+      { action: 'Assign permanent role', effect: `${grantTarget(userId, roleId, labels)} with no expiry.` }),
     unassignUserRole: (userId, roleId) => client.delete<void>(`/api/admin/users/${userId}/roles/${roleId}`),
     getUserGroups: (userId) => client.get<UserGroup[]>(`/api/admin/users/${userId}/groups`),
     getIdentityMigrationInventory: (params) => client.get<IdentityMigrationInventory>("/api/admin/users/identity-migration-inventory", params),

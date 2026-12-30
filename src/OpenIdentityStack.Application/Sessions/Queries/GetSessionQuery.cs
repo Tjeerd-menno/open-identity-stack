@@ -7,7 +7,7 @@ namespace OpenIdentityStack.Application.Sessions.Queries;
 /// Query to load one session by id.
 /// </summary>
 /// <param name="SessionId">The session id.</param>
-public sealed record GetSessionQuery(SessionId SessionId);
+public sealed record GetSessionQuery(SessionId SessionId, bool IncludeApplications = false);
 
 /// <summary>
 /// Session fields returned by the admin get-session endpoint.
@@ -25,6 +25,8 @@ public sealed record GetSessionResult(
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public long UserSecurityVersion { get; init; }
+
+    public IReadOnlyDictionary<string, string?>? Applications { get; init; }
 }
 
 /// <summary>
@@ -63,6 +65,21 @@ public sealed class GetSessionQueryHandler : IGetSessionQueryHandler
             return null;
         }
 
+        Dictionary<string, string?>? applications = null;
+        if (query.IncludeApplications)
+        {
+            string[] clientIds = session.ClientSessions.Select(client => client.ClientId).ToArray();
+            applications = [];
+            if (clientIds.Length > 0)
+            {
+                IReadOnlyDictionary<string, string> names = await this.sessionRepository.GetApplicationNamesAsync(clientIds, cancellationToken);
+                foreach (string clientId in clientIds)
+                {
+                    applications[clientId] = names.GetValueOrDefault(clientId);
+                }
+            }
+        }
+
         return new GetSessionResult(
             session.Id,
             session.UserId,
@@ -72,6 +89,6 @@ public sealed class GetSessionQueryHandler : IGetSessionQueryHandler
             session.ClientSessions.Count,
             session.LastActivityAt,
             session.ExpiresAt,
-            session.CreatedAt) { UserSecurityVersion = session.UserSecurityVersion };
+            session.CreatedAt) { UserSecurityVersion = session.UserSecurityVersion, Applications = applications };
     }
 }

@@ -7,6 +7,7 @@ export type ToolbarFilter = {
   label: string;
   value: string;
   options: string[];
+  labels?: Record<string, string>;
   onChange: (value: string) => void;
 };
 
@@ -18,11 +19,13 @@ type FilterToolbarProps = {
   rows: number;
   onRows: (rows: number) => void;
   count?: number;
+  hasExtraFilters?: boolean;
+  onClearAll?: () => void;
 };
 
 const ALL = 'All';
 
-export function FilterToolbar({ noun, search, onSearch, filters = [], rows, onRows, count }: FilterToolbarProps) {
+export function FilterToolbar({ noun, search, onSearch, filters = [], rows, onRows, count, hasExtraFilters, onClearAll }: FilterToolbarProps) {
   const applied = filters.filter((filter) => filter.value && filter.value !== ALL);
   const [draft, setDraft] = useDebouncedSearch(search, onSearch);
 
@@ -48,7 +51,7 @@ export function FilterToolbar({ noun, search, onSearch, filters = [], rows, onRo
             </Text>
             <NativeSelect
               aria-label={filter.label}
-              data={filter.options}
+              data={filter.options.map(value => ({ value, label: filter.labels?.[value] ?? value }))}
               value={filter.value}
               onChange={(event) => filter.onChange(event.currentTarget.value)}
             />
@@ -67,10 +70,15 @@ export function FilterToolbar({ noun, search, onSearch, filters = [], rows, onRo
             w={84}
             onChange={(value) => value && onRows(Number(value))}
           />
+          {typeof count === 'number' && (
+            <Text c="dimmed" size="sm">
+              {count} {count === 1 ? noun.replace(/ies$/, 'y').replace(/s$/, '') : noun}
+            </Text>
+          )}
         </Group>
       </Group>
 
-      <Group align="center" gap="xs" mt="sm" wrap="wrap" mih={26}>
+      {(applied.length > 0 || draft || hasExtraFilters) && <Group align="center" gap="xs" mt="sm" wrap="wrap">
         {applied.length > 0 && (
           <>
             <Text c="dimmed" fw={500} size="sm">
@@ -82,9 +90,7 @@ export function FilterToolbar({ noun, search, onSearch, filters = [], rows, onRo
                 gap={6}
                 wrap="nowrap"
                 style={{
-                  height: 26,
                   paddingLeft: 10,
-                  paddingRight: 6,
                   background: 'var(--mw-primary-light)',
                   border: '1px solid var(--mw-border)',
                   borderRadius: 999,
@@ -94,38 +100,39 @@ export function FilterToolbar({ noun, search, onSearch, filters = [], rows, onRo
                   <Text component="span" c="dimmed">
                     {filter.label}:
                   </Text>{' '}
-                  {filter.value}
+                  {filter.labels?.[filter.value] ?? filter.value}
                 </Text>
                 <ActionIcon
                   aria-label={`Clear ${filter.label}`}
                   color="gray"
-                  size="xs"
+                  size={44}
                   variant="transparent"
                   onClick={() => filter.onChange(ALL)}
                 >
-                  <Icon name="x" size={13} />
+                  <Icon name="x" size={16} />
                 </ActionIcon>
               </Group>
             ))}
-            <Text
-              component="button"
-              c="blue"
-              fw={600}
-              size="sm"
-              style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '0 4px' }}
-              onClick={() => applied.forEach((filter) => filter.onChange(ALL))}
-            >
-              Clear all
-            </Text>
           </>
         )}
-        <Box style={{ flex: 1 }} />
-        {typeof count === 'number' && (
-          <Text c="dimmed" size="sm">
-            {count} {noun}
-          </Text>
-        )}
-      </Group>
+        <Text
+          component="button"
+          mih={44}
+          ml="xs"
+          c="blue"
+          fw={600}
+          size="sm"
+          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '0 4px' }}
+          onClick={() => {
+            setDraft('');
+            onSearch('');
+            applied.forEach(filter => filter.onChange(ALL));
+            onClearAll?.();
+          }}
+        >
+          Clear all
+        </Text>
+      </Group>}
     </Box>
   );
 }

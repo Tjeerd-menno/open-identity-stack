@@ -20,7 +20,6 @@ public sealed class UserManagementTests : ManagementWebPageTest
     private string _graceName = "";
     private string _alanName = "";
     private string _providerName = "";
-    private string _auditorRoleName = "";
 
     public UserManagementTests(ManagementWebAppHostFixture fixture) : base(fixture)
     {
@@ -38,11 +37,7 @@ public sealed class UserManagementTests : ManagementWebPageTest
         _disabledId = await Fixture.SeedUserAsync($"alan.{Unique}@northwind.io", _alanName, "Password123!@456", disabled: true);
 
         Guid operatorRoleId = await SeedRoleAsync($"operator-{Unique}", "Operator", "users:read");
-        // Display name must be unique: the AppHost database is shared across every test in this
-        // class, so a constant "Auditor" name would surface one option per seeded test run and
-        // make the role Select's exact-name lookup ambiguous (strict-mode violation).
-        _auditorRoleName = $"Auditor {Unique}";
-        await SeedRoleAsync($"auditor-{Unique}", _auditorRoleName, "audit-logs:read");
+        await SeedRoleAsync($"auditor-{Unique}", "Auditor", "audit-logs:read");
         await Fixture.AssignRoleAsync(_adaId, operatorRoleId);
 
         JsonNode provider = await ApiPostAsync("/api/admin/providers", new
@@ -78,22 +73,24 @@ public sealed class UserManagementTests : ManagementWebPageTest
 
         // Search to isolate the seeded user, then open the detail page.
         await Page.GetByLabel("Search users").FillAsync(_adaName);
-        await Page.GetByRole(AriaRole.Button, new() { Name = $"Open {_adaName}", Exact = true }).WaitForAsync();
-        await Page.GetByText(_adaName).ClickAsync();
+        await Page.GetByRole(AriaRole.Link, new() { Name = $"Open {_adaName} (ada.{Unique}@northwind.io)", Exact = true }).ClickAsync();
         await Page.WaitForURLAsync(new Regex($"/users/{_adaId}$"));
         await Page.GetByRole(AriaRole.Heading, new() { Name = _adaName, Exact = true }).WaitForAsync();
 
         // Roles tab shows the assigned role.
         await Page.GetByRole(AriaRole.Tab, new() { NameRegex = new Regex("Roles", RegexOptions.IgnoreCase) }).ClickAsync();
-        await Page.GetByText("Operator", new() { Exact = true }).First.WaitForAsync();
+        await Page.GetByText($"Operator (operator-{Unique})", new() { Exact = true }).WaitForAsync();
 
         // Assign another role.
         await Page.GetByPlaceholder("Select a role").ClickAsync();
-        await Page.GetByRole(AriaRole.Option, new() { Name = _auditorRoleName, Exact = true }).ClickAsync();
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Assign", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Option, new() { Name = $"Auditor (auditor-{Unique})", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Combobox, new() { Name = "Access duration" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Option, new() { Name = "Permanent", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Grant permanent access", Exact = true }).ClickAsync();
         await Page.GetByText(new Regex("Role assigned", RegexOptions.IgnoreCase)).WaitForAsync();
 
         // Reset password.
+        await Page.GetByText("Account actions", new() { Exact = true }).ClickAsync();
         await Page.GetByRole(AriaRole.Button, new() { Name = "Reset password", Exact = true }).ClickAsync();
         ILocator dialog = Page.GetByRole(AriaRole.Dialog);
         await dialog.GetByLabel(new Regex("New temporary password", RegexOptions.IgnoreCase)).FillAsync("Temp1234!Temp");
@@ -102,9 +99,46 @@ public sealed class UserManagementTests : ManagementWebPageTest
 
         // Disable the user.
         await Page.GetByRole(AriaRole.Button, new() { Name = "Disable user", Exact = true }).ClickAsync();
+        await dialog.GetByText(new Regex(Regex.Escape(_adaName) + ".*revokes all active sessions")).WaitForAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Disable user", Exact = true }).ClickAsync();
         ILocator toast = Page.GetByText(new Regex("User status updated", RegexOptions.IgnoreCase));
         await toast.WaitForAsync();
         (await toast.IsVisibleAsync()).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task CancellingMobileNavigationKeepsProfileDraftAndRestoresFocus()
+    {
+        await Page.SetViewportSizeAsync(360, 640);
+        await GotoAsync($"/users/{_adaId}");
+        ILocator name = Page.GetByRole(AriaRole.Textbox, new() { Name = "Display name", Exact = true });
+        string draft = $"{_adaName} edited";
+        await name.FillAsync(draft);
+        ILocator navigation = Page.GetByRole(AriaRole.Button, new() { Name = "Open navigation" });
+        await navigation.ClickAsync();
+        await Page.GetByRole(AriaRole.Link, new() { Name = "Roles", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Dialog, new() { Name = "Discard unsaved profile changes?" }).WaitForAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(navigation).ToBeFocusedAsync();
+        await Assertions.Expect(name).ToHaveValueAsync(draft);
+    }
+
+    [Fact]
+    public async Task ProfileDraftSurvivesTabSwitchAndPasswordChangeReview()
+    {
+        await GotoAsync($"/users/{_adaId}");
+        ILocator name = Page.GetByRole(AriaRole.Textbox, new() { Name = "Display name", Exact = true });
+        string draft = $"{_adaName} edited";
+        await name.FillAsync(draft);
+        await Page.GetByRole(AriaRole.Tab, new() { Name = "Roles" }).ClickAsync();
+        await Page.GetByText("Account actions", new() { Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "End sessions and require password change" }).ClickAsync();
+        ILocator review = Page.GetByRole(AriaRole.Dialog);
+        await Assertions.Expect(review).ToContainTextAsync(_adaName);
+        await Assertions.Expect(review).ToContainTextAsync("next sign-in");
+        await review.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Tab, new() { Name = "Profile", Exact = true }).ClickAsync();
+        await Assertions.Expect(name).ToHaveValueAsync(draft);
     }
 
     [Fact]
@@ -113,9 +147,13 @@ public sealed class UserManagementTests : ManagementWebPageTest
         await GotoAsync($"/users/{_adaId}");
         await Page.GetByRole(AriaRole.Heading, new() { Name = _adaName, Exact = true }).WaitForAsync();
         await Page.GetByRole(AriaRole.Tab, new() { NameRegex = new Regex("Roles", RegexOptions.IgnoreCase) }).ClickAsync();
-        await Page.GetByText("Operator", new() { Exact = true }).First.WaitForAsync();
+        await Page.GetByText($"Operator (operator-{Unique})", new() { Exact = true }).WaitForAsync();
 
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Remove Operator", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = $"Remove Operator (operator-{Unique})", Exact = true }).ClickAsync();
+        ILocator review = Page.GetByRole(AriaRole.Dialog);
+        await Assertions.Expect(review).ToContainTextAsync($"Operator (operator-{Unique})");
+        await Assertions.Expect(review).ToContainTextAsync(_adaName);
+        await review.GetByRole(AriaRole.Button, new() { Name = "Remove role", Exact = true }).ClickAsync();
         ILocator toast = Page.GetByText(new Regex("Role removed", RegexOptions.IgnoreCase));
         await toast.WaitForAsync();
         (await toast.IsVisibleAsync()).ShouldBeTrue();
@@ -127,7 +165,7 @@ public sealed class UserManagementTests : ManagementWebPageTest
         await GotoAsync($"/users/{_adaId}");
         await Page.GetByRole(AriaRole.Heading, new() { Name = _adaName, Exact = true }).WaitForAsync();
         await Page.GetByRole(AriaRole.Tab, new() { NameRegex = new Regex("Upstream identities", RegexOptions.IgnoreCase) }).ClickAsync();
-        await Page.GetByText("Linking an existing account requires proof of account ownership. This workflow is not yet available.", new() { Exact = true }).WaitForAsync();
+        await Page.GetByText("Only the account holder can connect a provider.").WaitForAsync();
         (await Page.GetByPlaceholder("Select a provider").CountAsync()).ShouldBe(0);
         (await Page.GetByLabel("Subject", new() { Exact = true }).CountAsync()).ShouldBe(0);
         (await Page.GetByRole(AriaRole.Button, new() { Name = "Link", Exact = true }).CountAsync()).ShouldBe(0);
@@ -144,6 +182,7 @@ public sealed class UserManagementTests : ManagementWebPageTest
         await GotoAsync($"/users/{_disabledId}");
         await Page.GetByRole(AriaRole.Heading, new() { Name = _alanName, Exact = true }).WaitForAsync();
 
+        await Page.GetByText("Account actions", new() { Exact = true }).ClickAsync();
         await Page.GetByRole(AriaRole.Button, new() { Name = "Enable user", Exact = true }).ClickAsync();
         ILocator toast = Page.GetByText(new Regex("User status updated", RegexOptions.IgnoreCase));
         await toast.WaitForAsync();
@@ -169,13 +208,13 @@ public sealed class UserManagementTests : ManagementWebPageTest
     public async Task OperatorCanCreateAUser()
     {
         await GotoAsync("/users");
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Add user", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Create with a password", Exact = true }).ClickAsync();
 
         ILocator dialog = Page.GetByRole(AriaRole.Dialog);
         string name = $"Katherine Johnson {Unique}";
         await dialog.GetByLabel("Full name").FillAsync(name);
         await dialog.GetByLabel("Email").FillAsync($"katherine.{Unique}@northwind.io");
-        await dialog.GetByLabel(new Regex("Temporary password", RegexOptions.IgnoreCase)).FillAsync("Temp1234!Temp");
+        await dialog.GetByLabel(new Regex("Initial password", RegexOptions.IgnoreCase)).FillAsync("Temp1234!Temp");
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Create user", Exact = true }).ClickAsync();
 
         ILocator toast = Page.GetByText(new Regex($"Created {Regex.Escape(name)}", RegexOptions.IgnoreCase));

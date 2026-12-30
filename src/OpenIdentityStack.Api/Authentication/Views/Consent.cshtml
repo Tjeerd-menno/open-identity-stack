@@ -1,33 +1,33 @@
-@model OpenIdentityStack.Api.Authentication.ConsentViewModel
+@using OpenIdentityStack.Api.Authentication
+@model ConsentViewModel
 @{
-    Layout = null;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Review access request";
 }
-<!DOCTYPE html>
-<html lang="en">
-<head><meta charset="utf-8" /><title>Review access request</title></head>
-<body>
-    <main>
-        <h1>Allow @Model.ClientName to access your account?</h1>
-        @if (Model.Scopes.Count > 0)
+<main class="container consent">
+    <h1>Allow <bdi>@Model.ClientName</bdi> to access your account?</h1>
+    <p id="consent-client">Client ID <code dir="auto">@Model.ClientId</code></p>
+    <p>Signed in as <strong><bdi>@Model.SignedInAs</bdi></strong></p>
+    @if (Model.Scopes.Count > 0)
+    {
+        <h2>What the app wants to do</h2>
+        @await Html.PartialAsync("~/Views/Shared/_ConsentDetails.cshtml", new ConsentDetails(Model.Scopes))
+    }
+    @if (Model.Claims.Count > 0)
+    {
+        <h2>Details the app requests</h2>
+        @await Html.PartialAsync("~/Views/Shared/_ConsentDetails.cshtml", new ConsentDetails(Model.Claims, Claims: true))
+    }
+    <p>We save your approval so the app can request the same access again without asking.
+       You can withdraw consent in <a href="@Url.Action("Access", "MyAccount")#consent">My&nbsp;Account</a>.</p>
+    <form method="post" action="@Model.ActionUrl" class="decision">
+        @Html.AntiForgeryToken()
+        @foreach (KeyValuePair<string, string> parameter in Model.RequestParameters)
         {
-            <h2>Scopes</h2>
-            <ul>@foreach (string scope in Model.Scopes) { <li>@scope</li> }</ul>
+            <input type="hidden" name="@parameter.Key" value="@parameter.Value" />
         }
-        @if (Model.Claims.Count > 0)
-        {
-            <h2>Claims</h2>
-            <ul>@foreach (string claim in Model.Claims) { <li>@claim</li> }</ul>
-        }
-        <form method="post" action="@Model.ActionUrl">
-            @Html.AntiForgeryToken()
-            @foreach (KeyValuePair<string, string> parameter in Model.RequestParameters)
-            {
-                <input type="hidden" name="@parameter.Key" value="@parameter.Value" />
-            }
-            <input type="hidden" name="consent_ticket" value="@Model.Ticket" />
-            <button type="submit" name="consent_action" value="approve">Allow</button>
-            <button type="submit" name="consent_action" value="deny">Deny</button>
-        </form>
-    </main>
-</body>
-</html>
+        <input type="hidden" name="consent_ticket" value="@Model.Ticket" />
+        <button type="submit" class="btn-primary" name="consent_action" value="approve" aria-describedby="consent-client">Allow</button>
+        <button type="submit" class="btn-secondary" name="consent_action" value="deny" aria-describedby="consent-client">Deny</button>
+    </form>
+</main>

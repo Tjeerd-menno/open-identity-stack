@@ -1,34 +1,51 @@
+import { ApprovalFreshness } from '@/components/ApprovalFreshness';
+import { useApprovalWindow } from '@/components/approval-context';
 import { OnboardingActions } from './OnboardingActions';
+import { DisableUserModal } from './DisableUserModal';
 import { DetailPlaceholder, FieldPlaceholder, RowPlaceholders } from '@/components/Loading';
 import { Modal } from '@/components/Modal';
-import { ActionIcon, Box, Button, Group, PasswordInput, Select, Skeleton, Stack, Tabs, Text, TextInput } from '@mantine/core';
+import { SectionTabs } from '@/components/SectionTabs';
+import { ConfirmModal } from '@/components/ConfirmModal';
+import { ActionIcon, Alert, Anchor, Box, Button, Group, PasswordInput, Select, Skeleton, Stack, Tabs, Text, TextInput } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
-import { useParams } from 'react-router';
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import type { UpstreamIdentity, User, UserGroup, UserRoleListItem } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
-import { BackLink, DetailHeader, ErrorState, FieldRow, SectionCard, StatusBadge } from '@/components/primitives';
+import { BackLink, DetailError, DetailHeader, ErrorState, FieldRow, SectionCard, StatusBadge } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import {
+  all,
   groupsRead,
+  providersRead,
   rolesAssign,
   rolesRead,
+  systemViewMetrics,
   usersDisable,
   usersResetPassword,
   usersWrite,
 } from '@/lib/generated-permissions';
-import { hasPermission } from '@/lib/permissions';
+import { accessRequestPermissions, hasEveryPermission, hasPermission } from '@/lib/permissions';
 import { formatDateTime, formatRelativeTime } from '@/lib/format';
 import { useSyncedForm } from '@/lib/use-synced-form';
-import { getAllRoles } from '@/lib/roles';
+import { FormConflict } from '@/components/FormConflict';
+import { UnsavedChanges, UnsavedChangesGroup } from '@/components/UnsavedChanges';
+import { getAllRoles, roleLabel } from '@/lib/roles';
+import { PermissionList } from '@/features/roles/PermissionList';
 
 export function UserDetailPage() {
   const { userId = '' } = useParams();
   const auth = useAuth();
+  const { state } = useLocation();
+  const back = state?.directory?.fromAccessRequests && hasEveryPermission(auth.permissions, accessRequestPermissions)
+    ? { label: 'Back to access requests', to: '/access-requests' }
+    : state?.directory?.fromHealth && hasPermission(auth.permissions, systemViewMetrics)
+      ? { label: 'Back to health report', to: '/identity-health' }
+      : { label: 'Back to users', to: '/users' };
   const queryClient = useQueryClient();
   // Gate each action on the granular permission its backend endpoint actually requires,
   // rather than treating users:write as an umbrella (UsersApi authorizes disable, reset,
@@ -48,7 +65,7 @@ export function UserDetailPage() {
     queryFn: () => api.users.getUserRoles(userId),
     refetchInterval: (query) => {
       const expiry = Math.min(...(query.state.data ?? []).map(role => role.assignedUntil ? Date.parse(role.assignedUntil) : Infinity));
-      return Number.isFinite(expiry) ? Math.max(1000, expiry - Date.now() + 500) : false;
+      return Number.isFinite(expiry) ? Math.min(2_147_483_647, Math.max(1000, expiry - Date.now() + 500)) : false;
     },
     enabled: canReadRoles,
   });
@@ -63,25 +80,30 @@ export function UserDetailPage() {
   });
 
   const invalidateRoles = () => {
-    void queryClient.invalidateQueries({ queryKey: ['user', userId, 'roles'] });
     void queryClient.invalidateQueries({ queryKey: ['identity-health'] });
+    return queryClient.invalidateQueries({ queryKey: ['user', userId, 'roles'] });
   };
 
+  const [lastGrant, setLastGrant] = useState<{ userId: string; roleId: string; roleName: string; temporary: boolean } | null>(null);
   const assignRole = useMutation({
-    mutationFn: ({ roleId, minutes, reason }: { roleId: string; minutes: number; reason: string }) =>
-      minutes ? api.users.assignTemporaryRole(userId, roleId, minutes, reason) : api.users.assignUserRole(userId, roleId),
-    onSuccess: () => {
-      notifications.show({ message: 'Role assigned', color: 'green' });
-      invalidateRoles();
+    mutationFn: ({ roleId, roleName, minutes, reason }: { roleId: string; roleName: string; minutes: number; reason: string }) => {
+      const labels = { role: roleName, user: `${user.displayName} (${user.email})` };
+      return minutes ? api.users.assignTemporaryRole(userId, roleId, minutes, reason, labels) : api.users.assignUserRole(userId, roleId, labels);
+    },
+    onMutate: () => setLastGrant(null),
+    onSuccess: async (_, { roleId, roleName, minutes }) => {
+      await invalidateRoles();
+      setLastGrant({ userId, roleId, roleName, temporary: minutes > 0 });
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
 
   const unassignRole = useMutation({
     mutationFn: (roleId: string) => api.users.unassignUserRole(userId, roleId),
-    onSuccess: () => {
+    onSuccess: (_, roleId) => {
       notifications.show({ message: 'Role removed', color: 'green' });
-      invalidateRoles();
+      setLastGrant(grant => grant?.roleId === roleId ? null : grant);
+      return invalidateRoles();
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
@@ -97,11 +119,8 @@ export function UserDetailPage() {
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
 
-  const toggleStatus = useMutation({
-    mutationFn: () =>
-      userQuery.data?.status === 'Disabled'
-        ? api.users.enableUser(userId)
-        : api.users.disableUser(userId, { reason: 'Disabled from Management Web' }),
+  const enable = useMutation({
+    mutationFn: () => api.users.enableUser(userId),
     onSuccess: () => {
       notifications.show({ message: 'User status updated', color: 'green' });
       void queryClient.invalidateQueries({ queryKey: ['user', userId] });
@@ -116,16 +135,16 @@ export function UserDetailPage() {
     </DetailPlaceholder>;
   }
   if (userQuery.isError || !userQuery.data) {
-    return <ErrorState message={getApiErrorMessage(userQuery.error)} />;
+    return <DetailError title="User details" back={back.label} to={back.to}
+      message={getApiErrorMessage(userQuery.error)} onRetry={() => void userQuery.refetch()} />;
   }
 
   const user = userQuery.data;
-  const roles = rolesQuery.data ?? [];
-  const groups = groupsQuery.data ?? [];
-  const identities = identitiesQuery.data ?? [];
 
   return (
     <UserDetailView
+      key={user.id}
+      back={back}
       user={user}
       userId={userId}
       canWrite={canWrite}
@@ -134,19 +153,19 @@ export function UserDetailPage() {
       canReadRoles={canReadRoles}
       canReadGroups={canReadGroups}
       canAssignRoles={canAssignRoles}
-      roles={roles}
-      groups={groups}
-      identities={identities}
-      loading={{ roles: rolesQuery.isLoading, groups: groupsQuery.isLoading, identities: identitiesQuery.isLoading }}
+      rolesQuery={rolesQuery}
+      lastGrant={lastGrant?.userId === userId ? lastGrant : null}
+      groupsQuery={groupsQuery}
+      identitiesQuery={identitiesQuery}
       isAssigningRole={assignRole.isPending}
-      onAssignRole={(roleId, minutes, reason, onSuccess) => assignRole.mutate({ roleId, minutes, reason }, { onSuccess })}
+      onAssignRole={(roleId, roleName, minutes, reason, onSuccess) => assignRole.mutate({ roleId, roleName, minutes, reason }, { onSuccess })}
       pendingRoleId={unassignRole.isPending ? unassignRole.variables : undefined}
-      onUnassignRole={(roleId) => unassignRole.mutate(roleId)}
+      onUnassignRole={(roleId, onSuccess) => unassignRole.mutate(roleId, { onSuccess })}
       isUnlinkingIdentity={unlinkIdentity.isPending}
       unlinkingProviderId={unlinkIdentity.isPending ? unlinkIdentity.variables : undefined}
-      onUnlinkIdentity={(providerId) => unlinkIdentity.mutate(providerId)}
-      isTogglingStatus={toggleStatus.isPending}
-      onToggleStatus={() => toggleStatus.mutate()}
+      onUnlinkIdentity={(providerId, onSuccess) => unlinkIdentity.mutate(providerId, { onSuccess })}
+      isTogglingStatus={enable.isPending}
+      onToggleStatus={() => enable.mutate()}
       resetOpened={resetOpened}
       onOpenReset={resetControls.open}
       onCloseReset={resetControls.close}
@@ -155,6 +174,7 @@ export function UserDetailPage() {
 }
 
 type UserDetailViewProps = {
+  back: { label: string; to: string };
   user: User;
   userId: string;
   canWrite: boolean;
@@ -163,17 +183,17 @@ type UserDetailViewProps = {
   canReadRoles: boolean;
   canReadGroups: boolean;
   canAssignRoles: boolean;
-  roles: UserRoleListItem[];
-  groups: UserGroup[];
-  identities: UpstreamIdentity[];
-  loading: { roles: boolean; groups: boolean; identities: boolean };
+  rolesQuery: UseQueryResult<UserRoleListItem[]>;
+  lastGrant: { roleId: string; roleName: string; temporary: boolean } | null;
+  groupsQuery: UseQueryResult<UserGroup[]>;
+  identitiesQuery: UseQueryResult<UpstreamIdentity[]>;
   isAssigningRole: boolean;
-  onAssignRole: (roleId: string, minutes: number, reason: string, onSuccess: () => void) => void;
+  onAssignRole: (roleId: string, roleName: string, minutes: number, reason: string, onSuccess: () => void) => void;
   pendingRoleId: string | undefined;
-  onUnassignRole: (roleId: string) => void;
+  onUnassignRole: (roleId: string, onSuccess: () => void) => void;
   isUnlinkingIdentity: boolean;
   unlinkingProviderId: string | undefined;
-  onUnlinkIdentity: (providerId: string) => void;
+  onUnlinkIdentity: (providerId: string, onSuccess: () => void) => void;
   isTogglingStatus: boolean;
   onToggleStatus: () => void;
   resetOpened: boolean;
@@ -182,161 +202,289 @@ type UserDetailViewProps = {
 };
 
 function UserDetailView(props: UserDetailViewProps) {
-  const { user, canWrite, canDisableUser } = props;
-  // Enabling a disabled account is authorized with users:write; disabling needs users:disable.
-  const canToggleStatus = user.status === 'Disabled' ? canWrite : canDisableUser;
+  const { user } = props;
+  const [params] = useSearchParams();
+  const requested = params.get('tab');
+  const allowed = requested === 'identities' || (requested === 'roles' && props.canReadRoles) || (requested === 'groups' && props.canReadGroups);
+  const activeTab = allowed ? requested : 'profile';
+  const missing = !allowed && (requested === 'roles' ? rolesRead : requested === 'groups' ? groupsRead : null);
 
   return (
     <div>
-      <BackLink label="Back to users" to="/users" />
+      <BackLink {...props.back} />
+      {missing && <Alert color="orange" mb="md" title={requested === 'roles' ? 'Roles unavailable' : 'Groups unavailable'}>
+        Showing the profile instead. Ask an administrator for {missing} to view this section.
+      </Alert>}
       <DetailHeader
         avatarName={user.displayName}
         title={user.displayName}
         description={user.email}
         badge={<StatusBadge status={user.status} />}
-        actions={<UserHeaderActions {...props} canToggleStatus={canToggleStatus} />}
       />
-      <OnboardingActions user={user} />
-      <UserDetailTabs {...props} />
+      <UnsavedChangesGroup>
+        <UserDetailTabs {...props} activeTab={activeTab} />
+      </UnsavedChangesGroup>
       {props.resetOpened && <ResetPasswordModal userId={props.userId} userName={user.displayName} onClose={props.onCloseReset} />}
     </div>
   );
 }
 
-function UserHeaderActions({
+function AccountActions({
   user,
   canResetPassword,
-  canToggleStatus,
+  canWrite,
+  canDisableUser,
   isTogglingStatus,
   onOpenReset,
   onToggleStatus,
-}: UserDetailViewProps & { canToggleStatus: boolean }) {
-  if (!canResetPassword && !canToggleStatus) return undefined;
+}: UserDetailViewProps) {
+  const [confirmDisable, controls] = useDisclosure(false);
+  const canToggleStatus = user.status === 'Disabled' ? canWrite : canDisableUser;
+  if (!canResetPassword && !canToggleStatus && !canWrite) return <OnboardingActions user={user} />;
 
   return (
-    <>
-      {canResetPassword && <Button variant="default" leftSection={<Icon name="key-round" size={16} />} onClick={onOpenReset}>Reset password</Button>}
-      {canToggleStatus && (
-        <Button
-          variant="default"
-          loading={isTogglingStatus}
-          leftSection={<Icon name={user.status === 'Disabled' ? 'power' : 'ban'} size={16} />}
-          onClick={onToggleStatus}
-        >
-          {user.status === 'Disabled' ? 'Enable user' : 'Disable user'}
-        </Button>
-      )}
-    </>
+    <Box component="details" mb="sm">
+      <Box component="summary" py="sm" mih={44} fw={600} fz="sm" style={{ cursor: 'pointer' }}>Account actions</Box>
+      <Group gap="xs">
+        {canResetPassword && <Button variant="default" mih={44} leftSection={<Icon name="key-round" size={16} />} onClick={onOpenReset}>Reset password</Button>}
+        {canToggleStatus && (
+          <Button
+            variant={user.status === 'Disabled' ? 'default' : 'outline'}
+            color={user.status === 'Disabled' ? undefined : 'red'}
+            ml={canResetPassword && user.status !== 'Disabled' ? { base: 0, sm: 'sm' } : undefined}
+            mih={44}
+            loading={isTogglingStatus}
+            leftSection={<Icon name={user.status === 'Disabled' ? 'power' : 'ban'} size={16} />}
+            onClick={user.status === 'Disabled' ? onToggleStatus : controls.open}
+          >
+            {user.status === 'Disabled' ? 'Enable user' : 'Disable user'}
+          </Button>
+        )}
+      </Group>
+      <OnboardingActions user={user} />
+      {canToggleStatus && user.status !== 'Disabled' && confirmDisable && <DisableUserModal user={user} onClose={controls.close} />}
+    </Box>
   );
 }
 
-function UserDetailTabs(props: UserDetailViewProps) {
-  const { user, canWrite, canReadRoles, canReadGroups, roles, groups, identities } = props;
+function UserDetailTabs(props: UserDetailViewProps & { activeTab: string }) {
+  const { user, canWrite, canReadRoles, canReadGroups, rolesQuery, groupsQuery, identitiesQuery, activeTab } = props;
+  const [, setParams] = useSearchParams();
+  const { state } = useLocation();
+  const count = (query: UseQueryResult<unknown[]>) => query.isError ? 'unavailable' : query.data?.length ?? '…';
+  const panelState = (query: UseQueryResult<unknown[]>, label: string) => {
+    if (query.isError) return <ErrorState title={`${label} unavailable`} message={getApiErrorMessage(query.error)} onRetry={() => void query.refetch()} />;
+    return query.isPending ? <RowPlaceholders rows={3} columns={2} height={36} /> : null;
+  };
 
   return (
-    <Tabs defaultValue="profile" color="blue" keepMounted={false}>
-      <Tabs.List mb="lg">
-        <Tabs.Tab value="profile">Profile</Tabs.Tab>
-        {canReadRoles && <Tabs.Tab value="roles">Roles ({props.loading.roles ? '…' : roles.length})</Tabs.Tab>}
-        {canReadGroups && <Tabs.Tab value="groups">Groups ({props.loading.groups ? '…' : groups.length})</Tabs.Tab>}
-        <Tabs.Tab value="identities">Upstream identities ({props.loading.identities ? '…' : identities.length})</Tabs.Tab>
-      </Tabs.List>
-      <Tabs.Panel value="profile"><ProfileCard user={user} canWrite={canWrite} /></Tabs.Panel>
-      {canReadRoles && <Tabs.Panel value="roles">{props.loading.roles ? <RowPlaceholders rows={3} columns={2} height={36} /> : <UserRolesPanel {...props} />}</Tabs.Panel>}
-      {canReadGroups && <Tabs.Panel value="groups">{props.loading.groups ? <RowPlaceholders rows={3} columns={2} height={36} /> : <UserGroupsPanel groups={groups} />}</Tabs.Panel>}
-      <Tabs.Panel value="identities">{props.loading.identities ? <RowPlaceholders rows={3} columns={2} height={36} /> : <UserIdentitiesPanel {...props} />}</Tabs.Panel>
-    </Tabs>
+    <SectionTabs value={activeTab} label="User section"
+      onChange={tab => setParams(tab === 'profile' ? {} : { tab }, { replace: true, state })}
+      sections={[
+        { value: 'profile', label: 'Profile' },
+        ...(canReadRoles ? [{ value: 'roles', label: `Roles (${count(rolesQuery)})` }] : []),
+        ...(canReadGroups ? [{ value: 'groups', label: `Groups (${count(groupsQuery)})` }] : []),
+        { value: 'identities', label: `Upstream identities (${count(identitiesQuery)})` },
+      ]}>
+      <AccountActions {...props} />
+      <Tabs.Panel value="profile" keepMounted><ProfileCard user={user} canWrite={canWrite} /></Tabs.Panel>
+      {canReadRoles && <Tabs.Panel value="roles" keepMounted>
+        {props.lastGrant && <GrantReceipt grant={props.lastGrant} user={user} rolesQuery={rolesQuery} />}
+        {panelState(rolesQuery, 'Roles') ?? <UserRolesPanel {...props} active={activeTab === 'roles'} />}
+      </Tabs.Panel>}
+      {canReadGroups && <Tabs.Panel value="groups">{panelState(groupsQuery, 'Groups') ?? <UserGroupsPanel groups={groupsQuery.data ?? []} />}</Tabs.Panel>}
+      <Tabs.Panel value="identities">{panelState(identitiesQuery, 'Upstream identities') ?? <UserIdentitiesPanel {...props} />}</Tabs.Panel>
+    </SectionTabs>
   );
+}
+
+// Stop confirming access at its deadline, even if refreshing the role list takes longer.
+function useGrantActive(deadline: number) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!Number.isFinite(deadline) || deadline <= now) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(2_147_483_647, deadline - Date.now()));
+    return () => clearTimeout(timer);
+  }, [deadline, now]);
+  return deadline > now;
+}
+
+function GrantReceipt({ grant, user, rolesQuery }: Pick<UserDetailViewProps, 'user' | 'rolesQuery'> & {
+  grant: NonNullable<UserDetailViewProps['lastGrant']>;
+}) {
+  const assigned = rolesQuery.data?.find(role => role.id === grant.roleId);
+  const expiry = assigned?.assignedUntil;
+  const active = useGrantActive(Date.parse(expiry ?? ''));
+  const verified = !rolesQuery.isError && assigned && (grant.temporary ? active : !expiry);
+  return <Alert mb="sm" role={verified ? 'status' : 'alert'} color={verified ? 'green' : 'orange'} style={{ overflowWrap: 'anywhere' }}>
+    <Text size="sm" fw={600}>{verified ? 'Role assigned' : 'Grant saved'} · {assigned ? roleLabel(assigned) : grant.roleName} for <bdi>{user.displayName}</bdi> (<bdi>{user.email}</bdi>)</Text>
+    {verified ? expiry ? `Expires ${formatDateTime(expiry)}` : 'Permanent access'
+      : grant.temporary ? 'Could not verify the expiry. Check assigned roles before granting again.'
+      : 'Could not verify permanent access. Check assigned roles before granting again.'}
+    {!verified && !rolesQuery.isError && <Group mt="xs"><Button variant="default" mih={44} loading={rolesQuery.isFetching}
+      onClick={() => void rolesQuery.refetch()}>Check assigned roles</Button></Group>}
+  </Alert>;
 }
 
 function UserRolesPanel({
+  active,
+  user,
   canReadRoles,
   canAssignRoles,
-  roles,
+  rolesQuery,
   isAssigningRole,
   onAssignRole,
   pendingRoleId,
   onUnassignRole,
-}: UserDetailViewProps) {
+}: UserDetailViewProps & { active: boolean }) {
   const [roleToAssign, setRoleToAssign] = useState<string | null>(null);
-  const [duration, setDuration] = useState('0');
+  const [editingRole, setEditingRole] = useState(false);
+  const [inspecting, inspection] = useDisclosure(false);
+  const [duration, setDuration] = useState<string | null>(null);
   const [reason, setReason] = useState('');
-  const temporary = duration !== '0';
+  const temporary = duration !== null && duration !== '0';
+  const { approval, timeLeft, expiring } = useApprovalWindow();
+  const roles = rolesQuery.data;
+  const [params] = useSearchParams();
+  const alertRoleId = active ? params.get('roleId') : null;
+  const expectedExpiry = params.get('expectedExpiry');
+  const alertRole = roles?.find(role => role.id === alertRoleId);
+  const expires = Date.parse(alertRole?.assignedUntil ?? '');
+  const matches = useGrantActive(expires) && expires === Date.parse(expectedExpiry ?? '');
+  const alertTarget = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!alertRoleId) return;
+    alertTarget.current?.focus({ preventScroll: true });
+    alertTarget.current?.scrollIntoView?.({ block: 'center' });
+  }, [alertRoleId, expectedExpiry, matches]);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const removing = roles?.find(role => role.id === removingId);
 
-  // Fetch the assignable role catalog only when the Roles tab is mounted.
   const allRolesQuery = useQuery({
     queryKey: ['roles', 'all'],
     queryFn: getAllRoles,
-    enabled: canAssignRoles && canReadRoles,
+    enabled: active && canAssignRoles && canReadRoles,
   });
 
   const assignableRoleOptions = useMemo(() => {
     const availableRoles = allRolesQuery.data;
     if (!availableRoles?.length) return [];
-    const assignedIds = new Set(roles.map((assigned) => assigned.id));
+    const assignedIds = new Set(roles?.map((assigned) => assigned.id));
     return availableRoles
       .filter((role) => role.isActive && !assignedIds.has(role.id))
-      .map((role) => ({ value: role.id, label: role.displayName }));
+      .map((role) => ({ value: role.id, label: roleLabel(role), permissions: role.permissions }));
   }, [allRolesQuery.data, roles]);
+  const selected = assignableRoleOptions.find(role => role.value === roleToAssign);
+  const unrestricted = selected?.permissions.some(key => key.trim() === all);
+  const needsApproval = temporary || unrestricted;
+  const stale = approval && !timeLeft;
+  const signInRequired = needsApproval && stale;
 
   return (
     <SectionCard
       title="Assigned roles"
     >
-      {canAssignRoles && <Stack gap="xs" mb="md">
+      {alertRoleId && !matches && <Alert color="orange" ref={alertTarget} tabIndex={-1} mb="md" title="Temporary grant changed or expired">
+        {alertRole ? 'The current assignment has a different duration or has expired.' : 'The reported grant is no longer assigned.'}
+        {' '}Review the current roles below.
+      </Alert>}
+      {canAssignRoles && allRolesQuery.isError && <ErrorState title="Could not load the role catalog"
+        message={getApiErrorMessage(allRolesQuery.error)} onRetry={() => void allRolesQuery.refetch()} />}
+      {canAssignRoles && allRolesQuery.isLoading && <FieldPlaceholder />}
+      {canAssignRoles && allRolesQuery.isSuccess && !assignableRoleOptions.length && (
+        <Text size="sm" c="dimmed" mb="md">{allRolesQuery.data.some(role => role.isActive)
+          ? 'All active roles are assigned.' : 'No active roles are available.'}</Text>
+      )}
+      {canAssignRoles && allRolesQuery.isSuccess && assignableRoleOptions.length > 0 && <Stack gap="xs" mb="md">
+        {selected && <UnsavedChanges subject="role grant" />}
+        {active && (stale || expiring) && !duration && !needsApproval && <ApprovalFreshness grant />}
         <Group gap="xs" align="end">
           <Select
-              label="Role"
+            label="Role"
             placeholder="Select a role"
+            styles={{ option: { overflowWrap: 'anywhere' } }}
             searchable
-            w={200}
+            nothingFoundMessage="No matching roles"
+            w={{ base: '100%', sm: 200 }}
             data={assignableRoleOptions}
             value={roleToAssign}
-            onChange={(value) => { setReason(''); setRoleToAssign(value); }}
+            onInput={() => { if (selected) setEditingRole(true); }}
+            onChange={(value) => { setEditingRole(false); inspection.close(); setReason(''); setDuration(null); setRoleToAssign(value); }}
           />
-          <Select label="Access duration" value={duration} allowDeselect={false}
+          <Select label="Access duration" w={{ base: '100%', sm: 210 }} placeholder="Choose duration" value={duration} disabled={!selected} allowDeselect={false}
             onChange={(value) => { if (value) setDuration(value); }}
             data={[
-              { value: '0', label: 'Permanent' }, { value: '5', label: '5 minutes' }, { value: '15', label: '15 minutes' },
-              { value: '30', label: '30 minutes' }, { value: '60', label: '1 hour' }, { value: '240', label: '4 hours' },
-              { value: '480', label: '8 hours' }, { value: '1440', label: '24 hours' },
+              { group: 'Temporary', items: [
+                { value: '5', label: '5 minutes' }, { value: '15', label: '15 minutes' },
+                { value: '30', label: '30 minutes' }, { value: '60', label: '1 hour' }, { value: '240', label: '4 hours' },
+                { value: '480', label: '8 hours' }, { value: '1440', label: '24 hours' },
+              ] },
+              { group: 'No expiry', items: [{ value: '0', label: 'Permanent' }] },
             ]} />
-          {temporary && <TextInput label="Reason for access" maxLength={250} required value={reason}
-            onChange={(event) => setReason(event.currentTarget.value)} placeholder="Incident or change reference" />}
-          <Button disabled={!roleToAssign || (temporary && !reason.trim())} loading={isAssigningRole}
-            onClick={() => roleToAssign && onAssignRole(roleToAssign, Number(duration), reason.trim(), () => {
-              setRoleToAssign(null);
-              setReason('');
-            })}>{temporary ? 'Grant temporary access' : 'Assign'}</Button>
         </Group>
-        {temporary && <Text size="sm" c="dimmed">Just-in-time access requires fresh administrator approval. The reason is recorded in the audit log. The user may need a new sign-in to receive the role.</Text>}
+        {selected && <>
+          {editingRole && <Group gap="xs">
+            <Text size="sm" role="status">Choose a different role or keep the current selection.</Text>
+            <Button variant="default" mih={44} onClick={() => setEditingRole(false)}>Keep current role</Button>
+          </Group>}
+          <Text id="role-grant-summary" size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}>
+            Grant {selected.label} to <bdi>{user.displayName}</bdi> (<bdi>{user.email}</bdi>)
+            {duration === '0' && '. This assignment will not expire automatically.'}
+          </Text>
+          {unrestricted && <Text role="alert" id="unrestricted-grant" c="red" size="sm" fw={600}>
+            Unrestricted access includes every current and future platform permission.
+          </Text>}
+          <Button variant="subtle" mih={44} style={{ alignSelf: 'start' }} aria-expanded={inspecting}
+            aria-controls={inspecting ? 'grant-permissions' : undefined} onClick={inspection.toggle}>
+            {inspecting ? 'Hide role permissions' : 'Inspect role permissions'}
+          </Button>
+          {inspecting && <Stack id="grant-permissions" role="group" aria-label={`${selected.label} permissions`} gap={4}>
+            <PermissionList permissions={selected.permissions} />
+          </Stack>}
+        </>}
+        {active && needsApproval && (stale || expiring) && <ApprovalFreshness grant />}
+        <Group gap="xs" align="end">
+          {temporary && (!signInRequired || reason) && <TextInput label="Reason for access" w={{ base: '100%', sm: 280 }}
+            maxLength={250} required value={reason} readOnly={!!signInRequired}
+            description="Recorded in the audit log." onChange={(event) => setReason(event.currentTarget.value)} placeholder="Incident or change reference" />}
+          {!signInRequired && <Button mih={44} aria-describedby={unrestricted ? 'role-grant-summary unrestricted-grant' : selected ? 'role-grant-summary' : undefined}
+            disabled={editingRole || !selected || !duration || (temporary && !reason.trim())} loading={isAssigningRole}
+            onClick={() => selected && duration && onAssignRole(selected.value, selected.label, Number(duration), reason.trim(), () => {
+              inspection.close();
+              setRoleToAssign(null);
+              setDuration(null);
+              setReason('');
+            })}>{temporary ? 'Grant temporary access' : duration ? 'Grant permanent access' : 'Grant access'}</Button>}
+        </Group>
+        {needsApproval && timeLeft && !expiring && <Text size="sm" c="dimmed">Sign-in for approvals · {timeLeft}</Text>}
+        {temporary && <Text size="sm" c="dimmed">The user may need to sign in again to receive this role.</Text>}
       </Stack>}
-      {roles.length === 0 ? (
+      {!roles?.length ? (
         <Text c="dimmed" size="sm">No roles assigned.</Text>
       ) : (
         <Stack gap={0}>
           {roles.map((role, index) => (
-            <Group key={role.id} justify="space-between" wrap="nowrap" py="sm" style={{ borderBottom: index === roles.length - 1 ? undefined : '1px solid var(--mw-border)' }}>
-              <Group gap="sm" wrap="nowrap">
-                <Text size="sm">{role.displayName}</Text>
-                {role.assignedUntil && <Text size="sm" c="orange">Temporary · expires {formatDateTime(role.assignedUntil)}</Text>}
+            <Group key={role.id} justify="space-between" py="sm"
+              {...(matches && role === alertRole && { ref: alertTarget, tabIndex: -1, bg: 'var(--mw-primary-light)', px: 'sm' })}
+              style={{ borderBottom: index === roles.length - 1 ? undefined : '1px solid var(--mw-border)' }}>
+              <Group gap="xs" style={{ overflowWrap: 'anywhere' }}>
+                {matches && role === alertRole && <Text size="sm" fw={700}>Health alert</Text>}
+                <Text size="sm">{roleLabel(role)}</Text>
+                {role.assignedUntil && <Text size="sm" fw={600}>Temporary · expires {formatDateTime(role.assignedUntil)}</Text>}
                 {role.isSystemRole && <Text c="dimmed" size="xs">System role</Text>}
               </Group>
               {canAssignRoles && (
-                <ActionIcon
-                  aria-label={`Remove ${role.displayName}`}
-                  color="red"
-                  variant="subtle"
-                  loading={pendingRoleId === role.id}
-                  onClick={() => onUnassignRole(role.id)}
-                >
-                  <Icon name="x" size={16} />
-                </ActionIcon>
+                <Button aria-label={`Remove ${roleLabel(role)}`} mih={44} color="red" variant="subtle"
+                  disabled={!!pendingRoleId} onClick={() => setRemovingId(role.id)}>Remove</Button>
               )}
             </Group>
           ))}
         </Stack>
       )}
+      {canAssignRoles && removing && <ConfirmModal opened={active} title="Remove role?" confirmLabel="Remove role"
+        message={`Remove ${roleLabel(removing)} from ${user.displayName} (${user.email})? They will lose access granted only by this role.`}
+        loading={!!pendingRoleId} onClose={() => !pendingRoleId && setRemovingId(null)}
+        onConfirm={() => onUnassignRole(removing.id, () => setRemovingId(null))} />}
     </SectionCard>
   );
 }
@@ -357,10 +505,20 @@ function UserGroupsPanel({ groups }: { groups: UserGroup[] }) {
   );
 }
 
-function UserIdentitiesPanel({ identities, canWrite, isUnlinkingIdentity, unlinkingProviderId, onUnlinkIdentity }: UserDetailViewProps) {
+function UserIdentitiesPanel({ user, identitiesQuery, canWrite, isUnlinkingIdentity, unlinkingProviderId, onUnlinkIdentity }: UserDetailViewProps) {
+  const canReadProviders = hasPermission(useAuth().permissions, providersRead);
+  const identities = identitiesQuery.data ?? [];
+  const [selected, setSelected] = useState<string | null>(null);
+  const pending = identities.find(item => item.providerId === selected && item.isQuarantined === false);
   return (
     <SectionCard title="Upstream identities">
-      <Text c="dimmed" size="sm" mb="md">Linking an existing account requires proof of account ownership. This workflow is not yet available.</Text>
+      <Stack gap="xs" mb="md" maw="70ch" style={{ textWrap: 'pretty' }}>
+        <Text size="sm">Only the account holder can connect a provider. Ask them to verify their identity in My Account → Connected identities.</Text>
+        {canReadProviders && <Text size="sm">
+          To share a connection link, open an active provider in <Anchor component={Link} to="/providers" inherit>Identity providers</Anchor> and
+          choose Connection → Copy connection link.
+        </Text>}
+      </Stack>
       {identities.length === 0 ? (
         <Text c="dimmed" size="sm">No linked upstream identities.</Text>
       ) : (
@@ -384,10 +542,11 @@ function UserIdentitiesPanel({ identities, canWrite, isUnlinkingIdentity, unlink
               {canWrite && identity.isQuarantined === false && (
                 <ActionIcon
                   aria-label={`Unlink ${identity.providerName ?? identity.providerId}`}
+                  size={44}
                   color="red"
                   variant="subtle"
                   loading={isUnlinkingIdentity && unlinkingProviderId === identity.providerId}
-                  onClick={() => onUnlinkIdentity(identity.providerId)}
+                  onClick={() => setSelected(identity.providerId)}
                 >
                   <Icon name="unlink" size={16} />
                 </ActionIcon>
@@ -396,6 +555,11 @@ function UserIdentitiesPanel({ identities, canWrite, isUnlinkingIdentity, unlink
           ))}
         </Stack>
       )}
+      {canWrite && pending && <ConfirmModal opened title="Unlink sign-in identity?"
+        message={`${user.email} will lose this sign-in method through ${pending.providerName ?? pending.providerId}. You cannot restore the link here.`}
+        confirmLabel="Unlink identity" loading={isUnlinkingIdentity}
+        onConfirm={() => onUnlinkIdentity(pending.providerId, () => setSelected(null))}
+        onClose={() => setSelected(null)} />}
     </SectionCard>
   );
 }
@@ -407,11 +571,12 @@ function ProfileCard({ user, canWrite }: { user: User; canWrite: boolean }) {
     validate: { displayName: (value) => (value.trim() ? null : 'Required') },
   });
 
-  useSyncedForm(form, { displayName: user.displayName }, user.id);
+  const conflict = useSyncedForm(form, { displayName: user.displayName }, user.id);
 
   const save = useMutation({
     mutationFn: (values: typeof form.values) => api.users.updateUser(user.id, { displayName: values.displayName }),
-    onSuccess: () => {
+    onSuccess: (_, values) => {
+      form.resetDirty(values);
       notifications.show({ message: 'User updated', color: 'green' });
       void queryClient.invalidateQueries({ queryKey: ['user', user.id] });
       void queryClient.invalidateQueries({ queryKey: ['users'] });
@@ -421,12 +586,14 @@ function ProfileCard({ user, canWrite }: { user: User; canWrite: boolean }) {
 
   return (
     <SectionCard title="Profile">
-      <form onSubmit={form.onSubmit((values) => save.mutate(values))}>
+      {canWrite && form.isDirty() && <UnsavedChanges subject="profile" />}
+      <form onSubmit={form.onSubmit((values) => { if (canWrite && !conflict) save.mutate(values); })}>
         <Stack gap="md">
-          <TextInput label="Display name" disabled={!canWrite} {...form.getInputProps('displayName')} />
+          <FormConflict conflict={conflict} />
+          <TextInput label="Display name" readOnly={!canWrite} {...form.getInputProps('displayName')} />
           {canWrite && (
             <Group justify="flex-end">
-              <Button type="submit" loading={save.isPending} disabled={!form.isDirty()}>
+              <Button type="submit" loading={save.isPending} disabled={!form.isDirty() || !!conflict}>
                 Save changes
               </Button>
             </Group>
@@ -469,7 +636,8 @@ function ResetPasswordModal({ userId, userName, onClose }: { userId: string; use
     <Modal opened onClose={onClose} title={`Reset password for ${userName}`} centered>
       <form onSubmit={form.onSubmit((values) => mutation.mutate(values))}>
         <Stack gap="md">
-          <PasswordInput label="New temporary password" description="Change at next sign-in." required {...form.getInputProps('newPassword')} />
+          <ApprovalFreshness />
+          <PasswordInput label="New temporary password" description="Use at least 12 characters. Change at next sign-in." required {...form.getInputProps('newPassword')} />
           <Group justify="flex-end" gap="sm" mt="xs">
             <Button variant="default" onClick={onClose}>
               Cancel

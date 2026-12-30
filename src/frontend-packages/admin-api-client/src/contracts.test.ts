@@ -92,11 +92,14 @@ describe('Admin API domain contracts', () => {
     expectCalls(client.post, [
       ['/api/admin/applications', application],
       ['/api/admin/applications/app-1/disable'],
-      ['/api/admin/applications/app-1/enable'],
-      ['/api/admin/applications/app-1/credentials/client-secrets', { revokeExisting: true }],
-      ['/api/admin/applications/app-1/credentials/certificates', { thumbprint: 'thumbprint' }],
+      ['/api/admin/applications/app-1/enable', undefined, undefined, { action: 'Enable application', effect: expect.stringContaining('app-1') }],
+      ['/api/admin/applications/app-1/credentials/client-secrets', { revokeExisting: true }, undefined,
+        { action: 'Generate and revoke existing secrets', effect: expect.stringContaining('Existing secrets will stop working') }],
+      ['/api/admin/applications/app-1/credentials/certificates', { thumbprint: 'thumbprint' }, undefined,
+        { action: 'Add certificate', effect: expect.stringContaining('thumbprint') }],
     ]);
-    expectCalls(client.put, [['/api/admin/applications/app-1/oauth', application]]);
+    expectCalls(client.put, [['/api/admin/applications/app-1/oauth', application,
+      { action: 'Update OAuth configuration', effect: expect.stringContaining('app-1') }]]);
     expectCalls(client.patch, [['/api/admin/applications/app-1', { displayName: 'Updated' }]]);
     expectCalls(client.delete, [
       ['/api/admin/applications/app-1'],
@@ -212,7 +215,7 @@ describe('Admin API domain contracts', () => {
     await contract.addMemberToGroup('group-1', 'user-1');
     await contract.removeMemberFromGroup('group-1', 'user-1');
     await contract.getGroupMappings('group-1');
-    await contract.addGroupMapping('group-1', { type: 'Role', value: 'operator' });
+    await contract.addGroupMapping('group-1', { type: 'Role', value: 'role-1' }, 'Operator (ops)');
     await contract.removeGroupMapping('group-1', 'mapping-1');
 
     expect(members).toEqual({
@@ -227,8 +230,10 @@ describe('Admin API domain contracts', () => {
     ]);
     expectCalls(client.post, [
       ['/api/admin/groups', { name: 'Operators' }],
-      ['/api/admin/groups/group-1/members/user-1'],
-      ['/api/admin/groups/group-1/mappings', { type: 'Role', value: 'operator' }],
+      ['/api/admin/groups/group-1/members/user-1', undefined, undefined,
+        { action: 'Add member', effect: expect.stringMatching(/user-1.*group-1/) }],
+      ['/api/admin/groups/group-1/mappings', { type: 'Role', value: 'role-1' }, undefined,
+        { action: 'Add group mapping', effect: expect.stringMatching(/Operator \(ops\).*group-1/) }],
     ]);
     expectCalls(client.patch, [['/api/admin/groups/group-1', { name: 'Admins' }]]);
     expectCalls(client.delete, [
@@ -275,6 +280,7 @@ describe('Admin API domain contracts', () => {
     await expect(contract.getUserRoles('user-1')).resolves.toEqual([{ id: 'role-1', name: 'operator' }]);
     await expect(contract.getUserRoles('user-1')).resolves.toEqual([{ id: 'role-2', name: 'auditor' }]);
     await contract.assignUserRole('user-1', 'role-1');
+    await contract.assignTemporaryRole('user-1', 'role-2', 30, 'Coverage', { role: 'Reviewer', user: 'Ada (ada@example.com)' });
     await contract.unassignUserRole('user-1', 'role-1');
     await contract.getUserGroups('user-1');
     await expect(contract.getUserUpstreamIdentities('user-1')).resolves.toEqual([{ providerId: 'provider-1', subject: 'sub-1' }]);
@@ -294,9 +300,13 @@ describe('Admin API domain contracts', () => {
     expectCalls(client.post, [
       ['/api/admin/users', { email: 'ada@example.com', displayName: 'Ada', password: 'Password123!' }],
       ['/api/admin/users/user-1/disable', { reason: 'operator request' }],
-      ['/api/admin/users/user-1/enable'],
-      ['/api/admin/users/user-1/reset-password', { newPassword: 'NewPassword123!' }],
-      ['/api/admin/users/user-1/roles/role-1'],
+      ['/api/admin/users/user-1/enable', undefined, undefined, { action: 'Enable user', effect: expect.stringContaining('user-1') }],
+      ['/api/admin/users/user-1/reset-password', { newPassword: 'NewPassword123!' }, undefined,
+        { action: 'Reset password', effect: 'Replace the password for user user-1. Their current password will stop working.' }],
+      ['/api/admin/users/user-1/roles/role-1', undefined, undefined,
+        { action: 'Assign permanent role', effect: expect.stringMatching(/role-1.*user-1.*no expiry/) }],
+      ['/api/admin/users/user-1/roles/role-2/temporary', { durationMinutes: 30, reason: 'Coverage' }, undefined,
+        { action: 'Grant temporary access', effect: expect.stringMatching(/Reviewer.*role-2.*Ada.*ada@example.com.*user-1.*expires 30 minutes/) }],
     ]);
     expectCalls(client.put, [['/api/admin/users/user-1', { displayName: 'Ada Lovelace' }]]);
     expectCalls(client.delete, [
@@ -332,10 +342,12 @@ describe('Admin API domain contracts', () => {
     await sessions.revokeSession('session-1');
     await sessions.revokeAllUserSessions('user-1');
     await settings.getAuthenticationSettings();
+    await settings.getIdentityHealth(2, 1, 'expiring');
     await settings.getAuthenticationProviders();
     await settings.setDefaultProvider({ providerId: 'provider-1' });
     await settings.setLocalFallback({ enabled: true });
     await audit.getAuditEntries({ action: 'user.updated', userId: 'user-1' });
+    await audit.getAuditActions();
 
     expectCalls(client.get, [
       ['/api/admin/providers', { includeDisabled: true }],
@@ -346,18 +358,22 @@ describe('Admin API domain contracts', () => {
       ['/api/admin/sessions', { status: 'Active' }],
       ['/api/admin/sessions/session-1'],
       ['/api/admin/authentication-settings'],
+      ['/api/admin/identity-health', { credentialPage: 2, grantPage: 1, credentialStatus: 'expiring' }],
       ['/api/admin/authentication-settings/providers'],
       ['/api/admin/audit-entries', { action: 'user.updated', userId: 'user-1' }],
+      ['/api/admin/audit-entries/actions'],
     ]);
     expectCalls(client.post, [
       ['/api/admin/providers', { name: 'github', authority: 'https://github.com', clientId: 'client-1' }],
       ['/api/admin/providers/provider-1/enable'],
       ['/api/admin/providers/provider-1/disable'],
-      ['/api/admin/roles', { name: 'operator', displayName: 'Operator', permissions: [], acknowledgeWildcardGrant: false }],
+      ['/api/admin/roles', { name: 'operator', displayName: 'Operator', permissions: [], acknowledgeWildcardGrant: false }, undefined,
+        { action: 'Create role', effect: expect.stringContaining('operator') }],
     ]);
     expectCalls(client.patch, [['/api/admin/providers/provider-1', { displayName: 'GitHub' }]]);
     expectCalls(client.put, [
-      ['/api/admin/roles/role-1', { displayName: 'Operator', permissions: [], acknowledgeWildcardGrant: false }],
+      ['/api/admin/roles/role-1', { displayName: 'Operator', permissions: [], acknowledgeWildcardGrant: false },
+        { action: 'Update role', effect: expect.stringContaining('role-1') }],
       ['/api/admin/authentication-settings/default-provider', { providerId: 'provider-1' }],
       ['/api/admin/authentication-settings/local-fallback', { enabled: true }],
     ]);

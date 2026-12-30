@@ -126,6 +126,41 @@ public sealed class LogoutControllerTests : IDisposable
 
     public void Dispose() => this._controller.Dispose();
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task Logout_BrowserWithoutRedirect_ShowsReceiptOrRecovery(bool active, bool success)
+    {
+        this._controller.Request.Headers.Accept = "text/html,application/xhtml+xml,*/*;q=0.8";
+        if (active)
+        {
+            SessionId sessionId = this.SignInForLogout();
+            Result<ProcessLogoutResult> result = success
+                ? new ProcessLogoutResult(sessionId, new LogoutNotificationResult(0, 0, []), [])
+                : DomainError.Validation("Logout.Failed", "Logout failed");
+            this._processLogoutUseCase.ExecuteAsync(sessionId, null, "operator", Arg.Any<CancellationToken>()).Returns(result);
+        }
+
+        ViewResult view = (await this._controller.Logout()).ShouldBeOfType<ViewResult>();
+        view.ViewName.ShouldBe("~/Authentication/Views/LogoutResult.cshtml");
+        view.Model.ShouldBe(success);
+        view.StatusCode.ShouldBe(success ? StatusCodes.Status200OK : StatusCodes.Status400BadRequest);
+    }
+
+    [Fact]
+    public async Task Logout_ExpiredBrowserConfirmation_OffersRetryWithoutCallingLogout()
+    {
+        this._controller.Request.Headers.Accept = "text/html";
+        this._antiforgery.ValidateRequestAsync(Arg.Any<HttpContext>())
+            .Returns(Task.FromException(new AntiforgeryValidationException("Invalid confirmation")));
+
+        ViewResult view = (await this._controller.Logout()).ShouldBeOfType<ViewResult>();
+        view.Model.ShouldBe(false);
+        view.StatusCode.ShouldBe(StatusCodes.Status400BadRequest);
+        this._controller.Response.Headers.ContainsKey("Set-Cookie").ShouldBeFalse();
+    }
+
     [Fact]
     public async Task Logout_Get_RendersConfirmationWithoutTerminatingSession()
     {

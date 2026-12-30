@@ -1,10 +1,11 @@
 import { Modal } from '@/components/Modal';
-import { Box, Button, Group, Stack, Switch, Text, TextInput, ThemeIcon } from '@mantine/core';
+import { useDraftDismissal } from '@/components/useDraftDismissal';
+import { Box, Button, Group, PasswordInput, Stack, Switch, Text, TextInput, ThemeIcon } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { useDirectory } from '@/lib/useDirectory';
 import type { Provider } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
 import { IdentityPlaceholder, DataTable, type Column } from '@/components/DataTable';
@@ -14,25 +15,19 @@ import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { providersWrite } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
+import { copyIdentifier } from '@/lib/copy-identifier';
+import { ConfirmModal } from '@/components/ConfirmModal';
+import { useProviderStatus } from './use-provider-status';
 
 export function ProvidersPage() {
   const auth = useAuth();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
+  const { rowLink, focusRowKey } = useDirectory();
   const canWrite = hasPermission(auth.permissions, providersWrite);
   const [createOpened, createControls] = useDisclosure(false);
 
   const query = useQuery({ queryKey: ['providers'], queryFn: () => api.providers.getProviders(true) });
 
-  const toggle = useMutation({
-    mutationFn: (provider: Provider) =>
-      provider.status === 'Disabled' ? api.providers.enableProvider(provider.id) : api.providers.disableProvider(provider.id),
-    onSuccess: () => {
-      notifications.show({ message: 'Provider updated', color: 'green' });
-      void queryClient.invalidateQueries({ queryKey: ['providers'] });
-    },
-    onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
-  });
+  const toggle = useProviderStatus();
 
   const columns: Column<Provider>[] = [
     {
@@ -40,7 +35,7 @@ export function ProvidersPage() {
       header: 'Provider',
       placeholder: <IdentityPlaceholder size={36} />,
       render: (provider) => (
-        <Group gap="sm" wrap="nowrap">
+        <Group className="mw-directory-identity" gap="sm" wrap="nowrap">
           <ThemeIcon color="blue" radius="md" size={36} variant="light">
             <Icon name="globe" size={18} />
           </ThemeIcon>
@@ -48,7 +43,7 @@ export function ProvidersPage() {
             <Text fw={600} size="sm">
               {provider.displayName || provider.name}
             </Text>
-            <Text c="dimmed" className="mw-mono" size="xs" truncate>
+            <Text c="dimmed" className="mw-mono mw-directory-contact" size="xs">
               {provider.authority}
             </Text>
           </Box>
@@ -57,7 +52,7 @@ export function ProvidersPage() {
     },
     {
       key: 'jit',
-      header: 'JIT provisioning',
+      header: 'Create accounts at first sign-in',
       render: (provider) => (
         <Text c="dimmed" size="sm">
           {provider.jitProvisioningEnabled ? 'Enabled' : 'Disabled'}
@@ -72,21 +67,19 @@ export function ProvidersPage() {
       width: 48,
       render: (provider) => (
         <RowMenu
+          label={`Row actions for ${provider.displayName || provider.name}`}
           items={[
             {
               label: 'Copy provider ID',
               icon: 'copy',
-              onClick: () => {
-                void navigator.clipboard?.writeText(provider.id);
-                notifications.show({ message: 'Provider ID copied', color: 'gray' });
-              },
+              onClick: () => void copyIdentifier('Provider ID', provider.id),
             },
             { separator: true },
             {
               label: provider.status === 'Disabled' ? 'Enable provider' : 'Disable provider',
               icon: 'power',
-              disabled: !canWrite,
-              onClick: () => toggle.mutate(provider),
+              disabled: !canWrite || toggle.isPending,
+              onClick: () => toggle.request(provider),
             },
           ]}
         />
@@ -115,7 +108,8 @@ export function ProvidersPage() {
           rows={query.data ?? []}
           getRowKey={(provider) => provider.id}
           rowLabel={(provider) => `Open ${provider.displayName || provider.name}`}
-          onRowClick={(provider) => navigate(`/providers/${provider.id}`)}
+          rowLink={rowLink}
+          focusRowKey={focusRowKey}
           isLoading={query.isLoading}
           emptyIcon="globe"
           emptyTitle="No identity providers"
@@ -123,6 +117,7 @@ export function ProvidersPage() {
       )}
 
       {createOpened && <CreateProviderModal onClose={createControls.close} />}
+      {canWrite && <ConfirmModal {...toggle.confirmDisable} />}
     </div>
   );
 }
@@ -157,19 +152,22 @@ function CreateProviderModal({ onClose }: { onClose: () => void }) {
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
 
+  const draft = useDraftDismissal(form.isDirty(), onClose, 'Discard provider draft?');
   return (
-    <Modal opened onClose={onClose} title="Add identity provider" centered size="lg">
+    <Modal opened {...draft.modal} title="Add identity provider" centered size="lg">
       <form onSubmit={form.onSubmit((values) => mutation.mutate(values))}>
         <Stack gap="md">
-          <TextInput label="Name" placeholder="google-workspace" required {...form.getInputProps('name')} />
+          <TextInput data-autofocus label="Name" placeholder="google-workspace" required {...form.getInputProps('name')} />
           <TextInput label="Display name" placeholder="Google Workspace" {...form.getInputProps('displayName')} />
           <TextInput label="Issuer / authority" placeholder="https://accounts.google.com" required {...form.getInputProps('authority')} />
           <TextInput label="Client ID" required {...form.getInputProps('clientId')} />
-          <TextInput label="Client secret" {...form.getInputProps('clientSecret')} />
+          <PasswordInput label="Client secret" {...form.getInputProps('clientSecret')} />
           <TextInput label="Scopes" description="Comma-separated" {...form.getInputProps('scopes')} />
-          <Switch label="Enable just-in-time provisioning" {...form.getInputProps('jit', { type: 'checkbox' })} />
+          <Switch label="Create accounts at first sign-in"
+            description="Just-in-time (JIT) provisioning creates a local account when someone first signs in with this provider."
+            {...form.getInputProps('jit', { type: 'checkbox' })} />
           <Group justify="flex-end" gap="sm" mt="xs">
-            <Button variant="default" onClick={onClose}>
+            <Button variant="default" onClick={draft.modal.onClose}>
               Cancel
             </Button>
             <Button type="submit" loading={mutation.isPending}>
@@ -178,6 +176,7 @@ function CreateProviderModal({ onClose }: { onClose: () => void }) {
           </Group>
         </Stack>
       </form>
+      {draft.confirmation}
     </Modal>
   );
 }

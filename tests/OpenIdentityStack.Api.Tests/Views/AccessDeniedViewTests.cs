@@ -27,6 +27,9 @@ public class AccessDeniedViewTests
         response.Content.Headers.ContentType?.MediaType.ShouldBe("text/html");
         content.ShouldContain("Access Denied", Case.Insensitive);
         content.ShouldContain("permission", Case.Insensitive);
+        content.ShouldContain("administrator");
+        content.ShouldContain("Switch account");
+        content.ShouldContain("/Account/Login?fresh=", Case.Insensitive);
         content.ShouldContain("href=\"/\"", Case.Insensitive);
         content.ShouldContain("home", Case.Insensitive);
         content.ShouldContain("<html", Case.Insensitive);

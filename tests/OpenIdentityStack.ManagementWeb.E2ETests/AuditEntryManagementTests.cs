@@ -88,6 +88,18 @@ public sealed class AuditEntryManagementTests : ManagementWebPageTest
     }
 
     [Fact]
+    public async Task ActionSuggestionsIncludeEventsOutsideTheFilteredPage()
+    {
+        await GotoAsync("/audit-entries");
+        await Page.GetByLabel("Entity", new() { Exact = true }).SelectOptionAsync("Application");
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Clear Entity", Exact = true }).WaitForAsync();
+        await Page.GetByText("Advanced filters", new() { Exact = true }).ClickAsync();
+        await Page.GetByLabel("Action", new() { Exact = true }).FillAsync("User role assigned");
+        await Page.GetByRole(AriaRole.Option).Filter(new() { HasText = "User.RoleAssigned" }).ClickAsync();
+        (await Page.GetByLabel("Action", new() { Exact = true }).InputValueAsync()).ShouldBe("User.RoleAssigned");
+    }
+
+    [Fact]
     public async Task EntityFilterDrivesTheAuditQuery()
     {
         await GotoAsync("/audit-entries");

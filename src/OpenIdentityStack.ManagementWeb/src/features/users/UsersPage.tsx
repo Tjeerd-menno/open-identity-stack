@@ -1,11 +1,12 @@
 import { Modal } from '@/components/Modal';
+import { useDraftDismissal } from '@/components/useDraftDismissal';
 import { Avatar, Box, Button, Group, PasswordInput, Stack, Text, TextInput } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useDirectory } from '@/lib/useDirectory';
 import type { UserListItem } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
 import { IdentityPlaceholder, type Column } from '@/components/DataTable';
@@ -13,6 +14,7 @@ import { FilterToolbar } from '@/components/FilterToolbar';
 import { PagedTable } from '@/components/ListControls';
 import { RowMenu } from '@/components/RowMenu';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { DisableUserModal } from './DisableUserModal';
 import { PageHeader, StatusBadge } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -22,15 +24,12 @@ import { formatRelativeTime, getInitials } from '@/lib/format';
 
 export function UsersPage() {
   const auth = useAuth();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const canWrite = hasPermission(auth.permissions, usersWrite);
   const canDisable = hasPermission(auth.permissions, usersDisable);
   const canDelete = hasPermission(auth.permissions, usersDelete);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
-  const changePageSize = (size: number) => { setPageSize(size); setPage(1); };
+  const { search, setSearch, page, setPage, pageSize,
+    changePageSize, focusRowKey, rowLink } = useDirectory();
   const canInvite = canWrite && hasPermission(auth.permissions, usersRead);
   const [inviteOpened, inviteControls] = useDisclosure(false);
   const [createOpened, createControls] = useDisclosure(false);
@@ -56,8 +55,9 @@ export function UsersPage() {
     userName: pendingDelete?.displayName,
   });
 
-  const setStatus = useMutation({
-    mutationFn: updateUserStatus,
+  const [pendingDisable, setPendingDisable] = useState<UserListItem | null>(null);
+  const enable = useMutation({
+    mutationFn: (id: string) => api.users.enableUser(id),
     onSuccess: () => {
       notifications.show({ message: 'User status updated', color: 'green' });
       void queryClient.invalidateQueries({ queryKey: ['users'] });
@@ -79,25 +79,13 @@ export function UsersPage() {
     canWrite,
     canDisable,
     canDelete,
-    onSetStatus: (user) => setStatus.mutate(user),
+    onSetStatus: (user) => user.status === 'Disabled' ? enable.mutate(user.id) : setPendingDisable(user),
     onDelete: setPendingDelete,
   });
 
   return (
     <div>
-      <PageHeader
-        title="Users"
-        actions={
-          canWrite ? (
-            <Group gap="xs">
-              {canInvite && <Button variant="default" onClick={inviteControls.open}>Invite user</Button>}
-              <Button leftSection={<Icon name="user-plus" size={16} />} onClick={createControls.open}>
-                Add user
-              </Button>
-            </Group>
-          ) : undefined
-        }
-      />
+      <PageHeader title="Users" />
 
       <FilterToolbar
         noun="users"
@@ -111,21 +99,33 @@ export function UsersPage() {
         count={query.data?.totalCount}
       />
 
+      {canWrite && <Group gap="xs" mb="md" align="start">
+        {canInvite && <Button mih={44} onClick={inviteControls.open}>Send invitation</Button>}
+        <Stack align="start" gap={4} maw="100%">
+          <Button variant={canInvite ? 'default' : 'filled'} leftSection={<Icon name="user-plus" size={16} />} onClick={createControls.open}
+            aria-describedby="initial-password-note" maw="100%" mih={44} h="auto" py="xs" styles={{ label: { whiteSpace: 'normal', lineHeight: 1.4 } }}>
+            Create with a password
+          </Button>
+          <Text id="initial-password-note" size="sm" c="dimmed">No password change required at first sign-in.</Text>
+        </Stack>
+      </Group>}
+
       <PagedTable
         query={query}
         page={page}
         pageSize={pageSize}
         onPageChange={setPage}
-        onPageSizeChange={changePageSize}
         columns={columns}
-        rowLabel={(user) => `Open ${user.displayName}`}
-        onRowClick={(user) => navigate(`/users/${user.id}`)}
+        rowLabel={(user) => `Open ${user.displayName} (${user.email})`}
+        focusRowKey={focusRowKey}
+        rowLink={rowLink}
         emptyIcon="users"
         emptyTitle="No users found"
       />
 
       {inviteOpened && canInvite && <CreateUserModal invite onClose={inviteControls.close} />}
       {createOpened && <CreateUserModal onClose={createControls.close} />}
+      {canDisable && pendingDisable && <DisableUserModal user={pendingDisable} onClose={() => setPendingDisable(null)} />}
       <ConfirmModal
         opened={pendingDelete !== null}
         title="Delete user"
@@ -138,12 +138,6 @@ export function UsersPage() {
       />
     </div>
   );
-}
-
-function updateUserStatus(user: UserListItem) {
-  return user.status === 'Disabled'
-    ? api.users.enableUser(user.id)
-    : api.users.disableUser(user.id, { reason: 'Disabled from Management Web' });
 }
 
 function getDeletionStatus({
@@ -190,15 +184,15 @@ function createUserColumns({
       width: '38%',
       placeholder: <IdentityPlaceholder size={36} avatar />,
       render: (user) => (
-        <Group gap="sm" wrap="nowrap">
+        <Group className="mw-directory-identity" gap="sm" wrap="nowrap">
           <Avatar color="blue" name={user.displayName} size={36} radius="xl">
             {getInitials(user.displayName)}
           </Avatar>
-          <Box style={{ minWidth: 0 }}>
-            <Text fw={600} size="sm" truncate>
+          <Box style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+            <Text fw={600} size="sm">
               {user.displayName}
             </Text>
-            <Text c="dimmed" size="xs" truncate>
+            <Text className="mw-directory-contact" c="dimmed" size="xs">
               {user.email}
             </Text>
           </Box>
@@ -218,6 +212,8 @@ function createUserColumns({
       width: 48,
       render: (user) => (
         <RowMenu
+          label={`Row actions for ${user.email}`}
+          subject={user.email}
           items={[
             {
               label: user.status === 'Disabled' ? 'Enable user' : 'Disable user',
@@ -250,33 +246,46 @@ function CreateUserModal({ onClose, invite = false }: { onClose: () => void; inv
       ? api.users.inviteUser({ displayName: values.displayName, email: values.email })
       : api.users.createUser(values),
     onSuccess: (user) => {
-      notifications.show({ message: `Created ${user.displayName}`, color: 'green' });
+      if ('state' in user) {
+        const pending = user.state === 'Pending';
+        notifications.show({
+          title: pending ? `Invitation queued for ${user.displayName}` : `Invitation for ${user.displayName} · ${user.state}`,
+          message: pending ? 'If the email doesn’t arrive, check the spam folder or resend from the user’s profile.'
+            : 'Check sign-in setup on the user’s profile before sending another invitation.',
+          color: pending ? 'green' : 'orange',
+        });
+      } else {
+        notifications.show({ message: `Created ${user.displayName}`, color: 'green' });
+      }
       void queryClient.invalidateQueries({ queryKey: ['users'] });
       onClose();
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
 
+  const draft = useDraftDismissal(form.isDirty(), onClose, invite ? 'Discard invitation draft?' : 'Discard new user draft?');
   return (
-    <Modal opened onClose={onClose} title={invite ? 'Invite user' : 'Add user'} centered>
+    <Modal opened {...draft.modal} title={invite ? 'Invite user' : 'Add user'} centered
+      withCloseButton={!mutation.isPending} closeOnEscape={!mutation.isPending && draft.modal.closeOnEscape} closeOnClickOutside={!mutation.isPending}>
       <form onSubmit={form.onSubmit((values) => mutation.mutate(values))}>
         <Stack gap="md">
-          <TextInput label="Full name" placeholder="Grace Hopper" required {...form.getInputProps('displayName')} />
+          <TextInput data-autofocus label="Full name" placeholder="Grace Hopper" required {...form.getInputProps('displayName')} />
           <TextInput
             label="Email"
+            type="email"
             placeholder="grace.hopper@example.com"
             leftSection={<Icon name="mail" size={16} />}
             required
             {...form.getInputProps('email')}
           />
           {invite ? <Text size="sm">The account stays inactive until setup is complete. The invitation expires in 24 hours.</Text> : <PasswordInput
-            label="Temporary password"
-            description="The user should change this at first sign-in."
+            label="Initial password"
+            description="Use at least 12 characters. Creating the account does not force a password change at first sign-in."
             required
             {...form.getInputProps('password')}
           />}
           <Group justify="flex-end" gap="sm" mt="xs">
-            <Button variant="default" onClick={onClose}>
+            <Button variant="default" disabled={mutation.isPending} onClick={draft.modal.onClose}>
               Cancel
             </Button>
             <Button type="submit" loading={mutation.isPending}>
@@ -285,6 +294,7 @@ function CreateUserModal({ onClose, invite = false }: { onClose: () => void; inv
           </Group>
         </Stack>
       </form>
+      {draft.confirmation}
     </Modal>
   );
 }

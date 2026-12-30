@@ -76,7 +76,7 @@ export type GroupsContract = {
   // Resolves void: the endpoint answers 201 with an empty body and a Location header,
   // matching addMemberToGroup above. Typing it as GroupMapping promised a value the
   // client resolves as undefined.
-  addGroupMapping: (groupId: string, data: AddGroupMappingRequest) => Promise<void>;
+  addGroupMapping: (groupId: string, data: AddGroupMappingRequest, roleLabel?: string) => Promise<void>;
   removeGroupMapping: (groupId: string, mappingId: string) => Promise<void>;
 };
 
@@ -99,12 +99,14 @@ export function createGroupsContract(client: AdminApiClient): GroupsContract {
         items: response.items.map((member) => ({ ...member, userId: member.userId ?? member.id ?? '' })),
       };
     },
-    addMemberToGroup: (groupId, userId) => client.post<void>(`/api/admin/groups/${groupId}/members/${userId}`),
+    addMemberToGroup: (groupId, userId) => client.post<void>(`/api/admin/groups/${groupId}/members/${userId}`, undefined, undefined,
+      { action: 'Add member', effect: `User ${userId} will inherit access from group ${groupId}.` }),
     removeMemberFromGroup: (groupId, userId) =>
       client.delete<void>(`/api/admin/groups/${groupId}/members/${userId}`),
     getGroupMappings: (groupId) => client.get<GroupMappingsResponse>(`/api/admin/groups/${groupId}/mappings`),
-    addGroupMapping: (groupId, data) =>
-      client.post<void>(`/api/admin/groups/${groupId}/mappings`, data),
+    addGroupMapping: (groupId, data, roleLabel) =>
+      client.post<void>(`/api/admin/groups/${groupId}/mappings`, data, undefined,
+        { action: 'Add group mapping', effect: `Apply the ${data.type} mapping ${roleLabel ?? data.value} to members of group ${groupId}.` }),
     removeGroupMapping: (groupId, mappingId) =>
       client.delete<void>(`/api/admin/groups/${groupId}/mappings/${mappingId}`),
   };

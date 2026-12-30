@@ -1,6 +1,6 @@
 import { RowPlaceholders } from '@/components/Loading';
-import { Alert, Button, Checkbox, Group, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput } from '@mantine/core';
-import { useDebouncedValue } from '@mantine/hooks';
+import { Alert, Button, Checkbox, Group, Paper, Select, Stack, Table, Text } from '@mantine/core';
+import { useAccessPicker } from './use-access-picker';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import type { AccessPreview, AssignmentChange } from '@openidentitystack/admin-api-client';
@@ -34,9 +34,7 @@ export function WhatIfPanel(selection: Selection) {
 
 function TargetPicker({ change, ...selection }: Selection & { change: AssignmentChange }) {
   const role = change.endsWith('role');
-  const [search, setSearch] = useState('');
-  const [term] = useDebouncedValue(search.trim(), 250);
-  const [target, setTarget] = useState<string | null>(null);
+  const { term, searching, id: target, input } = useAccessPicker();
   const options = useQuery({
     queryKey: ['preview-options', role, term],
     queryFn: async () => {
@@ -51,14 +49,9 @@ function TargetPicker({ change, ...selection }: Selection & { change: Assignment
     },
   });
   return <>
-    <SimpleGrid cols={{ base: 1, sm: 2 }}>
-      <TextInput label={role ? 'Find a role' : 'Find a group'} value={search} placeholder="Search by name"
-        onChange={(event) => { setSearch(event.currentTarget.value); setTarget(null); }} />
-      <Select label={role ? 'Role' : 'Group'} value={target} onChange={setTarget}
-        data={options.data?.data ?? []} nothingFoundMessage="No matches"
-        description={(options.data?.total ?? 0) > 25 ? 'Showing 25 results. Narrow the search to see others.' : undefined}
-        disabled={options.isPending || term !== search.trim()} />
-    </SimpleGrid>
+    <Select label={role ? 'Role' : 'Group'} placeholder="Search by name" {...input}
+      data={searching ? [] : options.data?.data ?? []} nothingFoundMessage={options.isPending || searching ? 'Searching…' : 'No matches'}
+      description={(options.data?.total ?? 0) > 25 ? 'Showing 25 results. Narrow the search to see others.' : undefined} />
     {options.error && <Alert color="red">{getApiErrorMessage(options.error)}</Alert>}
     {target && !options.error && <Preview key={target} {...selection} change={change} target={target} />}
   </>;

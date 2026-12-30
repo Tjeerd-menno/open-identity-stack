@@ -5,6 +5,7 @@ import {
   Box,
   Button,
   Card,
+  Flex,
   Group,
   Stack,
   Text,
@@ -13,12 +14,25 @@ import {
   type BadgeProps,
   type MantineColor,
 } from '@mantine/core';
-import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router';
 import { getInitials } from '@/lib/format';
 import { Icon, type IconName } from './Icon';
 
 /* ---------------- Page header ---------------- */
+function usePageHeading(directory = false) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { pathname, state } = useLocation();
+  const restoringRow = directory && !!state?.directory?.rowId;
+  useEffect(() => {
+    // On return the directory, including a cached table, restores its own row focus.
+    if (restoringRow) return;
+    heading.current?.focus({ preventScroll: true });
+    document.documentElement.scrollTop = 0;
+  }, [pathname, restoringRow]);
+  return heading;
+}
+
 export function PageHeader({
   title,
   description,
@@ -28,10 +42,11 @@ export function PageHeader({
   description?: string;
   actions?: ReactNode;
 }) {
+  const heading = usePageHeading(true);
   return (
     <Group align="flex-start" justify="space-between" gap="md" wrap="wrap" mb="lg">
       <Box>
-        <Title order={1}>{title}</Title>
+        <Title ref={heading} order={1} tabIndex={-1}>{title}</Title>
         {description && (
           <Text c="dimmed" mt={6} size="sm" maw={560}>
             {description}
@@ -39,7 +54,7 @@ export function PageHeader({
         )}
       </Box>
       {actions && (
-        <Group gap="sm" wrap="nowrap">
+        <Group gap="sm">
           {actions}
         </Group>
       )}
@@ -66,9 +81,9 @@ export function SectionCard({
       {(title || right) && (
         <Group align="flex-start" justify="space-between" gap="md" mb={description ? 4 : 'md'}>
           {title && (
-            <Text fw={700} size="md">
+            <Title order={2} size="md" fw={700}>
               {title}
-            </Text>
+            </Title>
           )}
           {right}
         </Group>
@@ -86,25 +101,23 @@ export function SectionCard({
 /* ---------------- Definition row ---------------- */
 export function FieldRow({ label, value, mono, last }: { label: string; value: ReactNode; mono?: boolean; last?: boolean }) {
   return (
-    <Group
-      align="center"
-      justify="space-between"
-      gap="lg"
-      py="sm"
+    <Flex direction={{ base: 'column', xs: 'row' }}
+      align={{ base: 'flex-start', xs: 'center' }}
+      gap={{ base: 4, xs: 'lg' }}
       style={{ borderBottom: last ? undefined : '1px solid var(--mw-border)' }}
+      py="sm"
       wrap="nowrap"
     >
-      <Text c="dimmed" fw={500} size="sm" style={{ flexShrink: 0 }}>
+      <Text c="dimmed" fw={500} size="sm" w={{ base: 'auto', xs: 'min(38%, 14rem)' }} style={{ flexShrink: 0, overflowWrap: 'anywhere' }}>
         {label}
       </Text>
       <Text
         size="sm"
-        ta="right"
-        style={{ fontFamily: mono ? 'var(--mw-mono)' : undefined, wordBreak: 'break-all', minWidth: 0 }}
+        style={{ fontFamily: mono ? 'var(--mw-mono)' : undefined, overflowWrap: 'anywhere', minWidth: 0, maxWidth: '100%', userSelect: mono ? 'all' : undefined }}
       >
         {value}
       </Text>
-    </Group>
+    </Flex>
   );
 }
 
@@ -128,9 +141,9 @@ export function StatusBadge({ status, color, ...rest }: { status: string; color?
   const key = status.toLowerCase().replace(/\s+/g, '');
   const tone = color ?? STATUS_COLORS[key];
   const label = key === 'pendingverification' ? 'Pending verification' : key === 'loggedout' ? 'Logged out' : status;
-  if (!tone) return <Text component="span" size="sm">{status}</Text>;
+  if (!tone) return <Text component="span" size="sm">{key === 'sent' ? 'Sent' : status}</Text>;
   return (
-    <Badge color={tone} variant="light" {...rest}>
+    <Badge color={tone} variant="light" fz="xs" {...rest}>
       {label}
     </Badge>
   );
@@ -152,15 +165,16 @@ export function CenteredState({
   actions?: ReactNode;
   minHeight?: number;
 }) {
+  const heading = usePageHeading();
   return (
     <Card padding="xl" mih={minHeight} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <Stack align="center" gap="xs" ta="center">
         <ThemeIcon color={iconColor} radius="md" size={52} variant="light">
           <Icon name={icon ?? 'circle-alert'} size={26} />
         </ThemeIcon>
-        <Text fw={700} mt="xs" size="lg">
+        <Title ref={heading} order={1} tabIndex={-1} mt="xs" size="lg">
           {title}
-        </Text>
+        </Title>
         {text && (
           <Text c="dimmed" maw={400} size="sm">
             {text}
@@ -178,10 +192,12 @@ export function CenteredState({
 
 /* ---------------- Back link ---------------- */
 export function BackLink({ label, to }: { label: string; to: string }) {
+  const { state } = useLocation();
   return (
     <Button
       component={Link}
       to={to}
+      state={state?.directory ? state : undefined}
       variant="subtle"
       color="gray"
       size="sm"
@@ -199,6 +215,7 @@ export function DetailHeader({
   avatarName,
   color = 'blue',
   title,
+  tabLabel,
   description,
   badge,
   actions,
@@ -207,13 +224,24 @@ export function DetailHeader({
   avatarName?: string;
   color?: MantineColor;
   title: string;
+  tabLabel?: string;
   description?: string;
   badge?: ReactNode;
   actions?: ReactNode;
 }) {
+  const heading = usePageHeading();
+  useEffect(() => {
+    if (!tabLabel) return;
+    const previous = document.title;
+    const next = `${tabLabel} — OpenIdentityStack Management`;
+    document.title = next;
+    return () => {
+      if (document.title === next) document.title = previous;
+    };
+  }, [tabLabel]);
   return (
     <Group align="flex-start" justify="space-between" gap="md" mb="lg" wrap="wrap">
-      <Group gap="md" wrap="nowrap">
+      <Group gap="md" wrap="nowrap" maw="100%" style={{ overflowWrap: 'anywhere' }}>
         {avatarName ? (
           <Avatar color={color} name={avatarName} radius="xl" size={52}>
             {getInitials(avatarName)}
@@ -225,7 +253,7 @@ export function DetailHeader({
         )}
         <Box>
           <Group gap="sm">
-            <Title order={1}>{title}</Title>
+            <Title ref={heading} order={1} tabIndex={-1}>{title}</Title>
             {badge}
           </Group>
           {description && (
@@ -236,7 +264,7 @@ export function DetailHeader({
         </Box>
       </Group>
       {actions && (
-        <Group gap="sm" wrap="nowrap">
+        <Group gap="sm">
           {actions}
         </Group>
       )}
@@ -260,6 +288,16 @@ export function MetaStrip({ items }: { items: Array<{ label: string; value: Reac
       ))}
     </Group>
   );
+}
+
+export function DetailError({ title, back, to, message, onRetry }: {
+  title: string; back: string; to: string; message: string; onRetry: () => void;
+}) {
+  return <>
+    <BackLink label={back} to={to} />
+    <DetailHeader title={title} icon="circle-alert" color="red" />
+    <ErrorState title={`Could not load ${title.toLowerCase()}`} message={message} onRetry={onRetry} />
+  </>;
 }
 
 export function ErrorState({ title = 'Request failed', message, onRetry }: { title?: string; message: string; onRetry?: () => void }) {

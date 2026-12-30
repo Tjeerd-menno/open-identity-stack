@@ -4,6 +4,7 @@ import {
   Avatar,
   Box,
   Burger,
+  CloseButton,
   Group,
   Menu,
   NavLink,
@@ -13,50 +14,14 @@ import {
   Tooltip,
   UnstyledButton,
 } from '@mantine/core';
-import { useDisclosure } from '@mantine/hooks';
-import { useMemo } from 'react';
+import { useDisclosure, useElementSize, useFocusTrap, useMediaQuery } from '@mantine/hooks';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useAuth } from '@/lib/auth-context';
-import { crudRoutePolicies } from '@/lib/generated-crud-route-policies';
-import { provisioningPermissions, accessRequestPermissions, hasAnyPermission, hasEveryPermission } from '@/lib/permissions';
+import { NAV, visibleNavigation, type NavItem } from '@/lib/navigation';
 import { getInitials } from '@/lib/format';
 import { useThemePreference } from './ThemeProvider';
-import { Icon, type IconName } from './Icon';
-
-type NavItem = {
-  label: string;
-  to: string;
-  icon: IconName;
-  permissions?: string[];
-  requireAll?: boolean;
-};
-
-const NAV: NavItem[] = [
-  { label: 'Overview', to: '/', icon: 'layout-dashboard' },
-  { label: 'Users', to: '/users', icon: 'users', permissions: [crudRoutePolicies.users] },
-  { label: 'Access requests', to: '/access-requests', icon: 'list-checks', permissions: accessRequestPermissions, requireAll: true },
-  { label: 'Provisioning', to: '/provisioning', icon: 'globe', permissions: provisioningPermissions, requireAll: true },
-  { label: 'Groups', to: '/groups', icon: 'users-round', permissions: [crudRoutePolicies.groups] },
-  { label: 'Roles', to: '/roles', icon: 'shield', permissions: [crudRoutePolicies.roles] },
-  {
-    label: 'Permissions',
-    to: '/application-permissions',
-    icon: 'list-checks',
-    permissions: [crudRoutePolicies.applicationPermissions],
-  },
-  { label: 'Applications', to: '/applications', icon: 'app-window', permissions: [crudRoutePolicies.applications] },
-  { label: 'Sessions', to: '/sessions', icon: 'activity', permissions: [crudRoutePolicies.sessions] },
-  { label: 'Identity providers', to: '/providers', icon: 'globe', permissions: [crudRoutePolicies.providers] },
-  {
-    label: 'Authentication settings',
-    to: '/providers/settings',
-    icon: 'settings',
-    permissions: [crudRoutePolicies.authenticationSettings],
-  },
-  { label: 'Email notifications', to: '/settings/email', icon: 'settings', permissions: [crudRoutePolicies.emailSettings] },
-  { label: 'Identity Health Center', to: '/identity-health', icon: 'shield-check', permissions: [crudRoutePolicies.identityHealth] },
-  { label: 'Audit', to: '/audit-entries', icon: 'scroll-text', permissions: [crudRoutePolicies.auditEntries] },
-];
+import { Icon } from './Icon';
 
 function isActive(pathname: string, item: NavItem): boolean {
   if (pathname.startsWith('/providers/settings') && item.to === '/providers') {
@@ -68,66 +33,85 @@ function isActive(pathname: string, item: NavItem): boolean {
   return pathname === item.to || pathname.startsWith(`${item.to}/`);
 }
 
+const HEADER_HEIGHT = 61;
+
 export function AppShell() {
-  const [opened, { close, toggle }] = useDisclosure();
+  const [opened, { close, open }] = useDisclosure();
+  // The header and rail scale with root text size. Media queries alone miss text-only zoom.
+  const { ref: header, height } = useElementSize();
+  const breakpoint = `${Math.max(48, 48 * height / HEADER_HEIGHT)}em`;
+  const mobile = useMediaQuery(`(width < ${breakpoint})`);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const activeLink = useRef<HTMLAnchorElement>(null);
+  const trap = useFocusTrap(!!mobile && opened);
+  function dismiss() {
+    close();
+    requestAnimationFrame(() => trigger.current?.focus());
+  }
   const auth = useAuth();
   const { resolvedTheme, toggle: toggleTheme } = useThemePreference();
   const location = useLocation();
 
-  const visibleNav = useMemo(
-    () =>
-      NAV.filter(
-        (item) =>
-          !item.permissions ||
-          (item.requireAll ? hasEveryPermission : hasAnyPermission)(auth.permissions, item.permissions)
-      ),
-    [auth.permissions]
-  );
+  const visibleNav = useMemo(() => visibleNavigation(auth.permissions), [auth.permissions]);
 
-  let current: NavItem | undefined;
-  for (let i = visibleNav.length - 1; i >= 0; i--) {
-    if (isActive(location.pathname, visibleNav[i])) {
-      current = visibleNav[i];
-      break;
-    }
-  }
+  const current = Object.values(NAV).flat().find(item => isActive(location.pathname, item));
+  const section = current?.label ?? 'Overview';
+  const nested = location.pathname === '/settings/email/templates' ? 'Email templates'
+    : location.pathname === '/settings/email/history' ? 'Delivery history' : null;
+  useLayoutEffect(() => {
+    const title = nested ?? (current && location.pathname !== current.to ? `${section} · Details` : section);
+    document.title = `${title} — OpenIdentityStack Management`;
+  }, [current, location.pathname, nested, section]);
+  useEffect(() => {
+    if (!mobile || opened) activeLink.current?.scrollIntoView({ block: 'nearest' });
+  }, [current, location.pathname, mobile, opened]);
 
   const operatorInitials = useMemo(() => getInitials(auth.displayName), [auth.displayName]);
 
   return (
     <MantineAppShell
       layout="alt"
-      header={{ height: 61 }}
-      navbar={{ width: 264, breakpoint: 'sm', collapsed: { mobile: !opened } }}
+      header={{ height: HEADER_HEIGHT }}
+      navbar={{ width: 264, breakpoint, collapsed: { mobile: !opened } }}
       padding={0}
     >
-      <MantineAppShell.Header>
+      <MantineAppShell.Header ref={header} inert={mobile && opened}>
+        <a className="mw-skip" href="#management-content">Skip to main content</a>
         <Group h="100%" px="lg" gap="sm" wrap="nowrap">
           <Burger
             aria-expanded={opened}
-            aria-label={opened ? 'Close navigation' : 'Open navigation'}
-            hiddenFrom="sm"
-            onClick={toggle}
+            ref={trigger}
+            aria-controls="management-sidebar"
+            aria-label="Open navigation"
+            w={44} h={44} ml={-8} style={{ flexShrink: 0 }}
+            display={mobile ? undefined : 'none'}
+            onClick={open}
             opened={opened}
             size="sm"
           />
           <nav aria-label="Breadcrumbs">
             <Group gap={8} wrap="nowrap">
-              <Text c="dimmed" size="sm">
-                Management
-              </Text>
-              <Icon name="chevron-right" size={14} color="var(--mw-text-muted)" />
-              <Text fw={600} size="sm">
-                {current?.label ?? 'Overview'}
-              </Text>
+              <Group display={mobile ? 'none' : undefined} gap={8} wrap="nowrap">
+                <Text c="dimmed" size="sm">Management</Text>
+                <Icon name="chevron-right" size={14} color="var(--mw-text-muted)" />
+                {nested && <>
+                  <Text c="dimmed" size="sm">{section}</Text>
+                  <Icon name="chevron-right" size={14} color="var(--mw-text-muted)" />
+                </>}
+              </Group>
+              <Text fw={600} size="sm" aria-current="page">{nested ?? section}</Text>
             </Group>
           </nav>
         </Group>
       </MantineAppShell.Header>
 
-      <MantineAppShell.Navbar>
-        <MantineAppShell.Section>
-          <Group h={61} px="lg" gap="xs" wrap="nowrap" style={{ borderBottom: '1px solid var(--mw-border)' }}>
+      <MantineAppShell.Navbar
+        id="management-sidebar" ref={trap} inert={mobile && !opened}
+        onKeyDown={event => {
+          if (mobile && event.key === 'Escape' && !event.defaultPrevented) dismiss();
+        }}>
+        <MantineAppShell.Section className="mw-nav-header">
+          <Group h={HEADER_HEIGHT} px="lg" gap="xs" wrap="nowrap" style={{ borderBottom: '1px solid var(--mw-border)' }}>
             <ThemeIcon color="blue" radius="md" size={30} variant="filled">
               <Icon name="shield-check" size={18} stroke={2.2} />
             </ThemeIcon>
@@ -137,22 +121,32 @@ export function AppShell() {
                 Stack
               </Text>
             </Text>
+            <CloseButton display={mobile ? undefined : 'none'} ml="auto" size={44} data-autofocus aria-label="Close navigation" onClick={dismiss} />
           </Group>
         </MantineAppShell.Section>
 
-        <MantineAppShell.Section grow p="sm" style={{ overflowY: 'auto' }}>
+        <MantineAppShell.Section grow px="sm" py={4} className="mw-nav-scroll">
           <nav aria-label="Management navigation">
-            <Stack gap={2}>
-              {visibleNav.map((item) => (
-                <NavLink
-                  key={item.to}
-                  active={isActive(location.pathname, item)}
-                  component={Link}
-                  label={item.label}
-                  leftSection={<Icon name={item.icon} size={18} />}
-                  onClick={close}
-                  to={item.to}
-                />
+            <Stack gap={0}>
+              {visibleNav.map(({ section, links }) => (
+                <Fragment key={section}>
+                  {section && <Text size="xs" fw={600} c="dimmed" px="sm" mt={4}>{section}</Text>}
+                  {links.map(item => (
+                    <NavLink
+                      key={item.to}
+                      ref={current === item ? activeLink : undefined}
+                      active={current === item}
+                      component={Link}
+                      label={item.label}
+                      leftSection={<Icon name={item.icon} size={18} />}
+                      aria-current={current === item ? 'page' : undefined}
+                      onClick={mobile && location.pathname === item.to ? dismiss : close}
+                      to={item.to}
+                      py={5}
+                      mih={mobile ? 44 : 36}
+                    />
+                  ))}
+                </Fragment>
               ))}
             </Stack>
           </nav>
@@ -164,7 +158,7 @@ export function AppShell() {
               Appearance
             </Text>
             <Tooltip label={resolvedTheme === 'dark' ? 'Light appearance' : 'Dark appearance'} withArrow>
-              <ActionIcon aria-label="Toggle appearance" onClick={toggleTheme} variant="subtle" color="gray">
+              <ActionIcon aria-label="Toggle appearance" size={mobile ? 44 : 28} onClick={toggleTheme} variant="subtle" color="gray">
                 <Icon name={resolvedTheme === 'dark' ? 'sun' : 'moon'} size={18} />
               </ActionIcon>
             </Tooltip>
@@ -194,7 +188,7 @@ export function AppShell() {
                     Operator
                   </Text>
                 </Box>
-                <Icon name="log-out" size={16} color="var(--mw-text-muted)" />
+                <Icon name="chevron-up" size={16} color="var(--mw-text-muted)" />
               </UnstyledButton>
             </Menu.Target>
             <Menu.Dropdown>
@@ -207,8 +201,8 @@ export function AppShell() {
         </MantineAppShell.Section>
       </MantineAppShell.Navbar>
 
-      <MantineAppShell.Main style={{ background: 'var(--mw-surface-sunken)' }}>
-        <Box mx="auto" p={28} style={{ maxWidth: 1080 }}>
+      <MantineAppShell.Main id="management-content" tabIndex={-1} inert={mobile && opened} style={{ background: 'var(--mw-surface-sunken)' }}>
+        <Box mx="auto" p={{ base: 16, sm: 28 }} style={{ maxWidth: 1080 }}>
           <Outlet />
         </Box>
       </MantineAppShell.Main>

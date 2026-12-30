@@ -42,7 +42,8 @@ public sealed class SessionManagementTests : ManagementWebPageTest
     public async Task OperatorCanRevokeASession()
     {
         await GotoAsync("/sessions");
-        await Page.GetByText(_primaryIp, new() { Exact = true }).WaitForAsync();
+        await Page.GetByRole(AriaRole.Row).Filter(new() { HasText = _primaryIp })
+            .GetByText("Session User", new() { Exact = true }).WaitForAsync();
 
         ILocator row = Page.Locator("tbody tr", new() { Has = Page.GetByText(_primaryIp, new() { Exact = true }) }).First;
         await row.GetByRole(AriaRole.Button, new() { Name = "Row actions" }).ClickAsync();

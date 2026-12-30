@@ -1,4 +1,9 @@
 import { api } from './api';
+import type { Role } from '@openidentitystack/admin-api-client';
+
+export function roleLabel({ displayName, name }: Pick<Role, 'displayName' | 'name'>) {
+  return name && name !== displayName ? `${displayName} (${name})` : displayName;
+}
 
 const PAGE_SIZE = 100;
 const MAX_CONCURRENT_PAGES = 6;

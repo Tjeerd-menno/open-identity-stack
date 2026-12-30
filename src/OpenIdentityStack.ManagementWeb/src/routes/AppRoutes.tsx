@@ -1,12 +1,12 @@
 import { Box, Button, Card, Center, Loader, Stack, Text, ThemeIcon, Title } from '@mantine/core';
 import { lazy, Suspense, type ReactNode } from 'react';
-import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
+import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
 import { AppShell } from '@/components/AppShell';
 import { Icon } from '@/components/Icon';
 import { CenteredState } from '@/components/primitives';
 import { useAuth } from '@/lib/auth-context';
 import { crudRoutePolicies } from '@/lib/generated-crud-route-policies';
-import { provisioningPermissions, accessRequestPermissions, hasAnyPermission, hasEveryPermission } from '@/lib/permissions';
+import { provisioningPermissions, accessRequestPermissions, hasAnyPermission, hasEveryPermission, hasPermission } from '@/lib/permissions';
 
 // Feature pages are lazily loaded so each route ships as its own chunk instead of in the initial bundle.
 const ProvisioningPage = lazy(() => import('@/features/provisioning/ProvisioningPage'));
@@ -93,12 +93,14 @@ function LazyPageOutlet() {
 function RequirePermissions({ permissions, children, requireAll = false }: { permissions: string[]; children: ReactNode; requireAll?: boolean }) {
   const auth = useAuth();
   if (!(requireAll ? hasEveryPermission : hasAnyPermission)(auth.permissions, permissions)) {
+    const missing = permissions.filter(permission => !hasPermission(auth.permissions, permission));
     return (
       <CenteredState
         icon="shield-off"
         iconColor="orange"
         title="Access denied"
-        text={`You need ${requireAll ? 'all' : 'one'} of: ${permissions.join(', ')} to view this area.`}
+        text={`Ask an administrator for ${missing.length === 1 ? 'this permission' : requireAll ? 'all these permissions' : 'one of these permissions'} to view this area. ${missing.join(', ')}`}
+        actions={<Button component={Link} to="/" variant="default">Back to overview</Button>}
       />
     );
   }

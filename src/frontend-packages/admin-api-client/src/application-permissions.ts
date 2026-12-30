@@ -12,6 +12,7 @@ export type RegisteredApplicationListItem = {
   displayName: string;
   ownerId: string;
   ownerType: PrincipalType;
+  ownerDisplayName?: string | null;
   permissionCount: number;
   status: ApplicationPermissionStatus;
   manifestVersion?: string | null;

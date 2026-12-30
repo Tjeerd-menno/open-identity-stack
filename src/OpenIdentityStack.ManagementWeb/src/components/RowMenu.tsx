@@ -14,59 +14,37 @@ export type RowMenuItem =
     };
 
 /** The standard per-row overflow ("kebab") menu used across every list table. */
-export function RowMenu({ items, label = 'Row actions' }: { items: RowMenuItem[]; label?: string }) {
-  const [mounted, setMounted] = useState(false);
+export function RowMenu({ items, label = 'Row actions', subject }: { items: RowMenuItem[]; label?: string; subject?: string }) {
   const [opened, setOpened] = useState(false);
-
-  // Defer mounting Mantine's Menu/Popover/Floating UI stack until the operator
-  // interacts with this row's menu trigger so 25–100 row tables avoid creating
-  // an idle popover instance for every row on initial render.
-  if (!mounted) {
-    return (
-      <ActionIcon
-        aria-expanded={false}
-        aria-haspopup="menu"
-        aria-label={label}
-        color="gray"
-        variant="subtle"
-        onClick={(event) => {
-          event.stopPropagation();
-          setMounted(true);
-          setOpened(true);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowDown') {
-            event.preventDefault();
-            event.stopPropagation();
-            setMounted(true);
-            setOpened(true);
-          }
-        }}
-      >
-        <Icon name="ellipsis-vertical" size={16} />
-      </ActionIcon>
-    );
-  }
+  if (!items.some(item => !item.separator && !item.disabled)) return null;
 
   return (
-    <Menu opened={opened} onChange={setOpened} position="bottom-end" shadow="md" width={196} withinPortal>
+    <Menu opened={opened} onChange={setOpened} position="bottom-end" shadow="md" width={196} withinPortal withInitialFocusPlaceholder={false}>
       <Menu.Target>
         <ActionIcon
           aria-label={label}
           color="gray"
           variant="subtle"
           onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            event.stopPropagation();
+            setOpened(true);
+          }}
         >
           <Icon name="ellipsis-vertical" size={16} />
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown onClick={(event) => event.stopPropagation()}>
+        {subject && <Menu.Label hiddenFrom="sm" style={{ overflowWrap: 'anywhere' }}>{subject}</Menu.Label>}
         {items.map((item, index) =>
           'separator' in item && item.separator ? (
             <Menu.Divider key={`sep-${index}`} />
           ) : (
             <Menu.Item
               key={item.label}
+              mih={{ base: 44, sm: 36 }}
               color={item.danger ? 'red' : undefined}
               disabled={item.disabled}
               leftSection={<Icon name={item.icon} size={15} />}

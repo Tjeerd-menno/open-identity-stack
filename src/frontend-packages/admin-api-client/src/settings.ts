@@ -25,7 +25,12 @@ export type SetLocalFallbackRequest = {
 
 export type IdentityHealthReport = {
   checkedAt: string;
+  credentialCount: number;
+  expiredCredentialCount?: number;
+  expiringCredentialCount?: number;
   temporaryRoles: number;
+  credentialAlerts?: { applicationId: string; clientId: string; credentialId: string; thumbprint?: string | null; expiresAt: string }[] | null;
+  temporaryGrants?: { userId: string; email: string; roleId: string; role: string; expiresAt: string }[] | null;
   checks: { id: string; title: string; status: 'healthy' | 'warning' | 'critical'; detail: string }[];
 };
 
@@ -84,7 +89,7 @@ export type SettingsContract = {
   getEmailSettings: () => Promise<EmailSettings>;
   saveEmailSettings: (settings: EmailSettings, password?: string) => Promise<EmailSettings>;
   sendTestEmail: (revision: string, recipient: string) => Promise<void>;
-  getIdentityHealth: () => Promise<IdentityHealthReport>;
+  getIdentityHealth: (credentialPage?: number, grantPage?: number, credentialStatus?: 'expired' | 'expiring') => Promise<IdentityHealthReport>;
   getAuthenticationSettings: () => Promise<AuthenticationSettings>;
   getAuthenticationProviders: () => Promise<AuthenticationProvider[]>;
   setDefaultProvider: (data: SetDefaultProviderRequest) => Promise<AuthenticationSettings>;
@@ -106,7 +111,8 @@ export function createSettingsContract(client: AdminApiClient): SettingsContract
     getEmailSettings: () => client.get<EmailSettings>('/api/admin/email-settings'),
     saveEmailSettings: (settings, password) => client.put<EmailSettings>('/api/admin/email-settings', { settings, password }),
     sendTestEmail: (revision, recipient) => client.post<void>('/api/admin/email-settings/test', { revision, recipient }),
-    getIdentityHealth: () => client.get<IdentityHealthReport>('/api/admin/identity-health'),
+    getIdentityHealth: (credentialPage, grantPage, credentialStatus) =>
+      client.get<IdentityHealthReport>('/api/admin/identity-health', { credentialPage, grantPage, credentialStatus }),
     getAuthenticationSettings: () => client.get<AuthenticationSettings>('/api/admin/authentication-settings'),
     getAuthenticationProviders: () => client.get<AuthenticationProvider[]>('/api/admin/authentication-settings/providers'),
     setDefaultProvider: (data) => client.put<AuthenticationSettings>('/api/admin/authentication-settings/default-provider', data),

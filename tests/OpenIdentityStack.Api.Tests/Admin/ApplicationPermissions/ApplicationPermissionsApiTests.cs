@@ -421,7 +421,32 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : Adm
         json["error"]!.GetValue<string>().ShouldBe("PermissionManifest.InvalidJson");
     }
 
-    private async Task<Guid> CreateApplicationAsync(string applicationIdentifier)
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ListApplications_GroupOwnerNameRequiresGroupRead(bool canReadGroups)
+    {
+        string identifier = $"orders-{Guid.NewGuid():N}"[..20];
+        string ownerName = $"Platform {identifier}";
+        using HttpResponseMessage create = await this.SendRequestAsync(
+            HttpMethod.Post, "/api/admin/groups", new { name = ownerName, description = "Owner group" });
+        create.StatusCode.ShouldBe(HttpStatusCode.Created);
+        JsonNode group = await ReadJsonAsync(create);
+        await this.CreateApplicationAsync(identifier, group["id"]!.GetValue<string>());
+
+        using HttpClient reader = await this.Fixture.CreateAuthenticatedClientAsync(
+            Guid.NewGuid().ToString(),
+            Guid.NewGuid().ToString(),
+            administrativePermissions: [Permissions.ApplicationPermissions.Read, canReadGroups ? Permissions.Groups.Read : Permissions.Users.Read]);
+        using HttpResponseMessage response = await reader.GetAsync($"/api/admin/application-permissions/applications?search={identifier}");
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        JsonNode listing = await ReadJsonAsync(response);
+        JsonNode owner = listing["items"]!.AsArray().Single()!;
+        owner["ownerType"]!.GetValue<string>().ShouldBe("Group");
+        owner["ownerDisplayName"]?.GetValue<string>().ShouldBe(canReadGroups ? ownerName : null);
+    }
+
+    private async Task<Guid> CreateApplicationAsync(string applicationIdentifier, string? groupId = null)
     {
         HttpResponseMessage response = await this.SendRequestAsync(
             HttpMethod.Post,
@@ -444,8 +469,8 @@ public sealed class ApplicationPermissionsApiTests(AppHostFixture fixture) : Adm
                         new { Key = "order:cancel", DisplayName = "Cancel orders", Description = (string?)null, Category = (string?)null },
                     },
                 },
-                OwnerId = this.ActorId.ToString(),
-                OwnerType = "User",
+                OwnerId = groupId ?? this.ActorId.ToString(),
+                OwnerType = groupId is null ? "User" : "Group",
                 ManifestBaseUrl = (string?)null,
             });
 

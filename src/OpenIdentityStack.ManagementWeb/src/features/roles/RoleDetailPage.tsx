@@ -1,45 +1,47 @@
+import { ApprovalFreshness } from '@/components/ApprovalFreshness';
 import { DetailPlaceholder } from '@/components/Loading';
-import { ActionIcon, Button, Group, Select, Stack, Tabs, Text, TextInput, Textarea } from '@mantine/core';
+import { Button, Group, Select, Stack, Tabs, Text, TextInput, Textarea } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Navigate, useParams } from 'react-router';
+import { useSectionTab } from '@/lib/use-section-tab';
+import { UnsavedChanges } from '@/components/UnsavedChanges';
 import type { Role } from '@openidentitystack/admin-api-client';
-import { ChangeImpactButton } from '@/components/ChangeImpactButton';
+import { ChangeImpactButton, RemovalReview } from '@/components/ChangeImpactButton';
 import { Icon } from '@/components/Icon';
 import { ConfirmModal } from '@/components/ConfirmModal';
-import { BackLink, DetailHeader, ErrorState, MetaStrip, SectionCard } from '@/components/primitives';
+import { BackLink, DetailError, DetailHeader, MetaStrip, SectionCard } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { rolesDelete, rolesWrite } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
+import { roleLabel } from '@/lib/roles';
 import { useSyncedForm } from '@/lib/use-synced-form';
-
-type PermissionEntry = { action: string; key: string };
+import { FormConflict } from '@/components/FormConflict';
+import { PermissionLabel } from './PermissionList';
+import { usePermissionCatalog } from './use-permission-catalog';
 
 /** Group permission strings by their resource family, keeping the original key. */
-function groupPermissions(permissions: string[]): Array<{ family: string; items: PermissionEntry[] }> {
-  const byFamily = new Map<string, PermissionEntry[]>();
-  for (let i = 0; i < permissions.length; i++) {
-    const permission = permissions[i];
-    const colon = permission.indexOf(':');
-    const family = colon === -1 ? permission : permission.slice(0, colon);
-    const action = colon === -1 ? '*' : permission.slice(colon + 1);
+function groupPermissions(permissions: string[]) {
+  const byFamily = new Map<string, string[]>();
+  for (const permission of permissions) {
+    const family = permission.split(':', 1)[0];
     let items = byFamily.get(family);
     if (!items) {
       items = [];
       byFamily.set(family, items);
     }
-    items.push({ action, key: permission });
+    items.push(permission);
   }
   return Array.from(byFamily, ([family, items]) => ({ family, items }));
 }
 
 export function RoleDetailPage() {
   const { roleId = '' } = useParams();
-  const navigate = useNavigate();
+  const section = useSectionTab('permissions', 'settings');
   const auth = useAuth();
 
   const roleQuery = useQuery({ queryKey: ['role', roleId], queryFn: () => api.roles.getRole(roleId) });
@@ -48,7 +50,8 @@ export function RoleDetailPage() {
     return <DetailPlaceholder title="Platform permissions" meta={2} tabs={2} rows={4} />;
   }
   if (roleQuery.isError || !roleQuery.data) {
-    return <ErrorState message={getApiErrorMessage(roleQuery.error)} />;
+    return <DetailError title="Role details" back="Back to roles" to="/roles"
+      message={getApiErrorMessage(roleQuery.error)} onRetry={() => void roleQuery.refetch()} />;
   }
 
   const role = roleQuery.data;
@@ -61,7 +64,8 @@ export function RoleDetailPage() {
       <DetailHeader
         icon="shield"
         title={role.displayName}
-        description={role.description ?? role.name}
+        tabLabel={`${roleLabel(role)} · Role`}
+        description={role.description && role.description !== role.name ? `${role.name} · ${role.description}` : role.name}
       />
 
       <MetaStrip
@@ -71,7 +75,7 @@ export function RoleDetailPage() {
         ]}
       />
 
-      <Tabs defaultValue="permissions" color="blue" keepMounted={false}>
+      <Tabs key={role.id} {...section} color="blue" keepMounted={false} keepMountedMode="display-none">
         <Tabs.List mb="lg">
           <Tabs.Tab value="permissions">Permissions ({role.permissions.length})</Tabs.Tab>
           <Tabs.Tab value="settings">Settings</Tabs.Tab>
@@ -81,8 +85,8 @@ export function RoleDetailPage() {
           <RolePermissions role={role} canEdit={canWrite} />
         </Tabs.Panel>
 
-        <Tabs.Panel value="settings">
-          <RoleSettings role={role} canWrite={canWrite} canDelete={canDelete} onDeleted={() => navigate('/roles')} />
+        <Tabs.Panel value="settings" keepMounted>
+          <RoleSettings role={role} canWrite={canWrite} canDelete={canDelete} />
         </Tabs.Panel>
       </Tabs>
     </div>
@@ -94,17 +98,13 @@ const isWildcardPermission = (permission: string) => permission === '*' || permi
 function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
   const queryClient = useQueryClient();
   const [permToAdd, setPermToAdd] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   // A wildcard grant is broad and irreversible at a click; hold it for explicit confirmation
   // before saving (which is what acknowledges the wildcard to the API).
   const [pendingWildcard, setPendingWildcard] = useState<string | null>(null);
   const families = useMemo(() => groupPermissions(role.permissions), [role.permissions]);
 
-  const catalogQuery = useQuery({
-    queryKey: ['permission-catalog'],
-    queryFn: () => api.roles.getPlatformPermissionCatalog(),
-    enabled: canEdit,
-    staleTime: 5 * 60_000,
-  });
+  const catalogQuery = usePermissionCatalog(canEdit || role.permissions.length > 0);
 
   const save = useMutation({
     mutationFn: (permissions: string[]) =>
@@ -118,6 +118,7 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
       notifications.show({ message: 'Permissions updated', color: 'green' });
       setPermToAdd(null);
       setPendingWildcard(null);
+      setRemoving(null);
       void queryClient.invalidateQueries({ queryKey: ['role', role.id] });
       void queryClient.invalidateQueries({ queryKey: ['roles'] });
     },
@@ -138,34 +139,43 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
       .filter((item) => item.assignable && !assignedPermissions.has(item.permission))
       .map((item) => ({ value: item.permission, label: `${item.permission} — ${item.displayName}` }));
   }, [catalogQuery.data?.items, role.permissions]);
+  const selected = assignable.find(item => item.value === permToAdd)?.value;
 
   return (
     <SectionCard
       title="Platform permissions"
       right={
-        canEdit ? (
-          <Group gap="xs">
+        catalogQuery.isError ? <Group gap="xs">
+            <Text size="sm" c="red" role="alert">Could not load the permission catalog.</Text>
+            <Button mih={44} variant="default" loading={catalogQuery.isFetching} onClick={() => void catalogQuery.refetch()}>Retry</Button>
+          </Group>
+          : !canEdit ? null : catalogQuery.isLoading ? <Text size="sm" role="status">Loading permission catalog…</Text>
+          : !assignable.length ? <Text size="sm" c="dimmed">No more permissions available to add.</Text>
+          : <Group gap="xs" maw="100%">
             <Select
+              aria-label="Permission to add"
               placeholder="Add a permission"
               searchable
               w={260}
+              maw="100%"
               data={assignable}
-              value={permToAdd}
+              value={selected ?? null}
               onChange={setPermToAdd}
-              nothingFoundMessage="No assignable permissions"
+              nothingFoundMessage="No permissions match your search"
             />
-            {permToAdd && <ChangeImpactButton subjectId={role.id} change="add-permission" target={permToAdd} label={permToAdd} />}
+            {selected && <ChangeImpactButton subjectId={role.id} change="add-permission" target={selected} label={selected} />}
             <Button
-              disabled={!permToAdd}
+              mih={44}
+              disabled={!selected}
               loading={save.isPending}
-              onClick={() => permToAdd && addPermission(permToAdd)}
+              onClick={() => selected && addPermission(selected)}
             >
               Add
             </Button>
           </Group>
-        ) : undefined
       }
     >
+      {canEdit && <ApprovalFreshness />}
       {families.length === 0 ? (
         <Text c="dimmed" size="sm">
           This role grants no permissions.
@@ -173,31 +183,37 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
       ) : (
         <Stack gap="md">
           {families.map((family) => (
-            <Group key={family.family} align="center" gap="md" wrap="nowrap">
-              <Text className="mw-mono" fw={600} size="sm" style={{ width: 160, flexShrink: 0 }}>
+            <Group key={family.family} align="flex-start" gap="sm" style={{ overflowWrap: 'anywhere' }}>
+              <Text className="mw-mono" fw={600} size="sm" style={{ flex: '0 1 160px' }}>
                 {family.family}
               </Text>
-              <Group gap={6}>
-                {family.items.map((item) => (
-                  <Group key={item.key} gap={4}>
-                    <Text size="sm">{item.action}</Text>
-                    {canEdit && (
-                      <ActionIcon aria-label={`Remove ${item.key}`} color="gray" size="xs" variant="subtle"
-                        onClick={() => save.mutate(role.permissions.filter((permission) => permission !== item.key))}>
-                        <Icon name="x" size={11} />
-                      </ActionIcon>
-                    )}
-                    {canEdit && <ChangeImpactButton subjectId={role.id} change="remove-permission" target={item.key} label={item.key} />}
+              <Stack gap={6} style={{ flex: '1 1 320px', minWidth: 0 }}>
+                {family.items.map((permission) => (
+                  <Group key={permission} gap="xs" justify="space-between">
+                    <PermissionLabel permission={permission} loading={catalogQuery.isLoading}
+                      label={catalogQuery.data?.items.find(i => i.permission === permission)?.displayName} />
+                    {canEdit && <Group gap="xs">
+                      <ChangeImpactButton subjectId={role.id} change="remove-permission" target={permission} label={permission} />
+                      <Button aria-label={`Remove ${permission}`} color="red" mih={44} variant="subtle"
+                        disabled={save.isPending} onClick={() => setRemoving(permission)}>Remove</Button>
+                    </Group>}
                   </Group>
                 ))}
-              </Group>
+              </Stack>
             </Group>
           ))}
         </Stack>
       )}
 
+      {canEdit && removing && role.permissions.includes(removing) && <RemovalReview
+        message={`Remove ${removing} from ${roleLabel(role)}? Members who rely on this role for that permission will lose that access.`}
+        impact={{ subjectId: role.id, change: 'remove-permission', target: removing, label: removing }}
+        loading={save.isPending}
+        onConfirm={() => save.mutate(role.permissions.filter(permission => permission !== removing))}
+        onClose={() => setRemoving(null)}
+      />}
       <ConfirmModal
-        opened={pendingWildcard !== null}
+        opened={canEdit && catalogQuery.isSuccess && selected === pendingWildcard}
         title="Grant a wildcard permission?"
         message={`"${pendingWildcard ?? ''}" grants every action in its scope. This is a broad, high-impact grant — confirm you intend to acknowledge it for this role.`}
         confirmLabel="Grant wildcard"
@@ -210,11 +226,10 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
   );
 }
 
-function RoleSettings({ role, canWrite, canDelete, onDeleted }: {
+function RoleSettings({ role, canWrite, canDelete }: {
   role: Role;
   canWrite: boolean;
   canDelete: boolean;
-  onDeleted: () => void;
 }) {
   const queryClient = useQueryClient();
   const [confirmDeleteOpened, confirmDeleteControls] = useDisclosure(false);
@@ -223,7 +238,7 @@ function RoleSettings({ role, canWrite, canDelete, onDeleted }: {
     validate: { displayName: (value) => (value.trim() ? null : 'Required') },
   });
 
-  useSyncedForm(form, { displayName: role.displayName, description: role.description ?? '' }, role.id);
+  const conflict = useSyncedForm(form, { displayName: role.displayName, description: role.description ?? '' }, role.id);
 
   const save = useMutation({
     mutationFn: (values: typeof form.values) =>
@@ -233,7 +248,8 @@ function RoleSettings({ role, canWrite, canDelete, onDeleted }: {
         permissions: role.permissions,
         acknowledgeWildcardGrant: false,
       }),
-    onSuccess: () => {
+    onSuccess: (_, values) => {
+      form.resetDirty(values);
       notifications.show({ message: 'Role updated', color: 'green' });
       void queryClient.invalidateQueries({ queryKey: ['role', role.id] });
       void queryClient.invalidateQueries({ queryKey: ['roles'] });
@@ -246,21 +262,24 @@ function RoleSettings({ role, canWrite, canDelete, onDeleted }: {
     onSuccess: () => {
       notifications.show({ message: 'Role deleted', color: 'green' });
       void queryClient.invalidateQueries({ queryKey: ['roles'] });
-      onDeleted();
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
 
+  if (remove.isSuccess) return <Navigate to="/roles" replace />;
   return (
     <Stack gap="lg">
+      {canWrite && form.isDirty() && <UnsavedChanges subject="role" />}
+      {canWrite && <ApprovalFreshness />}
       <SectionCard title="General">
-        <form onSubmit={form.onSubmit((values) => save.mutate(values))}>
+        <form onSubmit={form.onSubmit((values) => { if (canWrite && !conflict) save.mutate(values); })}>
           <Stack gap="md">
+            <FormConflict conflict={conflict} />
             <TextInput label="Display name" disabled={!canWrite} {...form.getInputProps('displayName')} />
             <Textarea label="Description" autosize minRows={2} disabled={!canWrite} {...form.getInputProps('description')} />
             {canWrite && (
               <Group justify="flex-end">
-                <Button type="submit" loading={save.isPending} disabled={!form.isDirty()}>
+                <Button type="submit" loading={save.isPending} disabled={!form.isDirty() || !!conflict}>
                   Save changes
                 </Button>
               </Group>
@@ -285,7 +304,7 @@ function RoleSettings({ role, canWrite, canDelete, onDeleted }: {
       <ConfirmModal
         opened={canDelete && confirmDeleteOpened}
         title="Delete role"
-        message={`Permanently delete ${role.displayName}? This cannot be undone.`}
+        message={`Permanently delete ${roleLabel(role)}? This cannot be undone.`}
         confirmLabel="Delete role"
         loading={remove.isPending}
         onConfirm={() => remove.mutate()}

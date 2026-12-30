@@ -101,7 +101,7 @@ public sealed partial class MyAccountTests
         string login = await ChallengeAsync(client, this.password);
         const string factor = "/Account/Authenticator/Verify";
         (await PostAsync(client, factor, login, ("code", Code(key, 0)))).StatusCode.ShouldBe(HttpStatusCode.Redirect);
-        using HttpResponseMessage codes = await PostAsync(client, "/Account/Authenticator", await client.GetStringAsync("/Account/Authenticator"),
+        using HttpResponseMessage codes = await PostAsync(client, "/Account/Authenticator", await client.GetStringAsync("/Account/Authenticator?operation=codes"),
             ("operation", "codes"), ("password", this.password));
         codes.StatusCode.ShouldBe(HttpStatusCode.OK);
 
@@ -145,6 +145,13 @@ public sealed partial class MyAccountTests
         foreach (bool verified in new[] { false, true })
         {
             string html = await this.StartAsync(browser, owner);
+            html.ShouldContain("Complete setup by <time");
+            html.ShouldContain("role=\"timer\"");
+            html.ShouldContain("aria-live=\"polite\"");
+            html.ShouldContain("reopen your invitation");
+            html.ShouldContain("administrator for a new one");
+            html.ShouldContain("href=\"/Account/Login\">Back to sign-in");
+            html.ShouldMatch("data-remaining-ms=\"[1-9][0-9]{0,5}\"");
             string options = Regex.Match(html, "data-creation-options=\"([^\"]+)\"", RegexOptions.None, TimeSpan.FromSeconds(1)).Groups[1].Value;
             using var creation = JsonDocument.Parse(WebUtility.HtmlDecode(options));
             handle = creation.RootElement.GetProperty("user").GetProperty("id").GetString()!;

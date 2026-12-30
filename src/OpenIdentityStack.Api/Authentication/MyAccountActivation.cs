@@ -48,14 +48,17 @@ public sealed partial class MyAccountController
             this.ViewData["Invitation"] = true;
             prompt = this.View("~/Views/Account/VerifyFactor.cshtml", AuthenticatorSetup.Create(user, key));
         }
-        await this.Factors.BeginAsync(this.HttpContext, user.Id, user.SecurityVersion, LocalFactors.Invitation,
+        long expires = await this.Factors.BeginAsync(this.HttpContext, user.Id, user.SecurityVersion, LocalFactors.Invitation,
             JsonSerializer.Serialize(new PendingActivation(action.Revision, hash, requirement, proof)), ct);
+        var deadline = DateTimeOffset.FromUnixTimeSeconds(Math.Min(expires, action.ExpiresAt));
+        this.ViewData["SetupExpiresAt"] = deadline;
+        this.ViewData["SetupRemainingMs"] = (long)(deadline - this.clock.UtcNow).TotalMilliseconds;
         return prompt;
     }
 
     [AllowAnonymous, HttpPost("Activate/Verify"), EnableRateLimiting("InteractiveLogin"), RequestSizeLimit(131072)]
     public async Task<IActionResult> VerifyActivation([FromForm] string? code, [FromForm] string? credential,
-        [FromForm] string? operation, CancellationToken ct)
+        [FromForm] string? operation, [FromForm] string? deviceName, CancellationToken ct)
     {
         (User Account, LocalChallenge Pending, string State)? pending = await this.Factors.ConsumeAsync(this.HttpContext, ct, invitation: true);
         if (pending is null) { return await this.DeniedAsync(null, "Account.Activation", invalidLink); }
@@ -88,6 +91,7 @@ public sealed partial class MyAccountController
                 });
             if (registration.Succeeded && registration.Passkey.IsUserVerified && registration.UserEntity.Id == user.Id.Value.ToString())
             {
+                registration.Passkey.Name = AccountPasskeys.DeviceName(deviceName);
                 return await this.ActivateAsync(user, action, state.Hash, registration.Passkey, ct);
             }
         }

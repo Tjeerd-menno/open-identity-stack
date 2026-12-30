@@ -63,8 +63,11 @@ internal static class Browser
         await orders.GetByText("read 401").WaitForAsync();
         await orders.GetByText("denied").WaitForAsync();
         await page.GetByText("Sign out", new() { Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Heading, new() { Name = "Sign out?", Exact = true }).WaitForAsync();
+        Task returnToApp = page.WaitForURLAsync(origin + "*", new() { WaitUntil = WaitUntilState.Commit });
         await page.Locator("button[type=submit]").ClickAsync();
-        await page.WaitForURLAsync(origin + "*");
+        await returnToApp;
+        await page.GetByText("Sign in", new() { Exact = true }).WaitForAsync();
         await ExpectAsync(reportsBearer, "read", 401);
         Console.WriteLine("Next request denied after grant withdrawal and session logout.");
     }

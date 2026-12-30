@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
+using OpenIdentityStack.Api.Authorization;
 using OpenIdentityStack.Api.Common;
 using OpenIddict.Validation.AspNetCore;
 using OpenIdentityStack.Application.Authorization;
@@ -55,6 +56,9 @@ internal static class SessionsApi
 
     private static async Task<IResult> ListSessions(
         [FromServices] IListSessionsQueryHandler listSessionsQueryHandler,
+        AdministrativeRequestAuthorization authorization,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         [FromQuery] Guid? userId = null,
@@ -67,14 +71,16 @@ internal static class SessionsApi
             statusFilter = parsed;
         }
 
+        IReadOnlyList<string> permissions = await authorization.EvaluateAsync(user);
         var query = new ListSessionsQuery(
             page,
             pageSize,
             userId.HasValue ? new UserId(userId.Value) : null,
             statusFilter,
-            search);
+            search,
+            IncludeOwners: permissions.Any(value => Permissions.Matches(value, Permissions.Users.Read)));
 
-        Result<ListSessionsResult> result = await listSessionsQueryHandler.ExecuteAsync(query);
+        Result<ListSessionsResult> result = await listSessionsQueryHandler.ExecuteAsync(query, cancellationToken);
 
         if (result.IsFailure)
         {
@@ -91,7 +97,9 @@ internal static class SessionsApi
                 s.ClientCount,
                 s.LastActivityAt,
                 s.ExpiresAt,
-                s.CreatedAt)).ToList(),
+                s.CreatedAt,
+                s.UserDisplayName,
+                s.UserEmail)).ToList(),
             result.Value.TotalCount,
             result.Value.Page,
             result.Value.PageSize,
@@ -102,11 +110,14 @@ internal static class SessionsApi
 
     private static async Task<IResult> GetSession(
         [FromServices] IGetSessionQueryHandler getSessionQueryHandler,
+        AdministrativeRequestAuthorization authorization,
+        ClaimsPrincipal user,
         Guid id,
         CancellationToken cancellationToken)
     {
+        IReadOnlyList<string> permissions = await authorization.EvaluateAsync(user);
         GetSessionResult? session = await getSessionQueryHandler.HandleAsync(
-            new GetSessionQuery(new SessionId(id)),
+            new GetSessionQuery(new SessionId(id), IncludeApplications: permissions.Any(value => Permissions.Matches(value, Permissions.Applications.Read))),
             cancellationToken);
         if (session is null)
         {
@@ -122,7 +133,8 @@ internal static class SessionsApi
             session.ClientCount,
             session.LastActivityAt,
             session.ExpiresAt,
-            session.CreatedAt);
+            session.CreatedAt,
+            Applications: session.Applications);
 
         return TypedResults.Ok(response);
     }

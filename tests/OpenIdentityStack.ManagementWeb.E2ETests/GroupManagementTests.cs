@@ -72,9 +72,18 @@ public sealed class GroupManagementTests : ManagementWebPageTest
         await Page.GetByRole(AriaRole.Button, new() { Name = "Add members", Exact = true }).ClickAsync();
 
         ILocator dialog = Page.GetByRole(AriaRole.Dialog);
-        await dialog.GetByPlaceholder("Search users…").FillAsync(_candidateName);
+        await dialog.GetByRole(AriaRole.Textbox, new() { Name = "Search users" }).FillAsync(_memberName);
+        await Assertions.Expect(dialog.GetByRole(AriaRole.Checkbox, new() { Name = $"Already a member {_memberName}" })).ToBeDisabledAsync();
+        await dialog.GetByRole(AriaRole.Textbox, new() { Name = "Search users" }).FillAsync(_candidateName);
         await dialog.GetByText(_candidateName).WaitForAsync();
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Add", Exact = true }).First.ClickAsync();
+        ILocator candidate = dialog.GetByRole(AriaRole.Checkbox, new() { Name = $"Add {_candidateName}" });
+        await candidate.ClickAsync();
+        (await candidate.IsCheckedAsync()).ShouldBeTrue();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Review (1)", Exact = true }).ClickAsync();
+        await Assertions.Expect(dialog.GetByText("These users will receive access granted through this group.")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(candidate).ToBeFocusedAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Add member", Exact = true }).ClickAsync();
 
         ILocator toast = Page.GetByText(new Regex("Member added", RegexOptions.IgnoreCase));
         await toast.WaitForAsync();
@@ -91,6 +100,10 @@ public sealed class GroupManagementTests : ManagementWebPageTest
         ILocator row = Page.Locator("tbody tr", new() { Has = Page.GetByText(_memberName) }).First;
         await row.GetByRole(AriaRole.Button, new() { Name = "Row actions" }).ClickAsync();
         await Page.GetByRole(AriaRole.Menuitem, new() { Name = "Remove from group", Exact = true }).ClickAsync();
+        ILocator review = Page.GetByRole(AriaRole.Dialog);
+        await Assertions.Expect(review).ToContainTextAsync(_memberName);
+        await Assertions.Expect(review).ToContainTextAsync(_groupName);
+        await review.GetByRole(AriaRole.Button, new() { Name = "Remove member", Exact = true }).ClickAsync();
 
         await ExpectTextAsync("Member removed");
     }
@@ -116,7 +129,7 @@ public sealed class GroupManagementTests : ManagementWebPageTest
 
         ILocator dialog = Page.GetByRole(AriaRole.Dialog);
         await dialog.GetByPlaceholder("Select a role").ClickAsync();
-        await Page.GetByRole(AriaRole.Option, new() { Name = roleName, Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Option, new() { Name = $"{roleName} (mapping-role-{Unique})", Exact = true }).ClickAsync();
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Add mapping", Exact = true }).ClickAsync();
 
         ILocator toast = Page.GetByText(new Regex("Mapping added", RegexOptions.IgnoreCase));
@@ -140,6 +153,7 @@ public sealed class GroupManagementTests : ManagementWebPageTest
         await Page.GetByText(mappingValue, new() { Exact = true }).WaitForAsync();
 
         await Page.GetByRole(AriaRole.Button, new() { Name = "Remove", Exact = true }).First.ClickAsync();
+        await Page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Remove mapping", Exact = true }).ClickAsync();
         await Page.GetByText(new Regex("Mapping removed", RegexOptions.IgnoreCase)).WaitForAsync();
         ILocator removedMapping = Page.GetByText(mappingValue, new() { Exact = true });
         await removedMapping.WaitForAsync(new() { State = WaitForSelectorState.Detached });

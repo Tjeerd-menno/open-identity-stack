@@ -362,9 +362,10 @@ public partial class AccountController : Controller
     [ValidateAntiForgeryToken]
     [EnableRateLimiting("InteractiveLogin")]
     
-    public async Task<IActionResult> Login(LoginViewModel model, string? returnUrl = null)
+    public async Task<IActionResult> Login(LoginViewModel model, string? returnUrl = null, bool fresh = false)
     {
         this.ViewData["ReturnUrl"] = returnUrl;
+        this.ViewData["Fresh"] = fresh;
 
         if (!this.ModelState.IsValid)
         {
@@ -403,7 +404,7 @@ public partial class AccountController : Controller
 
     private async Task<IActionResult> CompleteLocalLoginAsync(ValidateUserCredentialsResult account, LoginViewModel? model,
         string? returnUrl, string? emergencyProof = null, EmergencySignInContext? emergency = null,
-        string method = "password", DateTimeOffset? primaryTime = null)
+        string method = "password", DateTimeOffset? primaryTime = null, string? signInPasskey = null)
     {
         DateTimeOffset authenticationTime = primaryTime ?? this.administrativeMfa.Now;
         if (emergencyProof is not null && account.UserId.Value == emergency?.DesignatedUserId) { method = "emergency"; }
@@ -465,6 +466,7 @@ public partial class AccountController : Controller
             IssuedUtc = authenticationTime,
             ExpiresUtc = DateTimeOffset.UtcNow.AddHours(model?.RememberMe == true ? 24 : 1)
         };
+        if (signInPasskey is not null) { authProperties.SetString(signInPasskeyProperty, signInPasskey); }
 
         await this.HttpContext.SignInAsync("Cookies", claimsPrincipal, authProperties);
         this.AppendSessionMonitoringCookie(

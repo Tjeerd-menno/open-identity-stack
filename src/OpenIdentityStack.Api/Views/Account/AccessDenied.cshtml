@@ -3,16 +3,12 @@
     Layout = "~/Views/Shared/_Layout.cshtml";
 }
 
-<div class="container">
-    <div class="logo">
-        <h1>Access Denied</h1>
+<main class="container">
+    <h1>Access denied</h1>
+    <p>This account does not have permission to open this page. Ask your organization’s administrator to review your access.</p>
+    <p>Using the wrong account? Switching signs you out in this browser.</p>
+    <div class="decision">
+        <a class="btn-primary" href="@Url.Action("Login","Account",new { fresh = true, returnUrl = Url.Action("Home","MyAccount") })">Switch account</a>
+        <a class="btn-secondary" href="/">Return home</a>
     </div>
-    
-    <p style="text-align: center; color: #666;">
-        You do not have permission to access this resource.
-    </p>
-    
-    <div style="text-align: center; margin-top: 20px;">
-        <a href="/" style="color: #0066cc; text-decoration: none;">Return to Home</a>
-    </div>
-</div>
+</main>

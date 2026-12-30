@@ -3,7 +3,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useDirectory } from '@/lib/useDirectory';
 import type {
   ApplicationListItem,
   ApplicationProfile,
@@ -24,6 +24,7 @@ import { applicationsDelete, applicationsWrite } from '@/lib/generated-permissio
 import { hasPermission } from '@/lib/permissions';
 import { formatRelativeTime } from '@/lib/format';
 import { PROFILE_LABELS } from './profile-labels';
+import { useApplicationStatus } from './use-application-status';
 
 const PROFILE_COLORS: Record<string, string> = {
   Web: 'blue',
@@ -36,17 +37,12 @@ const PROFILE_COLORS: Record<string, string> = {
 
 export function ApplicationsPage() {
   const auth = useAuth();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const canWrite = hasPermission(auth.permissions, applicationsWrite);
   // Deletion is authorized with applications:delete, independent of applications:write.
   const canDelete = hasPermission(auth.permissions, applicationsDelete);
-  const [search, setSearch] = useState('');
-  const [profile, setProfile] = useState('All');
-  const [status, setStatus] = useState('All');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
-  const changePageSize = (size: number) => { setPageSize(size); setPage(1); };
+  const { search, setSearch, status, setStatus, profile, setProfile, page, setPage, pageSize,
+    changePageSize, focusRowKey, rowLink } = useDirectory();
   const [pendingDelete, setPendingDelete] = useState<ApplicationListItem | null>(null);
   const [createOpened, createControls] = useDisclosure(false);
 
@@ -63,15 +59,7 @@ export function ApplicationsPage() {
     placeholderData: keepPreviousData,
   });
 
-  const toggle = useMutation({
-    mutationFn: (app: ApplicationListItem) =>
-      app.status === 'Disabled' ? api.applications.enableApplication(app.id) : api.applications.disableApplication(app.id),
-    onSuccess: () => {
-      notifications.show({ message: 'Application updated', color: 'green' });
-      void queryClient.invalidateQueries({ queryKey: ['applications'] });
-    },
-    onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
-  });
+  const toggle = useApplicationStatus();
 
   const remove = useMutation({
     mutationFn: (app: ApplicationListItem) => api.applications.deleteApplication(app.id),
@@ -96,10 +84,10 @@ export function ApplicationsPage() {
             <Icon name={app.allowedGrantTypes.includes('client_credentials') ? 'server' : 'app-window'} size={18} />
           </ThemeIcon>
           <Box style={{ minWidth: 0 }}>
-            <Text fw={600} size="sm" truncate>
+            <Text fw={600} size="sm">
               {app.displayName}
             </Text>
-            <Text c="dimmed" className="mw-mono" size="xs" truncate>
+            <Text c="dimmed" className="mw-mono" size="xs">
               {app.clientId}
             </Text>
           </Box>
@@ -127,12 +115,14 @@ export function ApplicationsPage() {
       width: 48,
       render: (app) => (
         <RowMenu
+          label={`Row actions for ${app.clientId}`}
+          subject={app.clientId}
           items={[
             {
               label: app.status === 'Disabled' ? 'Enable' : 'Disable',
               icon: 'ban',
-              disabled: !canWrite,
-              onClick: () => toggle.mutate(app),
+              disabled: !canWrite || toggle.isPending,
+              onClick: () => toggle.request(app),
             },
             { separator: true },
             { label: 'Delete application', icon: 'trash-2', danger: true, disabled: !canDelete, onClick: () => setPendingDelete(app) },
@@ -144,18 +134,7 @@ export function ApplicationsPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Applications"
-        actions={
-          <Group gap="sm">
-            <Button component="a" variant="default" href={`${getOidcAuthority().replace(/\/$/, '')}/playground`}
-              target="_blank" rel="noopener noreferrer">OIDC Playground</Button>
-            {canWrite && <Button leftSection={<Icon name="plus" size={16} />} onClick={createControls.open}>
-              Create application
-            </Button>}
-          </Group>
-        }
-      />
+      <PageHeader title="Applications" />
 
       <FilterToolbar
         noun="applications"
@@ -166,7 +145,8 @@ export function ApplicationsPage() {
             key: 'profile',
             label: 'Profile',
             value: profile,
-            options: ['All', 'Web', 'SinglePage', 'Native', 'MachineToMachine', 'Device', 'Custom'],
+            options: ['All', ...Object.keys(PROFILE_LABELS)],
+            labels: PROFILE_LABELS,
             onChange: (value) => { setProfile(value); resetPage(); },
           },
           {
@@ -181,21 +161,29 @@ export function ApplicationsPage() {
         onRows={changePageSize}
         count={query.data?.totalCount}
       />
+      <Group gap="xs" mb="md">
+        {canWrite && <Button leftSection={<Icon name="plus" size={16} />} onClick={createControls.open}>
+          Create application
+        </Button>}
+        <Button component="a" variant="default" href={`${getOidcAuthority().replace(/\/$/, '')}/playground`}
+          target="_blank" rel="noopener noreferrer">OIDC Playground</Button>
+      </Group>
 
       <PagedTable
         query={query}
         page={page}
         pageSize={pageSize}
         onPageChange={setPage}
-        onPageSizeChange={changePageSize}
         columns={columns}
         rowLabel={(app) => `Open ${app.displayName}`}
-        onRowClick={(app) => navigate(`/applications/${app.id}`)}
+        focusRowKey={focusRowKey}
+        rowLink={rowLink}
         emptyIcon="app-window"
         emptyTitle="No applications"
       />
 
       {createOpened && <CreateApplicationModal onClose={createControls.close} />}
+      {canWrite && <ConfirmModal {...toggle.confirmDisable} />}
       <ConfirmModal
         opened={pendingDelete !== null}
         title="Delete application"

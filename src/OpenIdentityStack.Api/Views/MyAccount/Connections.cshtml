@@ -2,6 +2,8 @@
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["Title"] = "Connected identities";
+    var provider = Context.Request.Query["provider"].ToString();
+    var prefilled = !string.IsNullOrWhiteSpace(provider);
 }
 <main class="container">
     <a href="@Url.Action("Home")">My Account</a>
@@ -9,29 +11,50 @@
     @if (Model.Items.Length == 0) { <p>No connected providers.</p> }
     @foreach (var link in Model.Items)
     {
-        <h2>@link.Name</h2>
+        <h2><bdi>@link.Name</bdi></h2>
         @if (!link.Removable) { <p>@(link.Quarantined ? "Quarantined" : "Managed by provider")</p> }
         else if (Model.Fresh)
         {
             <form method="post" action="@Url.Action("Disconnect")">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="provider" value="@link.Provider" />
-                <label><input type="checkbox" name="confirm" value="true" required /> Disconnect @link.Name and end all sessions</label>
-                <button type="submit">Disconnect</button>
+                <label class="form-check">
+                    <input type="checkbox" name="confirm" value="true" required />
+                    <span>Disconnect <bdi>@link.Name</bdi> and end all sessions</span>
+                </label>
+                <button type="submit" class="btn-secondary danger">Disconnect <bdi>@link.Name</bdi> and sign out everywhere</button>
             </form>
         }
     }
     @if (Model.Fresh)
     {
         <h2>Connect a provider</h2>
-        <form method="post" action="@Url.Action("StartLink")">
-            @Html.AntiForgeryToken()
-            <div class="form-group">
-                <label for="name">Provider name from your organization</label>
-                <input type="text" name="name" id="name" required />
-            </div>
-            <button type="submit" class="btn-primary">Sign in with provider</button>
-        </form>
+        @if (!prefilled)
+        {
+            <p>Open your organization’s connection link to fill in the provider name. Ask your administrator for a link if you don’t have one.</p>
+        }
+        <details open="@prefilled">
+            <summary>@(prefilled ? "Check the provider name" : "I have a provider name")</summary>
+            <form method="post" action="@Url.Action("StartLink")">
+                @Html.AntiForgeryToken()
+                <div class="form-group">
+                    @if (prefilled)
+                    {
+                        <p id="provider-help">This name came from the connection link. Check that you recognize the provider before signing in.</p>
+                    }
+                    else
+                    {
+                        <p id="provider-help">Ask your administrator for the exact provider name, such as <code>example-sso</code>.</p>
+                    }
+                    <label for="name">Provider name</label>
+                    <input type="text" name="name" id="name" value="@provider" required aria-describedby="provider-help" />
+                </div>
+                <button type="submit" class="btn-primary">Sign in with provider</button>
+            </form>
+        </details>
     }
-    <a href="@Url.Action("Login","Account",new { fresh = true, returnUrl = Url.Action("Connections") })">Sign in again before changing connections</a>
+    else
+    {
+        <a href="@Url.Action("Login","Account",new { fresh = true, returnUrl = Url.Action("Connections",new { provider }) })">Sign in again before changing connections</a>
+    }
 </main>

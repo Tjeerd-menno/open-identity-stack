@@ -69,7 +69,7 @@ public sealed class LogoutController : Controller
         }
         catch (AntiforgeryValidationException)
         {
-            return this.BadRequest();
+            return this.WantsHtml() ? this.LogoutResult(false) : this.BadRequest();
         }
 
         return await this.ProcessLogoutAsync(request, cancellationToken);
@@ -101,7 +101,7 @@ public sealed class LogoutController : Controller
                 return this.Redirect(AppendStateParameter(postLogoutRedirectUri, state));
             }
 
-            return this.Ok(new LogoutResponse(true, "No active session", postLogoutRedirectUri, []));
+            return this.WantsHtml() ? this.LogoutResult(true) : this.Ok(new LogoutResponse(true, "No active session", postLogoutRedirectUri, []));
         }
 
         // The initiating client is not resolved from 'id_token_hint'. Decoding the hint without
@@ -120,7 +120,7 @@ public sealed class LogoutController : Controller
 
         if (result.IsFailure)
         {
-            return this.BadRequest(new LogoutResponse(false, result.Error.Description, null, []));
+            return this.WantsHtml() ? this.LogoutResult(false) : this.BadRequest(new LogoutResponse(false, result.Error.Description, null, []));
         }
 
         if (result.Value.FrontChannelLogoutUrls.Count > 0)
@@ -153,7 +153,19 @@ public sealed class LogoutController : Controller
             return this.Redirect(AppendStateParameter(postLogoutRedirectUri, state));
         }
 
-        return this.Ok(new LogoutResponse(true, "Logout successful", postLogoutRedirectUri, []));
+        return this.WantsHtml() ? this.LogoutResult(true) : this.Ok(new LogoutResponse(true, "Logout successful", postLogoutRedirectUri, []));
+    }
+
+    private bool WantsHtml() => this.Request.GetTypedHeaders().Accept?
+        .Where(item => item.Quality != 0)
+        .OrderByDescending(item => item.Quality ?? 1)
+        .FirstOrDefault()?.MediaType.Equals("text/html", StringComparison.OrdinalIgnoreCase) == true;
+
+    private ViewResult LogoutResult(bool signedOut)
+    {
+        ViewResult view = this.View("~/Authentication/Views/LogoutResult.cshtml", signedOut);
+        view.StatusCode = signedOut ? StatusCodes.Status200OK : StatusCodes.Status400BadRequest;
+        return view;
     }
 
     private ViewResult RenderLogoutConfirmation(OpenIddictRequest request)

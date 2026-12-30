@@ -2,10 +2,13 @@
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["Title"] = "Account update";
+    bool signInFirst = Context.Response.StatusCode < 400 || User.Identity?.IsAuthenticated != true;
 }
 <main class="container">
     <h1>Account update</h1>
     <p role="alert">@Model</p>
-    <a href="@Url.Action("Home")">My Account</a>
-    <a href="@Url.Action("Login","Account",new { fresh = true, returnUrl = Url.Action("Home") })">Sign in again</a>
+    <div class="decision">
+        <a class="@(signInFirst ? "btn-secondary" : "btn-primary")" href="@Url.Action("Home")">My Account</a>
+        <a class="@(signInFirst ? "btn-primary" : "btn-secondary")" href="@Url.Action("Login","Account",new { fresh = true, returnUrl = Url.Action("Home") })">Sign in again</a>
+    </div>
 </main>

@@ -13,8 +13,17 @@ using OpenIdentityStack.Infrastructure.Persistence;
 
 namespace OpenIdentityStack.Api.Authentication;
 
-public sealed record AccessRequestPage(UserId UserId, string Email, Role[] Available, AccessHistory[] History);
-public sealed record AccessHistory(string Role, RoleAccessRequest Request);
+public sealed record AccessRequestPage(UserId UserId, string Email, Role[] Available, AccessHistory[] History)
+{
+    public Guid? SelectedRole { get; init; }
+    public int? Duration { get; init; } = 60;
+    public string? Justification { get; init; }
+}
+public sealed record AccessHistory(string Role, string RoleName, RoleAccessRequest Request)
+{
+    public bool IsGranted { get; init; }
+    public string Label => this.Role == this.RoleName ? this.Role : $"{this.Role} ({this.RoleName})";
+}
 
 public partial class AccountController
 {
@@ -45,13 +54,29 @@ public partial class AccountController
                 roleId.ToString(), "Role is not eligible for self-service access.", CancellationToken.None);
         }
 
-        if (!this.ModelState.IsValid || !available ||
-            durationMinutes is < 5 or > 1440 || string.IsNullOrWhiteSpace(justification) ||
-            justification.Length > 250 || justification.Any(char.IsControl))
+        if (!available)
         {
-            this.ModelState.AddModelError(string.Empty, "Choose an available role, 5 to 1440 minutes and a single-line justification of up to 250 characters.");
+            this.ModelState.AddModelError(nameof(roleId), "Choose an available role.");
+        }
+        bool parsedDuration = this.ModelState[nameof(durationMinutes)]?.Errors.Count == 0;
+        if (durationMinutes is < 5 or > 1440)
+        {
+            this.ModelState.AddModelError(nameof(durationMinutes), "Enter a duration between 5 and 1440 minutes.");
+        }
+        if (string.IsNullOrWhiteSpace(justification) || justification.Length > 250 || justification.Any(char.IsControl))
+        {
+            this.ModelState.AddModelError(nameof(justification), "Enter a single line of up to 250 characters.");
+            justification = null;
+        }
+        if (justification is null || !this.ModelState.IsValid)
+        {
             this.Response.StatusCode = 400;
-            return this.View(nameof(AccessRequests), page);
+            return this.View(nameof(AccessRequests), page with
+            {
+                SelectedRole = available ? roleId : null,
+                Duration = parsedDuration ? durationMinutes : null,
+                Justification = justification
+            });
         }
 
         var request = new RoleAccessRequest
@@ -80,22 +105,29 @@ public partial class AccountController
     {
         if (!Guid.TryParse(this.User.FindFirstValue(ClaimTypes.NameIdentifier), out Guid subject)) { return null; }
         var id = new UserId(subject);
-        string? email = await db.Users.Where(user => user.Id == id && user.Status == UserStatus.Active)
-            .Select(user => user.Email).SingleOrDefaultAsync(ct);
-        if (email is null) { return null; }
+        var account = await db.Users.Where(user => user.Id == id && user.Status == UserStatus.Active)
+            .Select(user => new { user.Email, user.ZoneInfo }).SingleOrDefaultAsync(ct);
+        if (account is null) { return null; }
+        this.ViewData["ZoneInfo"] = account.ZoneInfo;
         Result<IReadOnlyList<RoleDto>> effective = await roles.HandleAsync(id, ct);
         if (effective.IsFailure) { return null; }
 
         List<AccessHistory> history = await (from request in db.RoleAccessRequests.AsNoTracking()
                                              join role in db.Roles on request.RoleId equals role.Id
                                              where request.UserId == id
-                                             select new AccessHistory(role.DisplayName, request)).ToListAsync(ct);
+                                             select new AccessHistory(role.DisplayName, role.Name, request)).ToListAsync(ct);
+        // A decision stays in history even if an administrator revokes the grant early.
+        var grants = effective.Value.Where(role => role.IsActive && role.AssignedUntil is not null)
+            .Select(role => (role.Id, role.AssignedUntil?.ToUnixTimeSeconds())).ToHashSet();
         var excluded = effective.Value.Where(role => role.AssignedUntil is null).Select(role => role.Id).ToHashSet();
         excluded.UnionWith(history.Where(entry => entry.Request.Approved is null).Select(entry => entry.Request.RoleId.Value));
         List<Role> custom = await db.Roles.AsNoTracking().Where(role => role.IsActive && !role.IsSystemRole)
             .OrderBy(role => role.DisplayName).ToListAsync(ct);
-        return new AccessRequestPage(id, email, custom.Where(role => !excluded.Contains(role.Id.Value) &&
+        return new AccessRequestPage(id, account.Email, custom.Where(role => !excluded.Contains(role.Id.Value) &&
             !UnrestrictedGrantPolicy.IncludesAllPermissions(role.Permissions)).ToArray(),
-            history.OrderByDescending(item => item.Request.RequestedAt).ToArray());
+            history.OrderByDescending(item => item.Request.RequestedAt).Select(item => item with
+            {
+                IsGranted = grants.Contains((item.Request.RoleId.Value, item.Request.GrantedUntil))
+            }).ToArray());
     }
 }

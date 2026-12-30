@@ -5,10 +5,19 @@
 }
 <main class="container">
     <h1>Save your recovery codes</h1>
-    <p>Store these codes offline. Each works once after you enter your password. Your previous set no longer works.</p>
+    <p>Store these codes offline in a safe place. Each works once after you enter your password. Your previous set no longer works.</p>
+    <p>Use a private printer. Avoid shared devices and cloud storage.</p>
+    <button id="print-codes" class="btn-primary" type="button" hidden>Print recovery codes</button>
     @foreach (string code in Model)
     {
         <p><code>@code</code></p>
     }
-    <a href="@Url.Action("Authenticator", "Account")">I saved my codes</a>
+    <a class="btn-secondary btn-external" href="@Url.Action("Authenticator", "Account")">I saved my codes</a>
 </main>
+<style>
+    @@media print {
+        .container { box-shadow: none; }
+        .container button, .container a { display: none; }
+    }
+</style>
+<script defer src="~/print-codes.js"></script>

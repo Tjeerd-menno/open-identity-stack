@@ -31,6 +31,7 @@ public sealed class SettingsManagementTests : ManagementWebPageTest
         // The Mantine Switch input is visually hidden; force the click.
         await Page.GetByLabel(new Regex("Local password fallback", RegexOptions.IgnoreCase))
             .ClickAsync(new LocatorClickOptions { Force = true });
+        await Page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Apply sign-in change", Exact = true }).ClickAsync();
 
         ILocator toast = Page.GetByText(new Regex("Local fallback updated", RegexOptions.IgnoreCase));
         await toast.WaitForAsync();

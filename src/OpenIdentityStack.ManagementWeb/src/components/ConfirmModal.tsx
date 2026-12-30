@@ -1,5 +1,5 @@
 import { Modal } from '@/components/Modal';
-import { Button, Group, Stack, Text, ThemeIcon } from '@mantine/core';
+import { Button, Group, Text, ThemeIcon } from '@mantine/core';
 import { Icon } from './Icon';
 
 export function ConfirmModal({
@@ -24,20 +24,14 @@ export function ConfirmModal({
   onClose: () => void;
 }) {
   return (
-    <Modal opened={opened} onClose={onClose} withCloseButton={false} centered size={440}>
-      <Group align="flex-start" gap="md" wrap="nowrap">
-        <ThemeIcon color={danger ? 'red' : 'orange'} radius="md" size={40} variant="light" style={{ flexShrink: 0 }}>
-          <Icon name="triangle-alert" size={20} />
+    <Modal opened={opened} onClose={onClose} withCloseButton={false} centered size={440}
+      title={<Group component="span" gap="sm" wrap="nowrap" fw={700}>
+        <ThemeIcon component="span" color={danger ? 'red' : 'orange'} radius="md" size={32} variant="light">
+          <Icon name="triangle-alert" size={18} />
         </ThemeIcon>
-        <Stack gap={4}>
-          <Text fw={700} size="md">
-            {title}
-          </Text>
-          <Text c="dimmed" size="sm">
-            {message}
-          </Text>
-        </Stack>
-      </Group>
+        {title}
+      </Group>}>
+      <Text size="sm" style={{ overflowWrap: 'anywhere' }}>{message}</Text>
       <Group justify="flex-end" gap="sm" mt="lg">
         <Button variant="default" onClick={onClose} disabled={loading}>
           Cancel

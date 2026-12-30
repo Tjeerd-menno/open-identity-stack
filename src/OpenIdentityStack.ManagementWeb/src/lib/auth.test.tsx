@@ -5,6 +5,7 @@ import { StrictMode, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { AppRoutes } from '@/routes/AppRoutes';
+import { ApprovalFreshness } from '@/components/ApprovalFreshness';
 import { renderManagementWeb } from '@/test/render';
 import { mockApi, page, resetApiMocks } from '@/test/mock-api';
 import { AuthProvider, useAuth, type AuthContextValue } from './auth';
@@ -23,6 +24,7 @@ let getUser: Mock<() => Promise<MockOidcUser | null>>;
 let signoutRedirect: Mock<() => Promise<void>>;
 let signinRedirect: Mock<(args?: { prompt: string; max_age: number }) => Promise<void>>;
 let signinSilentCallback: Mock<() => Promise<void>>;
+const signinCallback = vi.fn();
 let removeUser: Mock<() => Promise<void>>;
 let latestAuth: AuthContextValue | null;
 
@@ -32,7 +34,7 @@ vi.mock('oidc-client-ts', () => ({
     this.getUser = getUser;
     this.signinRedirect = signinRedirect;
     this.removeUser = removeUser;
-    this.signinCallback = vi.fn();
+    this.signinCallback = signinCallback;
     this.signinSilentCallback = signinSilentCallback;
     this.signoutRedirect = signoutRedirect;
     this.events = {
@@ -118,6 +120,17 @@ describe('AuthProvider current user permissions', () => {
     vi.clearAllMocks();
   });
 
+  it('clears callback parameters and offers a new sign-in on failure', async () => {
+    const user = userEvent.setup();
+    signinCallback.mockRejectedValueOnce(new Error('private provider details'));
+    window.history.replaceState(null, '', '/auth/callback?error=access_denied');
+    renderManagementWeb(<AuthProvider><AppRoutes /></AuthProvider>, { initialEntries: ['/auth/callback'] });
+    await user.click(await screen.findByRole('button', { name: 'Try signing in again' }));
+    expect(signinRedirect).toHaveBeenCalledOnce();
+    expect(window.location.search).toBe('');
+    expect(screen.queryByText(/private provider/)).not.toBeInTheDocument();
+  });
+
   it('completes the silent callback once without loading the console session', async () => {
     window.history.replaceState(null, '', '/auth/silent-callback?code=renewed-code&state=renewal');
     renderManagementWeb(
@@ -196,6 +209,47 @@ describe('AuthProvider current user permissions', () => {
     expect(screen.getByTestId('permissions')).toHaveTextContent('roles:read');
   });
 
+  it('keeps the local review link through ordinary sign-in', async () => {
+    storedUser = null;
+    renderManagementWeb(<AuthProvider><AppRoutes /></AuthProvider>, {
+      initialEntries: ['/access-requests?request=r1'],
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
+    expect(signinRedirect).toHaveBeenCalledWith();
+    expect(sessionStorage.getItem('administrative-approval-return')).toBe('/access-requests?request=r1');
+    sessionStorage.removeItem('administrative-approval-return');
+  });
+
+  it('offers fresh authentication before editing and saves only the current route', async () => {
+    sessionStorage.removeItem('administrative-approval-return');
+    const user = userEvent.setup();
+    renderManagementWeb(<AuthProvider><ApprovalFreshness /></AuthProvider>, {
+      initialEntries: ['/groups/1?tab=mappings'],
+    });
+    await user.click(await screen.findByRole('button', { name: 'Sign in again' }));
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(signinRedirect).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Sign in again' }));
+    await user.click(screen.getByRole('button', { name: 'Continue to sign-in' }));
+    expect(signinRedirect).toHaveBeenCalledWith({ prompt: 'login', max_age: 0 });
+    expect(sessionStorage.getItem('administrative-approval-return')).toBe('/groups/1?tab=mappings');
+    sessionStorage.removeItem('administrative-approval-return');
+  });
+
+  it('reports the approval deadline and keeps the editor on a failed sign-in redirect', async () => {
+    storedUser!.profile.auth_time = Math.floor(Date.now() / 1000);
+    signinRedirect.mockRejectedValueOnce(new Error('offline'));
+    renderManagementWeb(<AuthProvider><ApprovalFreshness /></AuthProvider>);
+    expect(await screen.findByText(/submit before/)).toBeVisible();
+    expect(UserManager).toHaveBeenLastCalledWith(expect.objectContaining({
+      filterProtocolClaims: ['nbf', 'jti', 'nonce', 'acr', 'amr', 'azp', 'at_hash'],
+    }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in again' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Continue to sign-in' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your edits are still here');
+    expect(sessionStorage.getItem('administrative-approval-return')).toBeNull();
+  });
+
   it('clears rejected credentials and requires fresh authentication when /api/me returns 401', async () => {
     mockApi.currentUser.getCurrentUser.mockRejectedValue({ status: 401, title: 'Unauthorized' });
 
@@ -210,9 +264,9 @@ describe('AuthProvider current user permissions', () => {
     expect(signoutRedirect).not.toHaveBeenCalled();
   });
 
-  it('shows an explicit error when /api/me fails without 401', async () => {
+  it('keeps the console gated until retry succeeds after a profile failure', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    mockApi.currentUser.getCurrentUser.mockRejectedValue({ status: 500, title: 'Server Error' });
+    mockApi.currentUser.getCurrentUser.mockRejectedValueOnce({ status: 500, title: 'Server Error' });
 
     renderManagementWeb(
       <AuthProvider>
@@ -220,7 +274,13 @@ describe('AuthProvider current user permissions', () => {
       </AuthProvider>
     );
 
-    expect(await screen.findByText('Unable to load your authorization state.')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load your permissions')).toBeVisible();
+    expect(screen.queryByTestId('permissions')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByTestId('permissions')).toHaveTextContent('users:read'));
+    expect(mockApi.currentUser.getCurrentUser).toHaveBeenCalledTimes(2);
+    expect(signinRedirect).not.toHaveBeenCalled();
   });
 
   it('refetches /api/me when oidc-client-ts raises a loaded user with a changed access token', async () => {
@@ -254,7 +314,8 @@ describe('AuthProvider current user permissions', () => {
       { initialEntries: ['/users'] }
     );
 
-    const search = await screen.findByRole('textbox', { name: 'Search users' });
+    // This first navigation also loads the lazy directory module.
+    const search = await screen.findByRole('textbox', { name: 'Search users' }, { timeout: 4000 });
     await user.type(search, 'ada');
     expect(screen.getByTestId('loading')).toHaveTextContent('false');
 

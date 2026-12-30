@@ -1,4 +1,4 @@
-import { Group, Pagination, Select, TextInput, Text } from '@mantine/core';
+import { Group, Pagination, TextInput, Text } from '@mantine/core';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { getApiErrorMessage, type PaginatedResponse } from '@/lib/api';
 import { useDebouncedSearch } from '@/lib/useDebouncedSearch';
@@ -34,7 +34,6 @@ type PageControls = {
   page: number;
   pageSize: number;
   onPageChange: (page: number) => void;
-  onPageSizeChange: (pageSize: number) => void;
 };
 
 type PagedTableProps<T> = PageControls & Omit<DataTableProps<T>, 'rows' | 'getRowKey' | 'isLoading' | 'isRefreshing'> & {
@@ -42,10 +41,10 @@ type PagedTableProps<T> = PageControls & Omit<DataTableProps<T>, 'rows' | 'getRo
 };
 
 export function PagedTable<T extends { id: string }>({
-  query, page, pageSize, onPageChange, onPageSizeChange, ...table
+  query, page, pageSize, onPageChange, ...table
 }: PagedTableProps<T>) {
   if (query.isError) {
-    return <ErrorState message={getApiErrorMessage(query.error)} />;
+    return <ErrorState message={getApiErrorMessage(query.error)} onRetry={() => void query.refetch()} />;
   }
 
   return (
@@ -63,7 +62,6 @@ export function PagedTable<T extends { id: string }>({
         totalCount={query.data?.totalCount ?? 0}
         totalPages={query.data?.totalPages ?? 0}
         onPageChange={onPageChange}
-        onPageSizeChange={onPageSizeChange}
       />
     </>
   );
@@ -75,12 +73,11 @@ function Pager({
   totalCount,
   totalPages,
   onPageChange,
-  onPageSizeChange,
 }: PageControls & {
   totalCount: number;
   totalPages: number;
 }) {
-  if (totalCount === 0) {
+  if (totalPages <= 1) {
     return null;
   }
   const from = (page - 1) * pageSize + 1;
@@ -90,17 +87,7 @@ function Pager({
       <Text c="dimmed" size="sm">
         {from.toLocaleString()}–{to.toLocaleString()} of {totalCount.toLocaleString()}
       </Text>
-      <Group gap="sm">
-        <Select
-          allowDeselect={false}
-          aria-label="Rows per page"
-          data={['10', '25', '50', '100']}
-          value={String(pageSize)}
-          w={84}
-          onChange={(value) => value && onPageSizeChange(Number(value))}
-        />
-        {totalPages > 1 && <Pagination total={totalPages} value={page} onChange={onPageChange} size="sm" />}
-      </Group>
+      <Pagination total={totalPages} value={page} onChange={onPageChange} size="sm" />
     </Group>
   );
 }

@@ -41,9 +41,9 @@ public sealed class RoleManagementTests : ManagementWebPageTest
         await Page.GetByRole(AriaRole.Tab, new() { NameRegex = new Regex("Permissions", RegexOptions.IgnoreCase) }).WaitForAsync();
         await Page.GetByRole(AriaRole.Tab, new() { Name = "Settings", Exact = true }).WaitForAsync();
         await Page.GetByText("users", new() { Exact = true }).First.WaitForAsync();
-        ILocator readSegment = Page.GetByText("read", new() { Exact = true }).First;
-        await readSegment.WaitForAsync();
-        (await readSegment.IsVisibleAsync()).ShouldBeTrue();
+        ILocator permission = Page.GetByText("users:read", new() { Exact = true });
+        await permission.WaitForAsync();
+        (await permission.IsVisibleAsync()).ShouldBeTrue();
     }
 
     [Fact]
@@ -142,14 +142,15 @@ public sealed class RoleManagementTests : ManagementWebPageTest
     {
         await GotoAsync($"/roles/{_roleId}");
         await Page.GetByRole(AriaRole.Heading, new() { Name = "Operator", Exact = true }).WaitForAsync();
-        await Page.GetByText("read", new() { Exact = true }).First.WaitForAsync();
+        ILocator permission = Page.GetByText("users:read", new() { Exact = true });
+        await permission.WaitForAsync();
 
-        // The seeded role carries users:read; removing it drops the badge from the family list.
+        // The seeded role carries users:read. Removing it drops the key from the family list.
         await Page.GetByRole(AriaRole.Button, new() { Name = "Remove users:read", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Remove permission", Exact = true }).ClickAsync();
         await Page.GetByText(new Regex("Permissions updated", RegexOptions.IgnoreCase)).WaitForAsync();
-        ILocator readSegment = Page.GetByText("read", new() { Exact = true });
-        await readSegment.WaitForAsync(new() { State = WaitForSelectorState.Detached });
-        (await readSegment.IsVisibleAsync()).ShouldBeFalse();
+        await permission.WaitForAsync(new() { State = WaitForSelectorState.Detached });
+        (await permission.IsVisibleAsync()).ShouldBeFalse();
     }
 
     [Fact]
