@@ -74,7 +74,7 @@ export function ProvidersPage() {
               icon: 'copy',
               onClick: () => void copyIdentifier('Provider ID', provider.id),
             },
-            { separator: true },
+            { separator: 'status' },
             {
               label: provider.status === 'Disabled' ? 'Enable provider' : 'Disable provider',
               icon: 'power',

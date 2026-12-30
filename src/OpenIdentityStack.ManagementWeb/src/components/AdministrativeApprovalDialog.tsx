@@ -87,45 +87,15 @@ function ApprovalControls({ request, inline, title, close, reauthenticate }: {
     if (expired && document.activeElement === document.body) resume.current?.focus();
   }, [expired]);
   const [acknowledged, setAcknowledged] = useState<boolean | string[]>(false);
-  const canRead = hasPermission(useAuth().permissions, rolesRead);
-  const roleId = access?.roleId;
-  const inspect = !!roleId && canRead;
-  const role = useQuery({
-    queryKey: ['role', roleId], queryFn: () => api.roles.getRole(roleId!), enabled: inspect, refetchOnMount: 'always',
-  });
-  const ready = role.isSuccess && role.fetchStatus === 'idle' && role.data?.id === roleId && Array.isArray(role.data?.permissions);
-  // A grant must be acknowledged against the permission list the reviewer actually saw.
-  const evidence = inspect && access.decision !== 'deny' ? ready && role.data.permissions : true;
+  const { evidence, permissions } = usePermissionReview(access);
   const confirmed = !!evidence && acknowledged === evidence;
 
   return <Stack mt={inline ? 'md' : 0} role="group" aria-label={title} style={{ overflowWrap: 'anywhere' }}>
     {inline && <Text fw={600}>{title}</Text>}
-    {request.summary && <Text size="sm" style={{ whiteSpace: 'pre-wrap', textWrap: 'pretty', outlineOffset: 0 }}
-      data-autofocus={access && !inline ? true : undefined} tabIndex={access ? -1 : undefined}>{request.summary.effect}</Text>}
-    {access && <>
-      <Text size="sm"><Text span fw={600} inherit>Reason</Text>{' '}<bdi>{access.justification || 'No reason provided.'}</bdi></Text>
-      {inspect && <Stack gap={4}>
-        <Text size="sm" fw={600}>Requested permissions</Text>
-        {ready ? <PermissionList permissions={role.data.permissions} />
-          : role.isFetching ? <Text size="sm" role="status">Loading permissions…</Text>
-          : <Group gap="xs">
-            <Text size="sm" role="alert">Permissions unavailable.</Text>
-            <Button variant="default" onClick={() => void role.refetch()}>Retry</Button>
-          </Group>}
-      </Stack>}
-      {requiresAuthentication ? <Text size="sm" fw={600}>If you confirm, {access.consequence}</Text>
-        : timeLeft && <Text size="sm" role="status">Approval sign-in · {timeLeft}. Expires {formatDateTime(deadline)}.</Text>}
-    </>}
-    {requiresAuthentication ? (
-      <Text role={access ? 'alert' : undefined}>{access ? 'Approval sign-in expired. Sign in again to review this request. No decision was saved.'
-        : 'Signing in again discards unsaved input. Return to this section, review the change and submit it again within five minutes.'}</Text>
-    ) : !request.summary ? (
-      <Text role="alert">Cannot verify which change needs approval. Cancel and retry.</Text>
-    ) : (
-      <Checkbox data-autofocus={access ? undefined : true} autoFocus={inline} disabled={!evidence} checked={confirmed}
-        onChange={(event) => setAcknowledged(event.currentTarget.checked && evidence)}
-        label={access ? `I understand that ${access.consequence}` : 'I acknowledge the effects of this operation.'} />
-    )}
+    {request.summary && <ApprovalDetails summary={request.summary} inline={inline} requiresAuthentication={requiresAuthentication}
+      timeLeft={timeLeft} deadline={deadline}>{permissions}</ApprovalDetails>}
+    <ApprovalAcknowledgement summary={request.summary} inline={inline} requiresAuthentication={requiresAuthentication}
+      confirmed={confirmed} disabled={!evidence} onChange={checked => setAcknowledged(checked && evidence)} />
     {signIn === 'failed' && <Text role="alert" c="red">Could not start sign-in. Your edits are still here. Try again.</Text>}
     <Group justify="flex-end">
       <Button data-autofocus={(!access && requiresAuthentication) || undefined} autoFocus={inline && requiresAuthentication} variant="default" onClick={() => close(false)}>Cancel</Button>
@@ -140,4 +110,58 @@ function ApprovalControls({ request, inline, title, close, reauthenticate }: {
       )}
     </Group>
   </Stack>;
+}
+
+function usePermissionReview(access: ApprovalSummary['accessRequest']) {
+  const canRead = hasPermission(useAuth().permissions, rolesRead);
+  const roleId = access?.roleId;
+  const inspect = !!roleId && canRead;
+  const role = useQuery({
+    queryKey: ['role', roleId], queryFn: () => api.roles.getRole(roleId!), enabled: inspect, refetchOnMount: 'always',
+  });
+  const ready = role.isSuccess && role.fetchStatus === 'idle' && role.data?.id === roleId && Array.isArray(role.data?.permissions);
+  // A grant must be acknowledged against the permission list the reviewer actually saw.
+  const evidence = inspect && access.decision !== 'deny' ? ready && role.data.permissions : true;
+  const permissions = inspect && <Stack gap={4}>
+    <Text size="sm" fw={600}>Requested permissions</Text>
+    {ready ? <PermissionList permissions={role.data.permissions} />
+      : role.isFetching ? <Text size="sm" role="status">Loading permissions…</Text>
+      : <Group gap="xs">
+        <Text size="sm" role="alert">Permissions unavailable.</Text>
+        <Button variant="default" onClick={() => void role.refetch()}>Retry</Button>
+      </Group>}
+  </Stack>;
+  return { evidence, permissions };
+}
+
+function ApprovalAcknowledgement({ summary, inline, requiresAuthentication, confirmed, disabled, onChange }: {
+  summary?: ApprovalSummary; inline: boolean; requiresAuthentication: boolean;
+  confirmed: boolean; disabled: boolean; onChange: (checked: boolean) => void;
+}) {
+  const access = summary?.accessRequest;
+  if (requiresAuthentication) {
+    return <Text role={access ? 'alert' : undefined}>{access ? 'Approval sign-in expired. Sign in again to review this request. No decision was saved.'
+      : 'Signing in again discards unsaved input. Return to this section, review the change and submit it again within five minutes.'}</Text>;
+  }
+  if (!summary) return <Text role="alert">Cannot verify which change needs approval. Cancel and retry.</Text>;
+  return <Checkbox data-autofocus={access ? undefined : true} autoFocus={inline} disabled={disabled} checked={confirmed}
+    onChange={(event) => onChange(event.currentTarget.checked)}
+    label={access ? `I understand that ${access.consequence}` : 'I acknowledge the effects of this operation.'} />;
+}
+
+function ApprovalDetails({ summary, inline, requiresAuthentication, timeLeft, deadline, children }: {
+  summary: ApprovalSummary; inline: boolean; requiresAuthentication: boolean;
+  timeLeft: string | null; deadline: number; children: ReactNode;
+}) {
+  const access = summary.accessRequest;
+  return <>
+    <Text size="sm" style={{ whiteSpace: 'pre-wrap', textWrap: 'pretty', outlineOffset: 0 }}
+      data-autofocus={access && !inline ? true : undefined} tabIndex={access ? -1 : undefined}>{summary.effect}</Text>
+    {access && <>
+      <Text size="sm"><Text span fw={600} inherit>Reason</Text>{' '}<bdi>{access.justification || 'No reason provided.'}</bdi></Text>
+      {children}
+      {requiresAuthentication ? <Text size="sm" fw={600}>If you confirm, {access.consequence}</Text>
+        : timeLeft && <Text size="sm" role="status">Approval sign-in · {timeLeft}. Expires {formatDateTime(deadline)}.</Text>}
+    </>}
+  </>;
 }

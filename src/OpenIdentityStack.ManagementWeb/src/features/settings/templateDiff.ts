@@ -1,4 +1,4 @@
-export type Segment = { text: string; changed: boolean };
+export type Segment = { text: string; changed: boolean; start: number };
 
 // Cap the Myers edit-distance search so completely dissimilar long bodies stay fast
 // and bounded in memory while realistic edits produce exact minimal diffs in O((N+M)·D).
@@ -12,7 +12,7 @@ function append(parts: Segment[], text: string, changed: boolean) {
   if (!text) return;
   const last = parts.at(-1);
   if (last && last.changed === changed) last.text += text;
-  else parts.push({ text, changed });
+  else parts.push({ text, changed, start: last ? last.start + last.text.length : 0 });
 }
 
 type DiffOp = 0 | 1 | 2; // 0 = keep, 1 = delete from a, 2 = insert from b

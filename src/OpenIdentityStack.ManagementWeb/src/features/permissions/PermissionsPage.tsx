@@ -1,5 +1,6 @@
 import { Box, Button, Text } from '@mantine/core';
-import { useDisclosure } from '@mantine/hooks';
+import { useState } from 'react';
+import { Navigate } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useDirectory } from '@/lib/useDirectory';
 import type { RegisteredApplicationListItem } from '@openidentitystack/admin-api-client';
@@ -19,7 +20,7 @@ export function PermissionsPage() {
   const canWrite = hasPermission(auth.permissions, applicationPermissionsWrite);
   const canReadUsers = hasPermission(auth.permissions, usersRead);
   const canReadGroups = hasPermission(auth.permissions, groupsRead);
-  const [registerOpened, registerControls] = useDisclosure(false);
+  const [registration, setRegistration] = useState<'closed' | 'open' | { id: string }>('closed');
   const { search, setSearch, page, setPage, pageSize, changePageSize, focusRowKey, rowLink } = useDirectory();
 
   const query = useQuery({
@@ -27,6 +28,9 @@ export function PermissionsPage() {
     queryFn: () => api.applicationPermissions.getRegisteredApplications({ page, pageSize, search: search || undefined }),
     placeholderData: keepPreviousData,
   });
+
+  // Route only after the saved dialog and its draft blocker have unmounted.
+  if (typeof registration === 'object') return <Navigate to={`/application-permissions/${registration.id}`} />;
 
   const columns: Column<RegisteredApplicationListItem>[] = [
     {
@@ -79,7 +83,7 @@ export function PermissionsPage() {
         onRows={changePageSize}
         count={query.data?.totalCount}
       />
-      {canWrite && <Button mb="md" leftSection={<Icon name="plus" size={16} />} onClick={registerControls.open}>
+      {canWrite && <Button mb="md" leftSection={<Icon name="plus" size={16} />} onClick={() => setRegistration('open')}>
         Register permission manifest
       </Button>}
 
@@ -96,7 +100,7 @@ export function PermissionsPage() {
         emptyTitle="No registered applications"
       />
 
-      {registerOpened && <RegisterManifestModal onClose={registerControls.close} />}
+      {registration === 'open' && <RegisterManifestModal onClose={id => setRegistration(id ? { id } : 'closed')} />}
     </div>
   );
 }

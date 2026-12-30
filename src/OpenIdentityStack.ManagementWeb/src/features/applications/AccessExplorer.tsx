@@ -11,22 +11,36 @@ import { api, getApiErrorMessage } from '@/lib/api';
 import styles from './AccessExplorer.module.css';
 import { WhatIfPanel } from './WhatIfPanel';
 
+function useExplorerUsers(enabled: boolean) {
+  const { term, searching, id, input } = useAccessPicker();
+  const users = useQuery({
+    queryKey: ['explorer-users', term],
+    queryFn: () => api.users.getUsers({ page: 1, pageSize: 25, search: term || undefined }),
+    enabled,
+  });
+  return {
+    selectedUser: users.data?.items.find(user => user.id === id),
+    error: users.error,
+    input: {
+      ...input,
+      nothingFoundMessage: users.isPending || searching ? 'Searching…' : 'No users found',
+      data: searching ? [] : (users.data?.items ?? []).map(user => ({ value: user.id, label: `${user.displayName} — ${user.email}` })),
+      description: (users.data?.totalCount ?? 0) > 25 ? 'Showing 25 results. Narrow your search to see others.' : undefined,
+    },
+  };
+}
+
 export function AccessExplorer({ applicationId, canWrite, onOpenResources }: {
   applicationId: string;
   canWrite: boolean;
   onOpenResources: () => void;
 }) {
-  const { term, searching, id: userId, input } = useAccessPicker();
   const [resourceId, setResourceId] = useState<string | null>(null);
   const resources = useQuery({
     queryKey: ['protected-resources'],
     queryFn: () => api.applications.listProtectedResources(),
   });
-  const users = useQuery({
-    queryKey: ['explorer-users', term],
-    queryFn: () => api.users.getUsers({ page: 1, pageSize: 25, search: term || undefined }),
-    enabled: !!resources.data?.length,
-  });
+  const { selectedUser, error, input } = useExplorerUsers(!!resources.data?.length);
   if (resources.isPending) return <RowPlaceholders rows={2} columns={1} />;
   if (resources.isError) return <Alert color="red">{getApiErrorMessage(resources.error)}</Alert>;
   if (!resources.data.length) return <SectionCard title="No protected resources yet">
@@ -35,20 +49,15 @@ export function AccessExplorer({ applicationId, canWrite, onOpenResources }: {
       : 'Ask an application administrator to add one in Resource access.'}</Text>
     <Button variant="light" onClick={onOpenResources}>Open Resource access</Button>
   </SectionCard>;
-  const error = users.error;
-  const selectedUser = users.data?.items.find((user) => user.id === userId);
   return <SectionCard title="Access Explorer">
     <Stack>
       <Text size="sm">Check permissions for a new delegated token requesting only the selected resource. This does not issue a token or check an existing session.</Text>
-      <Select label="User" placeholder="Search by name or email" {...input}
-        nothingFoundMessage={users.isPending || searching ? 'Searching…' : 'No users found'}
-        data={searching ? [] : (users.data?.items ?? []).map((user) => ({ value: user.id, label: `${user.displayName} — ${user.email}` }))}
-        description={(users.data?.totalCount ?? 0) > 25 ? 'Showing 25 results. Narrow your search to see others.' : undefined} />
+      <Select label="User" placeholder="Search by name or email" {...input} />
       <Select label="Protected resource" searchable placeholder="Choose a resource" value={resourceId} onChange={setResourceId}
         nothingFoundMessage="No resources found"
         data={resources.data.map((resource) => ({ value: resource.id, label: `${resource.displayName} — ${resource.scope} — ${resource.audience}` }))} />
       {error && <Alert color="red">{getApiErrorMessage(error)}</Alert>}
-      {!error && selectedUser && resourceId && <Explanation key={`${userId}/${resourceId}`} applicationId={applicationId}
+      {!error && selectedUser && resourceId && <Explanation key={`${selectedUser.id}/${resourceId}`} applicationId={applicationId}
         userId={selectedUser.id} userName={selectedUser.displayName || selectedUser.email} resourceId={resourceId} />}
     </Stack>
   </SectionCard>;

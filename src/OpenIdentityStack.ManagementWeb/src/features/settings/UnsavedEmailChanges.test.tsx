@@ -54,6 +54,18 @@ it('summarizes all changes before pausing and announces the saved delivery state
   expect(mockApi.settings.saveEmailSettings).toHaveBeenCalledWith({ ...saved, revision: 'v1' }, undefined);
 });
 
+it('keeps the edited recipient when removing an earlier row', async () => {
+  renderManagementWeb(<EmailSettingsPage />);
+  const add = await screen.findByRole('button', { name: 'Add recipient' });
+  fireEvent.click(add);
+  fireEvent.click(add);
+  const second = screen.getByLabelText(/Recipient 2/);
+  fireEvent.change(second, { target: { value: 'review@example.org' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Remove recipient 1' }));
+  expect(screen.getByLabelText(/Recipient 1/)).toBe(second);
+  expect(second).toHaveValue('review@example.org');
+});
+
 it('guards a template draft even when another tab is selected', async () => {
   mockApi.settings.getMailTemplates.mockResolvedValue(['submitted', 'approved'].map(kind => ({
     draft: { kind, revision: 'v1', subject: kind, body: 'Example' }, defaults: { subject: kind, body: 'Example' }, fields: [],

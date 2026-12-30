@@ -6,6 +6,24 @@ import type { OwnerType } from '@openidentitystack/admin-api-client';
 import { api } from '@/lib/api';
 import { SEARCH_DEBOUNCE_MS } from '@/lib/useDebouncedSearch';
 
+async function findPrincipals(isUser: boolean, search: string) {
+  const params = { search, page: 1, pageSize: 10 };
+  const result = isUser ? await api.users.getUsers(params) : await api.groups.getGroups(params);
+  return {
+    total: result.totalCount,
+    options: result.items.map(item => ({
+      value: item.id,
+      label: 'name' in item ? item.name : [item.displayName, item.email].filter(Boolean).join(' · '),
+    })),
+  };
+}
+
+function searchStatus(query: string, pending: boolean, failed: boolean) {
+  if (!query.trim()) return 'Type to search';
+  if (pending) return 'Searching…';
+  return failed ? 'Search unavailable. Try again or enter the ID.' : 'No matches';
+}
+
 export function PrincipalSearch({ type, selectedId, onSelect }: {
   type: OwnerType; selectedId?: string; onSelect: (id: string) => void;
 }) {
@@ -13,23 +31,13 @@ export function PrincipalSearch({ type, selectedId, onSelect }: {
   const isUser = type.toLowerCase() === 'user';
   const [query, setQuery] = useState('');
   const [search] = useDebouncedValue(query.trim(), SEARCH_DEBOUNCE_MS);
+  const current = !!search && search === query.trim();
   const directory = useQuery({
     queryKey: ['permission-owner-search', type, search],
-    enabled: !!search && search === query.trim(),
+    enabled: current,
     retry: false,
-    queryFn: async () => {
-      const params = { search, page: 1, pageSize: 10 };
-      const result = isUser ? await api.users.getUsers(params) : await api.groups.getGroups(params);
-      return {
-        total: result.totalCount,
-        options: result.items.map(item => ({
-          value: item.id,
-          label: 'name' in item ? item.name : [item.displayName, item.email].filter(Boolean).join(' · '),
-        })),
-      };
-    },
+    queryFn: () => findPrincipals(isUser, search),
   });
-  const current = query.trim() === search && !!search;
   const matches = current && directory.isSuccess ? directory.data.options : [];
   return <Box style={{ minWidth: 0 }}>
     <Select searchable clearable value={null} label={isUser ? 'Find user' : 'Find group'}
@@ -42,8 +50,7 @@ export function PrincipalSearch({ type, selectedId, onSelect }: {
       }}
       data={matches} filter={({ options }) => options}
       description={current && (directory.data?.total ?? 0) > 10 ? 'Showing 10 results. Narrow the search to see others.' : undefined}
-      nothingFoundMessage={!query.trim() ? 'Type to search' : !current || directory.isPending ? 'Searching…'
-        : directory.isError ? 'Search unavailable. Try again or enter the ID.' : 'No matches'}
+      nothingFoundMessage={searchStatus(query, !current || directory.isPending, directory.isError)}
       renderOption={({ option }) => <Box style={{ overflowWrap: 'anywhere' }}>
         <bdi>{option.label}</bdi>
         <Text size="xs" c="dimmed" className="mw-mono">{option.value}</Text>

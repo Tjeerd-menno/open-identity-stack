@@ -66,6 +66,19 @@ describe('UserDetailPage', () => {
     }
   });
 
+  it('refreshes the affected user after a successful password reset', async () => {
+    const user = userEvent.setup();
+    mockApi.users.resetUserPassword.mockResolvedValue(undefined);
+    renderDetail();
+    await user.click(await screen.findByText('Account actions'));
+    await user.click(screen.getByRole('button', { name: 'Reset password' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByLabelText(/New temporary password/), crypto.randomUUID());
+    await user.click(dialog.getByRole('button', { name: 'Reset password' }));
+    await waitFor(() => expect(mockApi.users.getUser).toHaveBeenCalledTimes(2));
+    expect(mockApi.users.getUserRoles).toHaveBeenCalledTimes(1);
+  });
+
   it('focuses the exact temporary grant from a health report link, with read-only access', async () => {
     const assignedUntil = new Date(Date.now() + 900000).toISOString();
     mockApi.users.getUserRoles.mockResolvedValue([

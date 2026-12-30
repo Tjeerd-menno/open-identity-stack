@@ -13,6 +13,11 @@ import { UriList } from '@/components/UriList';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { PROFILE_LABELS } from './profile-labels';
 
+const profileDescriptions: Partial<Record<ApplicationProfile, string>> = {
+  Web: 'For sites where a server handles sign-in, such as a customer portal.',
+  SinglePage: 'For apps that sign in directly in the browser, such as a JavaScript dashboard.',
+};
+
 export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
 
@@ -109,11 +114,7 @@ export function CreateApplicationModal({ onClose }: { onClose: () => void }) {
           ) : (
             <Select
               label="Application profile"
-              description={policy?.applicationProfile === 'Web'
-                ? 'For sites where a server handles sign-in, such as a customer portal.'
-                : policy?.applicationProfile === 'SinglePage'
-                  ? 'For apps that sign in directly in the browser, such as a JavaScript dashboard.'
-                  : undefined}
+              description={policy && profileDescriptions[policy.applicationProfile]}
               placeholder="Choose a profile"
               required
               allowDeselect={false}

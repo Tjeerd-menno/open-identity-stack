@@ -247,19 +247,12 @@ function AccountActions({
       <Box component="summary" py="sm" mih={44} fw={600} fz="sm" style={{ cursor: 'pointer' }}>Account actions</Box>
       <Group gap="xs">
         {canResetPassword && <Button variant="default" mih={44} leftSection={<Icon name="key-round" size={16} />} onClick={onOpenReset}>Reset password</Button>}
-        {canToggleStatus && (
-          <Button
-            variant={user.status === 'Disabled' ? 'default' : 'outline'}
-            color={user.status === 'Disabled' ? undefined : 'red'}
-            ml={canResetPassword && user.status !== 'Disabled' ? { base: 0, sm: 'sm' } : undefined}
-            mih={44}
-            loading={isTogglingStatus}
-            leftSection={<Icon name={user.status === 'Disabled' ? 'power' : 'ban'} size={16} />}
-            onClick={user.status === 'Disabled' ? onToggleStatus : controls.open}
-          >
-            {user.status === 'Disabled' ? 'Enable user' : 'Disable user'}
-          </Button>
-        )}
+        {canToggleStatus && (user.status === 'Disabled'
+          ? <Button variant="default" mih={44} loading={isTogglingStatus} leftSection={<Icon name="power" size={16} />}
+              onClick={onToggleStatus}>Enable user</Button>
+          : <Button variant="outline" color="red" ml={canResetPassword ? { base: 0, sm: 'sm' } : undefined}
+              mih={44} loading={isTogglingStatus} leftSection={<Icon name="ban" size={16} />}
+              onClick={controls.open}>Disable user</Button>)}
       </Group>
       <OnboardingActions user={user} />
       {canToggleStatus && user.status !== 'Disabled' && confirmDisable && <DisableUserModal user={user} onClose={controls.close} />}
@@ -337,48 +330,10 @@ function UserRolesPanel({
   pendingRoleId,
   onUnassignRole,
 }: UserDetailViewProps & { active: boolean }) {
-  const [roleToAssign, setRoleToAssign] = useState<string | null>(null);
-  const [editingRole, setEditingRole] = useState(false);
-  const [inspecting, inspection] = useDisclosure(false);
-  const [duration, setDuration] = useState<string | null>(null);
-  const [reason, setReason] = useState('');
-  const temporary = duration !== null && duration !== '0';
-  const { approval, timeLeft, expiring } = useApprovalWindow();
   const roles = rolesQuery.data;
-  const [params] = useSearchParams();
-  const alertRoleId = active ? params.get('roleId') : null;
-  const expectedExpiry = params.get('expectedExpiry');
-  const alertRole = roles?.find(role => role.id === alertRoleId);
-  const expires = Date.parse(alertRole?.assignedUntil ?? '');
-  const matches = useGrantActive(expires) && expires === Date.parse(expectedExpiry ?? '');
-  const alertTarget = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!alertRoleId) return;
-    alertTarget.current?.focus({ preventScroll: true });
-    alertTarget.current?.scrollIntoView?.({ block: 'center' });
-  }, [alertRoleId, expectedExpiry, matches]);
+  const { alertRoleId, alertRole, alertTarget, matches } = useRoleAlert(active, roles);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const removing = roles?.find(role => role.id === removingId);
-
-  const allRolesQuery = useQuery({
-    queryKey: ['roles', 'all'],
-    queryFn: getAllRoles,
-    enabled: active && canAssignRoles && canReadRoles,
-  });
-
-  const assignableRoleOptions = useMemo(() => {
-    const availableRoles = allRolesQuery.data;
-    if (!availableRoles?.length) return [];
-    const assignedIds = new Set(roles?.map((assigned) => assigned.id));
-    return availableRoles
-      .filter((role) => role.isActive && !assignedIds.has(role.id))
-      .map((role) => ({ value: role.id, label: roleLabel(role), permissions: role.permissions }));
-  }, [allRolesQuery.data, roles]);
-  const selected = assignableRoleOptions.find(role => role.value === roleToAssign);
-  const unrestricted = selected?.permissions.some(key => key.trim() === all);
-  const needsApproval = temporary || unrestricted;
-  const stale = approval && !timeLeft;
-  const signInRequired = needsApproval && stale;
 
   return (
     <SectionCard
@@ -388,77 +343,8 @@ function UserRolesPanel({
         {alertRole ? 'The current assignment has a different duration or has expired.' : 'The reported grant is no longer assigned.'}
         {' '}Review the current roles below.
       </Alert>}
-      {canAssignRoles && allRolesQuery.isError && <ErrorState title="Could not load the role catalog"
-        message={getApiErrorMessage(allRolesQuery.error)} onRetry={() => void allRolesQuery.refetch()} />}
-      {canAssignRoles && allRolesQuery.isLoading && <FieldPlaceholder />}
-      {canAssignRoles && allRolesQuery.isSuccess && !assignableRoleOptions.length && (
-        <Text size="sm" c="dimmed" mb="md">{allRolesQuery.data.some(role => role.isActive)
-          ? 'All active roles are assigned.' : 'No active roles are available.'}</Text>
-      )}
-      {canAssignRoles && allRolesQuery.isSuccess && assignableRoleOptions.length > 0 && <Stack gap="xs" mb="md">
-        {selected && <UnsavedChanges subject="role grant" />}
-        {active && (stale || expiring) && !duration && !needsApproval && <ApprovalFreshness grant />}
-        <Group gap="xs" align="end">
-          <Select
-            label="Role"
-            placeholder="Select a role"
-            styles={{ option: { overflowWrap: 'anywhere' } }}
-            searchable
-            nothingFoundMessage="No matching roles"
-            w={{ base: '100%', sm: 200 }}
-            data={assignableRoleOptions}
-            value={roleToAssign}
-            onInput={() => { if (selected) setEditingRole(true); }}
-            onChange={(value) => { setEditingRole(false); inspection.close(); setReason(''); setDuration(null); setRoleToAssign(value); }}
-          />
-          <Select label="Access duration" w={{ base: '100%', sm: 210 }} placeholder="Choose duration" value={duration} disabled={!selected} allowDeselect={false}
-            onChange={(value) => { if (value) setDuration(value); }}
-            data={[
-              { group: 'Temporary', items: [
-                { value: '5', label: '5 minutes' }, { value: '15', label: '15 minutes' },
-                { value: '30', label: '30 minutes' }, { value: '60', label: '1 hour' }, { value: '240', label: '4 hours' },
-                { value: '480', label: '8 hours' }, { value: '1440', label: '24 hours' },
-              ] },
-              { group: 'No expiry', items: [{ value: '0', label: 'Permanent' }] },
-            ]} />
-        </Group>
-        {selected && <>
-          {editingRole && <Group gap="xs">
-            <Text size="sm" role="status">Choose a different role or keep the current selection.</Text>
-            <Button variant="default" mih={44} onClick={() => setEditingRole(false)}>Keep current role</Button>
-          </Group>}
-          <Text id="role-grant-summary" size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}>
-            Grant {selected.label} to <bdi>{user.displayName}</bdi> (<bdi>{user.email}</bdi>)
-            {duration === '0' && '. This assignment will not expire automatically.'}
-          </Text>
-          {unrestricted && <Text role="alert" id="unrestricted-grant" c="red" size="sm" fw={600}>
-            Unrestricted access includes every current and future platform permission.
-          </Text>}
-          <Button variant="subtle" mih={44} style={{ alignSelf: 'start' }} aria-expanded={inspecting}
-            aria-controls={inspecting ? 'grant-permissions' : undefined} onClick={inspection.toggle}>
-            {inspecting ? 'Hide role permissions' : 'Inspect role permissions'}
-          </Button>
-          {inspecting && <Stack id="grant-permissions" role="group" aria-label={`${selected.label} permissions`} gap={4}>
-            <PermissionList permissions={selected.permissions} />
-          </Stack>}
-        </>}
-        {active && needsApproval && (stale || expiring) && <ApprovalFreshness grant />}
-        <Group gap="xs" align="end">
-          {temporary && (!signInRequired || reason) && <TextInput label="Reason for access" w={{ base: '100%', sm: 280 }}
-            maxLength={250} required value={reason} readOnly={!!signInRequired}
-            description="Recorded in the audit log." onChange={(event) => setReason(event.currentTarget.value)} placeholder="Incident or change reference" />}
-          {!signInRequired && <Button mih={44} aria-describedby={unrestricted ? 'role-grant-summary unrestricted-grant' : selected ? 'role-grant-summary' : undefined}
-            disabled={editingRole || !selected || !duration || (temporary && !reason.trim())} loading={isAssigningRole}
-            onClick={() => selected && duration && onAssignRole(selected.value, selected.label, Number(duration), reason.trim(), () => {
-              inspection.close();
-              setRoleToAssign(null);
-              setDuration(null);
-              setReason('');
-            })}>{temporary ? 'Grant temporary access' : duration ? 'Grant permanent access' : 'Grant access'}</Button>}
-        </Group>
-        {needsApproval && timeLeft && !expiring && <Text size="sm" c="dimmed">Sign-in for approvals · {timeLeft}</Text>}
-        {temporary && <Text size="sm" c="dimmed">The user may need to sign in again to receive this role.</Text>}
-      </Stack>}
+      {canAssignRoles && canReadRoles && <RoleAssignment active={active} roles={roles} user={user}
+        isAssigningRole={isAssigningRole} onAssignRole={onAssignRole} />}
       {!roles?.length ? (
         <Text c="dimmed" size="sm">No roles assigned.</Text>
       ) : (
@@ -487,6 +373,163 @@ function UserRolesPanel({
         onConfirm={() => onUnassignRole(removing.id, () => setRemovingId(null))} />}
     </SectionCard>
   );
+}
+
+function useRoleAlert(active: boolean, roles?: UserRoleListItem[]) {
+  const [params] = useSearchParams();
+  const alertRoleId = active ? params.get('roleId') : null;
+  const expectedExpiry = params.get('expectedExpiry');
+  const alertRole = roles?.find(role => role.id === alertRoleId);
+  const expires = Date.parse(alertRole?.assignedUntil ?? '');
+  const matches = useGrantActive(expires) && expires === Date.parse(expectedExpiry ?? '');
+  const alertTarget = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!alertRoleId) return;
+    alertTarget.current?.focus({ preventScroll: true });
+    alertTarget.current?.scrollIntoView?.({ block: 'center' });
+  }, [alertRoleId, expectedExpiry, matches]);
+  return { alertRoleId, alertRole, alertTarget, matches };
+}
+
+type AssignmentProps = Pick<UserDetailViewProps, 'user' | 'isAssigningRole' | 'onAssignRole'> & {
+  active: boolean;
+  roles?: UserRoleListItem[];
+};
+
+function useRoleAssignment({ active, roles, onAssignRole }: AssignmentProps) {
+  const allRolesQuery = useQuery({
+    queryKey: ['roles', 'all'],
+    queryFn: getAllRoles,
+    enabled: active,
+  });
+
+  const assignableRoleOptions = useMemo(() => {
+    const availableRoles = allRolesQuery.data;
+    if (!availableRoles?.length) return [];
+    const assignedIds = new Set(roles?.map((assigned) => assigned.id));
+    return availableRoles
+      .filter((role) => role.isActive && !assignedIds.has(role.id))
+      .map((role) => ({ value: role.id, label: roleLabel(role), permissions: role.permissions }));
+  }, [allRolesQuery.data, roles]);
+  const [roleToAssign, setRoleToAssign] = useState<string | null>(null);
+  const [editingRole, setEditingRole] = useState(false);
+  const [duration, setDuration] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const temporary = duration !== null && duration !== '0';
+  const { approval, timeLeft, expiring } = useApprovalWindow();
+  const selected = assignableRoleOptions.find(role => role.value === roleToAssign);
+  const unrestricted = selected?.permissions.some(key => key.trim() === all);
+  const needsApproval = temporary || unrestricted;
+  const stale = approval && !timeLeft;
+  const signInRequired = needsApproval && stale;
+
+  const showFreshness = active && (stale || expiring);
+  function selectRole(value: string | null) {
+    setEditingRole(false);
+    setReason('');
+    setDuration(null);
+    setRoleToAssign(value);
+  }
+  function grant() {
+    if (selected && duration) onAssignRole(selected.value, selected.label, Number(duration), reason.trim(), () => selectRole(null));
+  }
+  return { allRolesQuery, assignableRoleOptions, selected, roleToAssign, selectRole, editingRole, setEditingRole,
+    temporary, unrestricted, duration, setDuration, reason, setReason, showFreshness, needsApproval, signInRequired,
+    timeLeft, expiring, grant };
+}
+
+type Assignment = ReturnType<typeof useRoleAssignment>;
+
+function RoleAssignment(props: AssignmentProps) {
+  const assignment = useRoleAssignment(props);
+  const { allRolesQuery, assignableRoleOptions } = assignment;
+  if (allRolesQuery.isError) return <ErrorState title="Could not load the role catalog"
+    message={getApiErrorMessage(allRolesQuery.error)} onRetry={() => void allRolesQuery.refetch()} />;
+  if (!allRolesQuery.isSuccess) return allRolesQuery.isLoading ? <FieldPlaceholder /> : null;
+  if (!assignableRoleOptions.length) return <Text size="sm" c="dimmed" mb="md">{allRolesQuery.data.some(role => role.isActive)
+    ? 'All active roles are assigned.' : 'No active roles are available.'}</Text>;
+  return <RoleGrantForm assignment={assignment} user={props.user} isAssigningRole={props.isAssigningRole} />;
+}
+
+function RoleGrantForm({ assignment, user, isAssigningRole }: { assignment: Assignment; user: User; isAssigningRole: boolean }) {
+  const { assignableRoleOptions, selected, roleToAssign, selectRole, editingRole, setEditingRole, duration, setDuration,
+    showFreshness, needsApproval, temporary, timeLeft, expiring, unrestricted } = assignment;
+  return <Stack gap="xs" mb="md">
+    {selected && <UnsavedChanges subject="role grant" />}
+    {showFreshness && !duration && !needsApproval && <ApprovalFreshness grant />}
+    <Group gap="xs" align="end">
+      <Select
+        label="Role"
+        placeholder="Select a role"
+        styles={{ option: { overflowWrap: 'anywhere' } }}
+        searchable
+        nothingFoundMessage="No matching roles"
+        w={{ base: '100%', sm: 200 }}
+        data={assignableRoleOptions}
+        value={roleToAssign}
+        onInput={() => { if (selected) setEditingRole(true); }}
+        onChange={selectRole}
+      />
+      <Select label="Access duration" w={{ base: '100%', sm: 210 }} placeholder="Choose duration" value={duration} disabled={!selected} allowDeselect={false}
+        onChange={(value) => { if (value) setDuration(value); }}
+        data={[
+          { group: 'Temporary', items: [
+            { value: '5', label: '5 minutes' }, { value: '15', label: '15 minutes' },
+            { value: '30', label: '30 minutes' }, { value: '60', label: '1 hour' }, { value: '240', label: '4 hours' },
+            { value: '480', label: '8 hours' }, { value: '1440', label: '24 hours' },
+          ] },
+          { group: 'No expiry', items: [{ value: '0', label: 'Permanent' }] },
+        ]} />
+    </Group>
+    {selected && <>
+      {editingRole && <Group gap="xs">
+        <Text size="sm" role="status">Choose a different role or keep the current selection.</Text>
+        <Button variant="default" mih={44} onClick={() => setEditingRole(false)}>Keep current role</Button>
+      </Group>}
+      <GrantSummary key={selected.value} selected={selected} user={user} permanent={duration === '0'} unrestricted={!!unrestricted} />
+    </>}
+    {showFreshness && needsApproval && <ApprovalFreshness grant />}
+    <GrantActions assignment={assignment} isAssigningRole={isAssigningRole} />
+    {needsApproval && timeLeft && !expiring && <Text size="sm" c="dimmed">Sign-in for approvals · {timeLeft}</Text>}
+    {temporary && <Text size="sm" c="dimmed">The user may need to sign in again to receive this role.</Text>}
+  </Stack>;
+}
+
+function GrantSummary({ selected, user, permanent, unrestricted }: {
+  selected: NonNullable<Assignment['selected']>;
+  user: User;
+  permanent: boolean;
+  unrestricted: boolean;
+}) {
+  const [inspecting, inspection] = useDisclosure(false);
+  return <>
+    <Text id="role-grant-summary" size="sm" fw={600} style={{ overflowWrap: 'anywhere' }}>
+      Grant {selected.label} to <bdi>{user.displayName}</bdi> (<bdi>{user.email}</bdi>)
+      {permanent && '. This assignment will not expire automatically.'}
+    </Text>
+    {unrestricted && <Text role="alert" id="unrestricted-grant" c="red" size="sm" fw={600}>
+      Unrestricted access includes every current and future platform permission.
+    </Text>}
+    <Button variant="subtle" mih={44} style={{ alignSelf: 'start' }} aria-expanded={inspecting}
+      aria-controls={inspecting ? 'grant-permissions' : undefined} onClick={inspection.toggle}>
+      {inspecting ? 'Hide role permissions' : 'Inspect role permissions'}
+    </Button>
+    {inspecting && <Stack id="grant-permissions" role="group" aria-label={`${selected.label} permissions`} gap={4}>
+      <PermissionList permissions={selected.permissions} />
+    </Stack>}
+  </>;
+}
+
+function GrantActions({ assignment, isAssigningRole }: { assignment: Assignment; isAssigningRole: boolean }) {
+  const { temporary, signInRequired, reason, setReason, unrestricted, selected, editingRole, duration, grant } = assignment;
+  return <Group gap="xs" align="end">
+    {temporary && (!signInRequired || reason) && <TextInput label="Reason for access" w={{ base: '100%', sm: 280 }}
+      maxLength={250} required value={reason} readOnly={!!signInRequired}
+      description="Recorded in the audit log." onChange={(event) => setReason(event.currentTarget.value)} placeholder="Incident or change reference" />}
+    {!signInRequired && <Button mih={44} aria-describedby={unrestricted ? 'role-grant-summary unrestricted-grant' : selected ? 'role-grant-summary' : undefined}
+      disabled={editingRole || !selected || !duration || (temporary && !reason.trim())} loading={isAssigningRole}
+      onClick={grant}>{temporary ? 'Grant temporary access' : duration ? 'Grant permanent access' : 'Grant access'}</Button>}
+  </Group>;
 }
 
 function UserGroupsPanel({ groups }: { groups: UserGroup[] }) {
@@ -618,6 +661,7 @@ function ProfileCard({ user, canWrite }: { user: User; canWrite: boolean }) {
 }
 
 function ResetPasswordModal({ userId, userName, onClose }: { userId: string; userName: string; onClose: () => void }) {
+  const queryClient = useQueryClient();
   const form = useForm({
     initialValues: { newPassword: '' },
     validate: { newPassword: (value) => (value.length >= 12 ? null : 'Use at least 12 characters') },
@@ -626,6 +670,9 @@ function ResetPasswordModal({ userId, userName, onClose }: { userId: string; use
   const mutation = useMutation({
     mutationFn: (values: typeof form.values) => api.users.resetUserPassword(userId, { newPassword: values.newPassword }),
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['user', userId], exact: true });
+      void queryClient.invalidateQueries({ queryKey: ['audit-entries'] });
+      void queryClient.invalidateQueries({ queryKey: ['overview', 'audit'] });
       notifications.show({ message: 'Password reset', color: 'green' });
       onClose();
     },

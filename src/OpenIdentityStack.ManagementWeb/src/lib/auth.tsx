@@ -70,7 +70,7 @@ function SilentAuthCallback() {
 // Guards the authorization-code redemption so it runs exactly once, even when
 // React StrictMode double-invokes effects in development (a second redemption of
 // the same code fails with "authorization code has already been redeemed").
-let authCodeRedemptionStarted = false;
+let authCodeRedemption: ReturnType<UserManager['signinCallback']> | undefined;
 
 const EMPTY_PERMISSIONS = Object.freeze([]) as unknown as string[];
 
@@ -160,17 +160,16 @@ function OidcAuthProvider({ children }: { children: ReactNode }) {
 
     async function processAuthCallback() {
       if (isCallback) {
-        if (authCodeRedemptionStarted) {
-          return;
-        }
-        authCodeRedemptionStarted = true;
         try {
-          await userManager.signinCallback();
+          authCodeRedemption ??= userManager.signinCallback();
+          await authCodeRedemption;
         } catch {
+          if (cancelled) return;
           window.history.replaceState(null, '', '/auth/callback');
           setCallbackFailed(true);
           return;
         }
+        if (cancelled) return;
         const returnPath = sessionStorage.getItem(signInReturn);
         sessionStorage.removeItem(signInReturn);
         window.location.replace(localDestination(returnPath));

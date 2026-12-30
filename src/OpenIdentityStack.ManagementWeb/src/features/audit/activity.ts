@@ -10,19 +10,25 @@ export function activityLabel(action: string) {
   return words.map((word, i) => i && word !== word.toUpperCase() ? word.toLowerCase() : word).join(' ');
 }
 
+function subjectLookup(type: string, id: string) {
+  switch (type) {
+    case 'User': return { permission: usersRead, load: async () => (await api.users.getUser(id)).displayName };
+    case 'Role': return { permission: rolesRead, load: async () => (await api.roles.getRole(id)).displayName };
+    case 'Group': return { permission: groupsRead, load: async () => (await api.groups.getGroup(id)).name };
+    case 'Application': return { permission: applicationsRead, load: async () => (await api.applications.getApplication(id)).displayName };
+  }
+}
+
 export function useActivitySubject({ entityId: id, entityType: type }: Pick<AuditEntry, 'entityId' | 'entityType'>, visible = true) {
   const { permissions } = useAuth();
-  const lookup = type === 'User' && hasPermission(permissions, usersRead) ? async () => (await api.users.getUser(id)).displayName
-    : type === 'Role' && hasPermission(permissions, rolesRead) ? async () => (await api.roles.getRole(id)).displayName
-    : type === 'Group' && hasPermission(permissions, groupsRead) ? async () => (await api.groups.getGroup(id)).name
-    : type === 'Application' && hasPermission(permissions, applicationsRead) ? async () => (await api.applications.getApplication(id)).displayName
-    : undefined;
+  const lookup = subjectLookup(type, id);
+  const canRead = lookup && hasPermission(permissions, lookup.permission) && id && /^[a-zA-Z0-9_-]+$/.test(id);
   const subject = useQuery({
     queryKey: ['activity-subject', type, id],
-    queryFn: lookup && id && /^[a-zA-Z0-9_-]+$/.test(id) ? lookup : skipToken,
+    queryFn: canRead ? lookup.load : skipToken,
     enabled: visible,
     retry: false,
     staleTime: 60_000,
   });
-  return lookup && subject.data;
+  return canRead ? subject.data : undefined;
 }

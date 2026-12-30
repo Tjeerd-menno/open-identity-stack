@@ -15,7 +15,7 @@ describe('RowMenu', () => {
         <RowMenu
           items={[
             { label: 'Copy ID', icon: 'copy', onClick: vi.fn() },
-            { separator: true },
+            { separator: 'delete' },
             { label: 'Delete item', icon: 'trash-2', danger: true, onClick: onDelete },
           ]}
         />

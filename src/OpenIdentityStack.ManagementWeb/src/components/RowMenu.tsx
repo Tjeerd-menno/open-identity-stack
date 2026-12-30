@@ -3,9 +3,9 @@ import { useState } from 'react';
 import { Icon, type IconName } from './Icon';
 
 export type RowMenuItem =
-  | { separator: true }
+  | { separator: string }
   | {
-      separator?: false;
+      separator?: never;
       label: string;
       icon: IconName;
       onClick?: () => void;
@@ -16,7 +16,7 @@ export type RowMenuItem =
 /** The standard per-row overflow ("kebab") menu used across every list table. */
 export function RowMenu({ items, label = 'Row actions', subject }: { items: RowMenuItem[]; label?: string; subject?: string }) {
   const [opened, setOpened] = useState(false);
-  if (!items.some(item => !item.separator && !item.disabled)) return null;
+  if (!items.some(item => item.separator === undefined && !item.disabled)) return null;
 
   return (
     <Menu opened={opened} onChange={setOpened} position="bottom-end" shadow="md" width={196} withinPortal withInitialFocusPlaceholder={false}>
@@ -38,9 +38,9 @@ export function RowMenu({ items, label = 'Row actions', subject }: { items: RowM
       </Menu.Target>
       <Menu.Dropdown onClick={(event) => event.stopPropagation()}>
         {subject && <Menu.Label hiddenFrom="sm" style={{ overflowWrap: 'anywhere' }}>{subject}</Menu.Label>}
-        {items.map((item, index) =>
-          'separator' in item && item.separator ? (
-            <Menu.Divider key={`sep-${index}`} />
+        {items.map(item =>
+          item.separator !== undefined ? (
+            <Menu.Divider key={`separator-${item.separator}`} />
           ) : (
             <Menu.Item
               key={item.label}

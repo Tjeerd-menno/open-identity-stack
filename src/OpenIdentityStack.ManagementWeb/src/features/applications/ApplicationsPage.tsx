@@ -124,7 +124,7 @@ export function ApplicationsPage() {
               disabled: !canWrite || toggle.isPending,
               onClick: () => toggle.request(app),
             },
-            { separator: true },
+            { separator: 'delete' },
             { label: 'Delete application', icon: 'trash-2', danger: true, disabled: !canDelete, onClick: () => setPendingDelete(app) },
           ]}
         />

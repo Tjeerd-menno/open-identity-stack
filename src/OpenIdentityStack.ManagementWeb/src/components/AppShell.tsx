@@ -55,13 +55,6 @@ export function AppShell() {
   const visibleNav = useMemo(() => visibleNavigation(auth.permissions), [auth.permissions]);
 
   const current = Object.values(NAV).flat().find(item => isActive(location.pathname, item));
-  const section = current?.label ?? 'Overview';
-  const nested = location.pathname === '/settings/email/templates' ? 'Email templates'
-    : location.pathname === '/settings/email/history' ? 'Delivery history' : null;
-  useLayoutEffect(() => {
-    const title = nested ?? (current && location.pathname !== current.to ? `${section} · Details` : section);
-    document.title = `${title} — OpenIdentityStack Management`;
-  }, [current, location.pathname, nested, section]);
   useEffect(() => {
     if (!mobile || opened) activeLink.current?.scrollIntoView({ block: 'nearest' });
   }, [current, location.pathname, mobile, opened]);
@@ -89,19 +82,7 @@ export function AppShell() {
             opened={opened}
             size="sm"
           />
-          <nav aria-label="Breadcrumbs">
-            <Group gap={8} wrap="nowrap">
-              <Group display={mobile ? 'none' : undefined} gap={8} wrap="nowrap">
-                <Text c="dimmed" size="sm">Management</Text>
-                <Icon name="chevron-right" size={14} color="var(--mw-text-muted)" />
-                {nested && <>
-                  <Text c="dimmed" size="sm">{section}</Text>
-                  <Icon name="chevron-right" size={14} color="var(--mw-text-muted)" />
-                </>}
-              </Group>
-              <Text fw={600} size="sm" aria-current="page">{nested ?? section}</Text>
-            </Group>
-          </nav>
+          <Breadcrumbs current={current} pathname={location.pathname} mobile={mobile} />
         </Group>
       </MantineAppShell.Header>
 
@@ -207,5 +188,30 @@ export function AppShell() {
         </Box>
       </MantineAppShell.Main>
     </MantineAppShell>
+  );
+}
+
+function Breadcrumbs({ current, pathname, mobile }: { current?: NavItem; pathname: string; mobile?: boolean }) {
+  const section = current?.label ?? 'Overview';
+  const nested = pathname === '/settings/email/templates' ? 'Email templates'
+    : pathname === '/settings/email/history' ? 'Delivery history' : null;
+  useLayoutEffect(() => {
+    const title = nested ?? (current && pathname !== current.to ? `${section} · Details` : section);
+    document.title = `${title} — OpenIdentityStack Management`;
+  }, [current, pathname, nested, section]);
+  return (
+    <nav aria-label="Breadcrumbs">
+      <Group gap={8} wrap="nowrap">
+        <Group display={mobile ? 'none' : undefined} gap={8} wrap="nowrap">
+          <Text c="dimmed" size="sm">Management</Text>
+          <Icon name="chevron-right" size={14} color="var(--mw-text-muted)" />
+          {nested && <>
+            <Text c="dimmed" size="sm">{section}</Text>
+            <Icon name="chevron-right" size={14} color="var(--mw-text-muted)" />
+          </>}
+        </Group>
+        <Text fw={600} size="sm" aria-current="page">{nested ?? section}</Text>
+      </Group>
+    </nav>
   );
 }

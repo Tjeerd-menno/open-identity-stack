@@ -2,7 +2,8 @@ import { Modal } from '@/components/Modal';
 import { useDraftDismissal } from '@/components/useDraftDismissal';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { Alert, Button, Checkbox, Group, Select, Stack, Text, TextInput, Textarea } from '@mantine/core';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useForm } from '@mantine/form';
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ClientResourceGrant, ProtectedResource, ResourceConfiguration } from '@openidentitystack/admin-api-client';
 import { SectionCard } from '@/components/primitives';
@@ -28,8 +29,7 @@ function ResourceAccessPanelForApplication({ applicationId, clientId, canWrite }
   const [machine, setMachine] = useState('');
   const [baseline, setBaseline] = useState<ClientResourceGrant>();
   const expectedRevision = baseline?.revision;
-  const dirty = lines(delegated).join('\n') !== (baseline?.delegatedPermissions.join('\n') ?? '') ||
-    lines(machine).join('\n') !== (baseline?.applicationPermissions.join('\n') ?? '');
+  const dirty = grantChanged(delegated, machine, baseline);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const resource = resources.data?.find((item) => item.id === selected);
   const save = useMutation({
@@ -68,14 +68,9 @@ function ResourceAccessPanelForApplication({ applicationId, clientId, canWrite }
       {canWrite && dirty && <UnsavedChanges subject="resource grant" />}
       <Text size="sm">A resource defines a token audience and permission namespaces. Delegated ceilings limit user permissions; application permissions authorize machine tokens. OAuth scopes alone grant no permissions.</Text>
       {failed && <Alert color="red">{getApiErrorMessage(failed)}</Alert>}
-      {resources.isSuccess && !resources.data.length && <Text role="status" size="sm">
-        No protected resources yet. {canWrite ? 'Add one to configure permissions for this application.'
-          : 'Ask an application administrator to add one.'}
-      </Text>}
-      {canWrite && <Button variant="light" onClick={() => setEditing('new')}>Add protected resource</Button>}
-      {(resources.isPending || !!resources.data?.length) && <Select label="Protected resource" placeholder="Choose a resource" value={selected} allowDeselect={false}
+      <ResourcePicker resources={resources} canWrite={canWrite} onAdd={() => setEditing('new')} selected={selected}
         onChange={(id) => dirty ? setNextResource(id) : choose(id)}
-        disabled={resources.isPending || grants.isPending || save.isPending || revoke.isPending} data={(resources.data ?? []).map((item) => ({ value: item.id, label: `${item.displayName} — ${item.audience} — ${item.scope}` }))} />}
+        disabled={grants.isPending || save.isPending || revoke.isPending} />
       <ConfirmModal opened={nextResource !== null} title="Discard unsaved changes?"
         message={`Switching resources will discard your changes to the grant for ${resource?.displayName}.`}
         confirmLabel="Discard changes" onConfirm={() => choose(nextResource)} onClose={() => setNextResource(null)} />
@@ -102,33 +97,54 @@ function ResourceAccessPanelForApplication({ applicationId, clientId, canWrite }
   </SectionCard>;
 }
 
+function grantChanged(delegated: string, machine: string, baseline?: ClientResourceGrant) {
+  return lines(delegated).join('\n') !== (baseline?.delegatedPermissions.join('\n') ?? '') ||
+    lines(machine).join('\n') !== (baseline?.applicationPermissions.join('\n') ?? '');
+}
+
+function ResourcePicker({ resources, canWrite, onAdd, selected, onChange, disabled }: {
+  resources: UseQueryResult<ProtectedResource[]>; canWrite: boolean; onAdd: () => void;
+  selected: string | null; onChange: (id: string | null) => void; disabled: boolean;
+}) {
+  return <>
+    {resources.isSuccess && !resources.data.length && <Text role="status" size="sm">
+      No protected resources yet. {canWrite ? 'Add one to configure permissions for this application.'
+        : 'Ask an application administrator to add one.'}
+    </Text>}
+    {canWrite && <Button variant="light" onClick={onAdd}>Add protected resource</Button>}
+    {(resources.isPending || !!resources.data?.length) && <Select label="Protected resource" placeholder="Choose a resource" value={selected} allowDeselect={false}
+      onChange={onChange} disabled={resources.isPending || disabled}
+      data={(resources.data ?? []).map(item => ({ value: item.id, label: `${item.displayName} — ${item.audience} — ${item.scope}` }))} />}
+  </>;
+}
+
 function ResourceEditor({ resource, close }: { resource: ProtectedResource | null; close: () => void }) {
   const queryClient = useQueryClient();
-  const [name, setName] = useState(resource?.displayName ?? '');
-  const [audience, setAudience] = useState(resource?.audience ?? '');
-  const [scope, setScope] = useState(resource?.scope ?? '');
-  const [namespaces, setNamespaces] = useState(() => resource?.permissionNamespaces.join('\n') ?? '');
-  const [enabled, setEnabled] = useState(resource?.enabled ?? true);
+  const form = useForm({ initialValues: {
+    displayName: resource?.displayName ?? '',
+    audience: resource?.audience ?? '',
+    scope: resource?.scope ?? '',
+    namespaces: resource?.permissionNamespaces.join('\n') ?? '',
+    enabled: resource?.enabled ?? true,
+  } });
   const save = useMutation({
     mutationFn: () => {
-      const data: ResourceConfiguration = { displayName: name, audience, scope, permissionNamespaces: lines(namespaces), enabled, expectedRevision: resource?.revision };
+      const { namespaces, ...fields } = form.values;
+      const data: ResourceConfiguration = { ...fields, permissionNamespaces: lines(namespaces), expectedRevision: resource?.revision };
       return resource ? api.applications.configureProtectedResource(resource.id, data) : api.applications.createProtectedResource(data);
     },
     onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['protected-resources'] }); close(); },
   });
-  const dirty = name !== (resource?.displayName ?? '') || audience !== (resource?.audience ?? '')
-    || scope !== (resource?.scope ?? '') || namespaces !== (resource?.permissionNamespaces.join('\n') ?? '')
-    || enabled !== (resource?.enabled ?? true);
-  const draft = useDraftDismissal(dirty, close, 'Discard protected resource draft?');
+  const draft = useDraftDismissal(form.isDirty(), close, 'Discard protected resource draft?');
   return <Modal opened {...draft.modal} title={resource ? 'Edit protected resource' : 'Add protected resource'}
     closeOnEscape={!save.isPending && draft.modal.closeOnEscape} withCloseButton={!save.isPending} closeOnClickOutside={!save.isPending}>
     <form onSubmit={(event) => { event.preventDefault(); save.mutate(); }}><Stack>
       {save.error && <Alert color="red">{getApiErrorMessage(save.error)}</Alert>}
-      <TextInput label="Display name" required value={name} onChange={(event) => setName(event.currentTarget.value)} />
-      <TextInput label="Audience URI" description="An HTTPS URL or URN. Immutable after creation." required readOnly={!!resource} value={audience} onChange={(event) => setAudience(event.currentTarget.value)} />
-      <TextInput label="Resource scope" required readOnly={!!resource} value={scope} onChange={(event) => setScope(event.currentTarget.value)} />
-      <Textarea label="Permission namespaces" description="Existing registered application identifiers, one per line." required value={namespaces} onChange={(event) => setNamespaces(event.currentTarget.value)} />
-      <Checkbox label="Enabled" checked={enabled} onChange={(event) => setEnabled(event.currentTarget.checked)} />
+      <TextInput label="Display name" required {...form.getInputProps('displayName')} />
+      <TextInput label="Audience URI" description="An HTTPS URL or URN. Immutable after creation." required readOnly={!!resource} {...form.getInputProps('audience')} />
+      <TextInput label="Resource scope" required readOnly={!!resource} {...form.getInputProps('scope')} />
+      <Textarea label="Permission namespaces" description="Existing registered application identifiers, one per line." required {...form.getInputProps('namespaces')} />
+      <Checkbox label="Enabled" {...form.getInputProps('enabled', { type: 'checkbox' })} />
       <Group justify="flex-end"><Button variant="default" disabled={save.isPending} onClick={draft.modal.onClose}>Cancel</Button><Button type="submit" loading={save.isPending}>Save resource</Button></Group>
     </Stack></form>
     {draft.confirmation}

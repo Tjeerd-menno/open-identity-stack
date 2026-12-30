@@ -27,12 +27,14 @@ export function UnsavedChanges({ subject, onLeavePrompt }: Draft) {
 }
 
 function LeaveGuard({ subject, onLeavePrompt, locked = false }: Draft & { locked?: boolean }) {
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => locked || currentLocation.pathname !== nextLocation.pathname);
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    if (locked) return true;
+    if (currentLocation.pathname === nextLocation.pathname) return false;
+    // Suspend the draft's Escape handler as soon as navigation is intercepted.
+    onLeavePrompt?.(true);
+    return true;
+  });
   useBeforeUnload(event => event.preventDefault());
-  useEffect(() => {
-    // Escape should dismiss only the navigation warning, never the form behind it.
-    onLeavePrompt?.(!locked && blocker.state === 'blocked');
-  }, [blocker.state, locked, onLeavePrompt]);
   useEffect(() => {
     if (locked && blocker.state === 'blocked') blocker.reset();
   }, [blocker, locked]);
@@ -50,5 +52,5 @@ function LeaveGuard({ subject, onLeavePrompt, locked = false }: Draft & { locked
   if (locked || blocker.state !== 'blocked') return null;
   return <ConfirmModal opened title={`Discard unsaved ${subject} changes?`}
     message="Leaving this page will discard your edits. Cancel to keep editing."
-    confirmLabel="Discard and leave" onClose={() => { cancelled.current = true; blocker.reset(); }} onConfirm={blocker.proceed} />;
+    confirmLabel="Discard and leave" onClose={() => { cancelled.current = true; onLeavePrompt?.(false); blocker.reset(); }} onConfirm={blocker.proceed} />;
 }

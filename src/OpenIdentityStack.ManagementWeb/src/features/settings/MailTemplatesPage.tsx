@@ -32,10 +32,10 @@ export default function MailTemplatesPage() {
   // discarding unsaved edits, re-fetching unchanged previews, or losing in-flight
   // save/test busy state when switching tabs.
   const [draftsByKind, setDraftsByKind] = useState<Partial<Record<Kind, Draft>>>({});
-  const editedKinds = templates.data?.filter(({ draft }) => {
+  const editedKinds = new Set(templates.data?.filter(({ draft }) => {
     const edited = draftsByKind[draft.kind];
     return edited && edited.revision === draft.revision && (edited.subject !== draft.subject || edited.body !== draft.body);
-  }).map(({ draft }) => draft.kind) ?? [];
+  }).map(({ draft }) => draft.kind));
   const [previewsByKind, setPreviewsByKind] = useState<Partial<Record<Kind, Preview>>>({});
   const [busyByKind, setBusyByKind] = useState<Partial<Record<Kind, 'test' | 'save'>>>({});
   const [feedbackByKind, setFeedbackByKind] = useState<Partial<Record<Kind, { color: string; message: string }>>>({});
@@ -57,7 +57,7 @@ export default function MailTemplatesPage() {
   }, []);
 
   return <Stack gap="lg">
-    {editedKinds.length > 0 && <UnsavedChanges subject="email" />}
+    {editedKinds.size > 0 && <UnsavedChanges subject="email" />}
     <PageHeader title="Email templates"
       actions={<Group gap="sm">
         <Button component={Link} to="/settings/email" variant="default">Email settings</Button>
@@ -81,8 +81,8 @@ export default function MailTemplatesPage() {
     {templates.data && <Tabs value={active} onChange={value => value && setActive(value)} keepMounted={false}>
       <Tabs.List mb="lg">
         {templates.data.map(({ draft: { kind } }) => <Tabs.Tab key={kind} value={kind} mih={44} px="xs" py={4}
-          aria-label={editedKinds.includes(kind) ? `${labels[kind]} · Unsaved` : undefined}>
-          {labels[kind]}{editedKinds.includes(kind) && <Text component="span" display="block" size="xs" fw={600}>Unsaved</Text>}
+          aria-label={editedKinds.has(kind) ? `${labels[kind]} · Unsaved` : undefined}>
+          {labels[kind]}{editedKinds.has(kind) && <Text component="span" display="block" size="xs" fw={600}>Unsaved</Text>}
         </Tabs.Tab>)}
       </Tabs.List>
       {templates.data.map(template => {
@@ -289,18 +289,7 @@ function Editor({
         </Stack>
       </SectionCard>
       <Stack ref={previewArea} tabIndex={-1} role="region" aria-label="Preview and test">
-        <SectionCard title="Sample preview" description="Example request for 60 minutes. Times are in UTC.">
-          <Stack gap="sm" mih={190}>
-            {dirty && <Badge color="orange">Unsaved draft</Badge>}
-            {!current && <PreviewPlaceholder />}
-            {current?.error && <Alert color="red" title="Check template">{current.error}</Alert>}
-            {current?.content && <>
-              <Text fw={600} style={{ overflowWrap: 'anywhere' }}>{current.content.subject}</Text>
-              <Divider />
-              <Text size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{current.content.body}</Text>
-            </>}
-          </Stack>
-        </SectionCard>
+        <SamplePreview current={current} dirty={dirty} />
         <SectionCard title="Test this draft" description="Send sample data with a [Test] subject prefix without publishing your edits.">
           {address ? <TestEmailControls recipients={recipients} address={address} onChange={setRecipient}
             sending={busy === 'test'} disabled={!!busy} canSend={!!current?.content} onSend={() => void submit('test')} />
@@ -320,4 +309,19 @@ function PreviewPlaceholder() {
     <Divider />
     {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} height={16} width={i === 3 ? '45%' : '95%'} />)}
   </Stack>;
+}
+
+function SamplePreview({ current, dirty }: { current?: Preview; dirty: boolean }) {
+  return <SectionCard title="Sample preview" description="Example request for 60 minutes. Times are in UTC.">
+    <Stack gap="sm" mih={190}>
+      {dirty && <Badge color="orange">Unsaved draft</Badge>}
+      {!current && <PreviewPlaceholder />}
+      {current?.error && <Alert color="red" title="Check template">{current.error}</Alert>}
+      {current?.content && <>
+        <Text fw={600} style={{ overflowWrap: 'anywhere' }}>{current.content.subject}</Text>
+        <Divider />
+        <Text size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{current.content.body}</Text>
+      </>}
+    </Stack>
+  </SectionCard>;
 }

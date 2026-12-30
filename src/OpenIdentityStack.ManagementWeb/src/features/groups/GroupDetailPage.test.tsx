@@ -236,7 +236,9 @@ it('reviews selected members and retries only the person whose addition failed',
     { id: 'a', displayName: 'Ada', email: 'ada@example.org' },
     { id: 'b', displayName: 'Bob', email: 'bob@example.org' },
   ]));
-  mockApi.groups.addMemberToGroup.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Could not add Bob'));
+  let approve!: () => void;
+  const firstApproval = new Promise<void>(resolve => { approve = resolve; });
+  mockApi.groups.addMemberToGroup.mockReturnValueOnce(firstApproval).mockRejectedValueOnce(new Error('Could not add Bob'));
   renderManagementWeb(<GroupDetailPage />, { auth: makeAuth() });
   await userEvent.click(await screen.findByRole('button', { name: 'Add members' }));
   await userEvent.click(await screen.findByRole('checkbox', { name: 'Add Ada (ada@example.org)' }));
@@ -245,6 +247,8 @@ it('reviews selected members and retries only the person whose addition failed',
   expect(screen.getByRole('dialog')).toHaveTextContent('Engineering');
   expect(mockApi.groups.addMemberToGroup).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', { name: 'Add 2 members' }));
+  await waitFor(() => expect(mockApi.groups.addMemberToGroup.mock.calls).toEqual([['g1', 'a']]));
+  approve();
   expect(await screen.findByText('Could not add Bob')).toBeVisible();
   expect(screen.queryByText('ada@example.org')).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Retry (1)' }));

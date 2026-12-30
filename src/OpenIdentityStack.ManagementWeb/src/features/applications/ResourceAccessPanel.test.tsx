@@ -34,6 +34,25 @@ it('retains the resource draft until discard is confirmed', async () => {
   expect(screen.queryByRole('dialog', { name: 'Add protected resource' })).toBeNull();
 });
 
+it('preserves the audience, scope and revision when editing a resource mapping', async () => {
+  const user = userEvent.setup();
+  renderManagementWeb(<ResourceAccessPanel applicationId="client" clientId="orders-web" canWrite />);
+  const selector = screen.getByRole('combobox', { name: 'Protected resource' });
+  await waitFor(() => expect(selector).toBeEnabled());
+  await user.click(selector);
+  await user.keyboard('{ArrowDown}{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Edit resource mapping' }));
+  expect(screen.getByLabelText(/Audience URI/)).toHaveAttribute('readonly');
+  expect(screen.getByLabelText(/Resource scope/)).toHaveAttribute('readonly');
+  await user.type(screen.getByLabelText(/Permission namespaces/), '{Enter}billing,orders');
+  await user.click(screen.getByRole('checkbox', { name: 'Enabled' }));
+  await user.click(screen.getByRole('button', { name: 'Save resource' }));
+  await waitFor(() => expect(mockApi.applications.configureProtectedResource).toHaveBeenCalledWith('resource', {
+    displayName: 'Orders API', audience: 'https://orders.example.com', scope: 'orders',
+    permissionNamespaces: ['orders', 'billing'], enabled: false, expectedRevision: 2,
+  }));
+});
+
 it('saves delegated and machine permissions separately with the observed revision', async () => {
   const user = userEvent.setup();
   mockApi.applications.configureClientResourceGrant.mockResolvedValue({

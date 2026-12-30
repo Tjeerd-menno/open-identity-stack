@@ -248,7 +248,7 @@ function PermissionsDetailTabs({
         )}
         {canAdmin && <Tabs.Panel value="diagnostics"><PermissionDiagnosticsPanel /></Tabs.Panel>}
       </SectionTabs>
-      {addPermissionOpened && <AddPermissionModal app={app} onAdded={onChanged} onClose={onCloseAddPermission} />}
+      {addPermissionOpened && <AddPermissionModal app={app} onChanged={onChanged} onClose={onCloseAddPermission} />}
     </UnsavedChangesGroup>
   );
 }
@@ -436,15 +436,32 @@ function PermissionSettingsPanel({
   );
 }
 
+type MaintainerTarget = Pick<DelegatedMaintainer, 'principalType' | 'principalId'>;
+
+function MaintainerIdentity({ target, owner }: { target: MaintainerTarget; owner: ReturnType<typeof useOwner> }) {
+  const { principalType, principalId } = target;
+  const { canRead, lookup } = owner;
+  return <>
+    <Box>
+      {canRead && lookup.isSuccess && <Text fw={600}><bdi>{lookup.data}</bdi></Text>}
+      <Text>{principalType} · {principalId}</Text>
+    </Box>
+    {!canRead ? <Text role="alert">You can’t look up this {principalType.toLowerCase()}. Verify the ID independently before continuing.</Text>
+      : lookup.isError ? <ErrorState title="Could not verify the maintainer" message={getApiErrorMessage(lookup.error)} onRetry={() => void lookup.refetch()} />
+      : lookup.isPending && <Text role="status">Verifying the maintainer…</Text>}
+  </>;
+}
+
 function MaintainerReview({ app, target, remove = false, onClose, onChanged }: {
   app: RegisteredApplication;
-  target: Pick<DelegatedMaintainer, 'principalType' | 'principalId'>;
+  target: MaintainerTarget;
   remove?: boolean;
   onClose: () => void;
   onChanged: () => void;
 }) {
   const { principalType, principalId } = target;
-  const { canRead, lookup } = useOwner(principalType, principalId);
+  const owner = useOwner(principalType, principalId);
+  const { canRead, lookup } = owner;
   const change = useMutation({
     mutationFn: async () => {
       if (remove) await api.applicationPermissions.removeDelegatedMaintainer(app.id, principalId, app.concurrencyToken);
@@ -460,13 +477,7 @@ function MaintainerReview({ app, target, remove = false, onClose, onChanged }: {
   return <Modal opened title={`${action} ${remove ? 'from' : 'to'} ${app.displayName}?`} centered
     onClose={() => { if (!change.isPending) onClose(); }}>
     <Stack style={{ overflowWrap: 'anywhere' }}>
-      <Box>
-        {canRead && lookup.isSuccess && <Text fw={600}><bdi>{lookup.data}</bdi></Text>}
-        <Text>{principalType} · {principalId}</Text>
-      </Box>
-      {!canRead ? <Text role="alert">You can’t look up this {principalType.toLowerCase()}. Verify the ID independently before continuing.</Text>
-        : lookup.isError ? <ErrorState title="Could not verify the maintainer" message={getApiErrorMessage(lookup.error)} onRetry={() => void lookup.refetch()} />
-        : lookup.isPending && <Text role="status">Verifying the maintainer…</Text>}
+      <MaintainerIdentity target={target} owner={owner} />
       <Text>{remove ? 'This removes delegated access to manage' : 'This grants access to manage'} the permission manifest for <bdi>{app.applicationIdentifier}</bdi>.</Text>
       {change.isError && <Text role="alert" c="red">{getApiErrorMessage(change.error)}</Text>}
       <Group justify="flex-end">
@@ -605,7 +616,7 @@ function TransferOwnershipCard({ app, onChanged }: { app: RegisteredApplication;
   );
 }
 
-function AddPermissionModal({ app, onAdded, onClose }: { app: RegisteredApplication; onAdded: () => void; onClose: () => void }) {
+function AddPermissionModal({ app, onChanged, onClose }: { app: RegisteredApplication; onChanged: () => void; onClose: () => void }) {
   const form = useForm({
     initialValues: { permissionKey: '', displayName: '', description: '', category: '' },
     validate: {
@@ -626,7 +637,7 @@ function AddPermissionModal({ app, onAdded, onClose }: { app: RegisteredApplicat
       }),
     onSuccess: () => {
       notifications.show({ message: 'Permission added', color: 'green' });
-      onAdded();
+      onChanged();
       onClose();
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
@@ -728,8 +739,8 @@ function PermissionDiagnosticsPanel() {
         <Text c="dimmed" size="sm">No diagnostic issues found.</Text>
       ) : (
         <Stack gap="xs">
-          {issues.map((issue, index) => (
-            <Group key={index} gap="sm" wrap="nowrap">
+          {issues.map((issue) => (
+            <Group key={JSON.stringify([issue.fullPermissionKey, issue.roleName, issue.issueType])} gap="sm" wrap="nowrap">
               <Badge color="red" variant="light">{issue.issueType ?? 'Unknown'}</Badge>
               <Code>{issue.fullPermissionKey}</Code>
               {issue.roleName && <Text c="dimmed" size="sm">in {issue.roleName}</Text>}

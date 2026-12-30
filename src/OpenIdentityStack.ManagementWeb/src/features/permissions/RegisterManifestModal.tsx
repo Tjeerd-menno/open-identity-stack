@@ -17,8 +17,6 @@ import {
 } from '@mantine/core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
-import { useNavigate } from 'react-router';
 import type { OwnerType, PermissionManifestPermission } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
 import { api, getApiErrorMessage } from '@/lib/api';
@@ -32,8 +30,92 @@ function hasPermissionData(row: DraftPermission) {
   return Boolean(row.key.trim() || row.displayName.trim() || row.category.trim());
 }
 
-export function RegisterManifestModal({ onClose }: { onClose: () => void }) {
-  const navigate = useNavigate();
+function validateManifest({ mode, endpoint, appId, displayName, version, owner, declared, firstRowId }: {
+  mode: 'import' | 'manual'; endpoint: string; appId: string; displayName: string;
+  version: string; owner: string; declared: DraftPermission[]; firstRowId: string;
+}) {
+  const errors: Record<string, string> = {};
+  if (mode === 'import') {
+    const url = URL.canParse(endpoint.trim()) ? new URL(endpoint.trim()) : null;
+    if (!url || !['https:', 'http:'].includes(url.protocol) || url.search || url.hash ||
+      !url.pathname.endsWith('/.well-known/permissions')) {
+      errors.endpoint = 'Enter an HTTP or HTTPS URL ending in /.well-known/permissions without a query or fragment.';
+    }
+  } else {
+    if (!/^[a-z][a-z0-9-]{2,62}$/.test(appId.trim())) {
+      errors.appId = 'Use 3–63 lowercase letters, digits or hyphens. Start with a letter.';
+    }
+    if (!displayName.trim()) errors.displayName = 'Enter the application’s display name.';
+    if (!version.trim()) errors.version = 'Enter a manifest version, for example 1.0.0.';
+    if (!owner) errors.owner = 'Enter the owner’s ID.';
+    const keys = new Set<string>();
+    for (const row of declared) {
+      const key = row.key.trim();
+      if (!key) errors[row.id] = 'Enter a permission key or clear this row.';
+      else if (!/^[a-z][a-z0-9-]{1,62}:[a-z][a-z0-9-]{1,62}$/.test(key)) {
+        errors[row.id] = 'Enter a resource and action separated by a colon, for example orders:read.';
+      } else if (keys.has(key)) errors[row.id] = 'This key is already in the manifest.';
+      keys.add(key);
+    }
+    if (!declared.length) errors[firstRowId] = 'Enter at least one permission key.';
+  }
+  return errors;
+}
+
+function OwnerStatus({ ownerType, owner, result }: {
+  ownerType: OwnerType; owner: string; result: ReturnType<typeof useOwner>;
+}) {
+  const { canRead, lookup } = result;
+  if (!canRead) return `You can’t look up this ${ownerType}. Verify the ID independently. Directory IDs are UUIDs.`;
+  if (!owner) return `Choose a ${ownerType} above or paste its ID.`;
+  if (!validOwnerId(owner)) return 'Only directory UUIDs can be checked. Verify this ID independently.';
+  if (lookup.isError) return <>Could not verify the owner. Check the ID or{' '}
+    <Button size="xs" variant="subtle" loading={lookup.isFetching} onClick={() => void lookup.refetch()}>
+      Retry owner lookup
+    </Button></>;
+  if (lookup.isPending) return 'Checking owner…';
+  return <><bdi>{lookup.data}</bdi> · <bdi>{owner}</bdi></>;
+}
+
+function ManifestOwnerFields({ ownerType, ownerId, setOwnerType, setOwnerId, error }: {
+  ownerType: OwnerType; ownerId: string; setOwnerType: (type: OwnerType) => void; setOwnerId: (id: string) => void; error?: string;
+}) {
+  const owner = ownerId.trim();
+  const result = useOwner(ownerType === 'user' ? 'User' : 'Group', owner);
+  return <>
+    <SimpleGrid cols={{ base: 1, xs: 2 }}>
+      <Select
+        label="Owner type"
+        data={[
+          { value: 'group', label: 'Group' },
+          { value: 'user', label: 'User' },
+        ]}
+        allowDeselect={false}
+        value={String(ownerType)}
+        onChange={(value) => {
+          if (value && value !== ownerType) {
+            setOwnerType(value as OwnerType);
+            setOwnerId('');
+          }
+        }}
+      />
+      {result.canRead && <PrincipalSearch key={ownerType} type={ownerType} onSelect={setOwnerId} />}
+    </SimpleGrid>
+    <TextInput
+      label="Owner ID"
+      placeholder="User or group UUID"
+      error={error}
+      required
+      value={ownerId}
+      onChange={(event) => setOwnerId(event.currentTarget.value)}
+    />
+    <Text size="sm" role="status" style={{ overflowWrap: 'anywhere' }}>
+      <OwnerStatus owner={owner} ownerType={ownerType} result={result} />
+    </Text>
+  </>;
+}
+
+export function RegisterManifestModal({ onClose }: { onClose: (id?: string) => void }) {
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<'import' | 'manual'>('import');
   const initialPermissionId = useId();
@@ -63,18 +145,12 @@ export function RegisterManifestModal({ onClose }: { onClose: () => void }) {
   const fields = useRef<HTMLDivElement>(null);
   const owner = ownerId.trim();
   const declared = permissions.filter(hasPermissionData);
-  const { canRead, lookup } = useOwner(ownerType === 'user' ? 'User' : 'Group', owner, mode === 'manual');
-  const dirty = Boolean(endpoint || appId || displayName || ownerId || version !== '1.0.0' ||
-    ownerType !== 'group' || declared.length);
-  const draft = useDraftDismissal(dirty, onClose, 'Discard manifest draft?');
+  const dirty = [endpoint, appId, displayName, ownerId, version !== '1.0.0', ownerType !== 'group', declared.length].some(Boolean);
+  const draft = useDraftDismissal(dirty, () => onClose(), 'Discard manifest draft?');
 
   const finish = (id: string) => {
     void queryClient.invalidateQueries({ queryKey: ['application-permissions'] });
-    // Unregister the saved draft before routing to the new registration.
-    flushSync(onClose);
-    if (id) {
-      navigate(`/application-permissions/${id}`);
-    }
+    onClose(id);
   };
 
   const importMutation = useMutation({
@@ -111,31 +187,7 @@ export function RegisterManifestModal({ onClose }: { onClose: () => void }) {
     setPermissions((list) => (list.length <= 1 ? [replacement] : list.filter((_, i) => i !== index)));
   };
 
-  const errors: Record<string, string> = {};
-  if (mode === 'import') {
-    const url = URL.canParse(endpoint.trim()) ? new URL(endpoint.trim()) : null;
-    if (!url || !['https:', 'http:'].includes(url.protocol) || url.search || url.hash ||
-      !url.pathname.endsWith('/.well-known/permissions')) {
-      errors.endpoint = 'Enter an HTTP or HTTPS URL ending in /.well-known/permissions without a query or fragment.';
-    }
-  } else {
-    if (!/^[a-z][a-z0-9-]{2,62}$/.test(appId.trim())) {
-      errors.appId = 'Use 3–63 lowercase letters, digits or hyphens. Start with a letter.';
-    }
-    if (!displayName.trim()) errors.displayName = 'Enter the application’s display name.';
-    if (!version.trim()) errors.version = 'Enter a manifest version, for example 1.0.0.';
-    if (!owner) errors.owner = 'Enter the owner’s ID.';
-    const keys = new Set<string>();
-    for (const row of declared) {
-      const key = row.key.trim();
-      if (!key) errors[row.id] = 'Enter a permission key or clear this row.';
-      else if (!/^[a-z][a-z0-9-]{1,62}:[a-z][a-z0-9-]{1,62}$/.test(key)) {
-        errors[row.id] = 'Enter a resource and action separated by a colon, for example orders:read.';
-      } else if (keys.has(key)) errors[row.id] = 'This key is already in the manifest.';
-      keys.add(key);
-    }
-    if (!declared.length) errors[permissions[0].id] = 'Enter at least one permission key.';
-  }
+  const errors = validateManifest({ mode, endpoint, appId, displayName, version, owner, declared, firstRowId: permissions[0].id });
 
   const submit = () => {
     setError(null);
@@ -201,43 +253,8 @@ export function RegisterManifestModal({ onClose }: { onClose: () => void }) {
               <TextInput label="Manifest version" placeholder="1.0.0" required value={version}
                 error={showErrors && errors.version} onChange={(event) => setVersion(event.currentTarget.value)} />
             </SimpleGrid>
-            <SimpleGrid cols={{ base: 1, xs: 2 }}>
-              <Select
-                label="Owner type"
-                data={[
-                  { value: 'group', label: 'Group' },
-                  { value: 'user', label: 'User' },
-                ]}
-                allowDeselect={false}
-                value={String(ownerType)}
-                onChange={(value) => {
-                  if (value && value !== ownerType) {
-                    setOwnerType(value as OwnerType);
-                    setOwnerId('');
-                  }
-                }}
-              />
-              {canRead && <PrincipalSearch key={ownerType} type={ownerType} onSelect={setOwnerId} />}
-            </SimpleGrid>
-            <TextInput
-              label="Owner ID"
-              placeholder="User or group UUID"
-              error={showErrors && errors.owner}
-              required
-              value={ownerId}
-              onChange={(event) => setOwnerId(event.currentTarget.value)}
-            />
-            <Text size="sm" role="status" style={{ overflowWrap: 'anywhere' }}>
-              {!canRead ? `You can’t look up this ${ownerType}. Verify the ID independently. Directory IDs are UUIDs.`
-                : !owner ? `Choose a ${ownerType} above or paste its ID.`
-                : !validOwnerId(owner) ? 'Only directory UUIDs can be checked. Verify this ID independently.'
-                : lookup.isError ? <>Could not verify the owner. Check the ID or{' '}
-                  <Button size="xs" variant="subtle" loading={lookup.isFetching} onClick={() => void lookup.refetch()}>
-                    Retry owner lookup
-                  </Button></>
-                : lookup.isSuccess ? <><bdi>{lookup.data}</bdi> · <bdi>{owner}</bdi></>
-                : 'Checking owner…'}
-            </Text>
+            <ManifestOwnerFields ownerType={ownerType} ownerId={ownerId} setOwnerType={setOwnerType} setOwnerId={setOwnerId}
+              error={showErrors ? errors.owner : undefined} />
 
             <Box>
               <Text fw={600} size="sm">

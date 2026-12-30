@@ -221,7 +221,7 @@ function createUserColumns({
               disabled: user.status === 'Disabled' ? !canWrite : !canDisable,
               onClick: () => onSetStatus(user),
             },
-            { separator: true },
+            { separator: 'delete' },
             { label: 'Delete user', icon: 'trash-2', danger: true, disabled: !canDelete, onClick: () => onDelete(user) },
           ]}
         />

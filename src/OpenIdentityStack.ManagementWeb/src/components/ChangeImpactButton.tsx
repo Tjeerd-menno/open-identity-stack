@@ -4,7 +4,7 @@ import { Modal } from '@/components/Modal';
 import { Alert, Button, Group, Pagination, Stack, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import type { ImpactChange } from '@openidentitystack/admin-api-client';
+import type { ChangeImpact, ImpactChange } from '@openidentitystack/admin-api-client';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { applicationPermissionsRead, groupsRead, rolesRead, usersRead } from '@/lib/generated-permissions';
@@ -80,19 +80,25 @@ function ImpactResults({ subjectId, change, target, label, controls }: Props & {
     </Group>
     <Text size="sm">Only active users are included. Changing a role or mapping can suspend directory access until the mapping is approved again. Application token limits are evaluated separately.</Text>
     {error ? <Alert color="red">{getApiErrorMessage(error)}</Alert> : !data ? <RowPlaceholders rows={4} columns={2} height={36} />
-      : data.notice ? <Alert>{data.notice}</Alert> : !data.totalCount ? <Alert>No active users would gain or lose permissions.</Alert> : <>
-        <Text fw={600} size="sm">{data.totalCount} {data.totalCount === 1 ? 'user' : 'users'} would have different access</Text>
-        <DataTable rows={data.users} getRowKey={user => user.id} unframed minWidth={440}
-          columns={[
-            { key: 'user', header: 'User', render: user => <div>
-              <Text size="sm" fw={600}>{user.displayName}</Text>
-              <Text size="xs" c="dimmed">{user.email || user.id}</Text>
-            </div> },
-            { key: 'permissions', header: 'Affected permissions', render: user =>
-              <Text size="sm" ff="monospace">{user.permissions.join(', ')}</Text> },
-          ]} />
-        {data.totalCount > 50 && <Pagination total={Math.ceil(data.totalCount / 50)} value={page} onChange={setPage} />}
-      </>}
+      : <ImpactUsers data={data} page={page} setPage={setPage} />}
     {controls?.(isFetching || !!error || !data)}
   </Stack>;
+}
+
+function ImpactUsers({ data, page, setPage }: { data: ChangeImpact; page: number; setPage: (page: number) => void }) {
+  if (data.notice) return <Alert>{data.notice}</Alert>;
+  if (!data.totalCount) return <Alert>No active users would gain or lose permissions.</Alert>;
+  return <>
+    <Text fw={600} size="sm">{data.totalCount} {data.totalCount === 1 ? 'user' : 'users'} would have different access</Text>
+    <DataTable rows={data.users} getRowKey={user => user.id} unframed minWidth={440}
+      columns={[
+        { key: 'user', header: 'User', render: user => <div>
+          <Text size="sm" fw={600}>{user.displayName}</Text>
+          <Text size="xs" c="dimmed">{user.email || user.id}</Text>
+        </div> },
+        { key: 'permissions', header: 'Affected permissions', render: user =>
+          <Text size="sm" ff="monospace">{user.permissions.join(', ')}</Text> },
+      ]} />
+    {data.totalCount > 50 && <Pagination total={Math.ceil(data.totalCount / 50)} value={page} onChange={setPage} />}
+  </>;
 }

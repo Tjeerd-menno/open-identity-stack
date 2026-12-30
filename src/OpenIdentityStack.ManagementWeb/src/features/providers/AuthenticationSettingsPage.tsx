@@ -50,10 +50,7 @@ export function AuthenticationSettingsPage() {
   }
 
   const settings = settingsQuery.data;
-  const providers = (providersQuery.data ?? []).map((provider) => ({ value: provider.id, label: provider.displayName }));
-  if (!providers.some((provider) => provider.value === settings.defaultProviderId)) {
-    providers.push({ value: settings.defaultProviderId, label: settings.isLocalDefault ? 'Local Accounts' : settings.defaultProviderId });
-  }
+  const providers = providerOptions(providersQuery.data, settings);
   const current = providers.find((provider) => provider.value === settings.defaultProviderId)?.label;
   const proposed = providers.find((provider) => provider.value === proposal)?.label;
   const fallback = settings.localFallbackEnabled ? 'enabled' : 'disabled';
@@ -111,4 +108,14 @@ export function AuthenticationSettingsPage() {
         onConfirm={() => proposal !== null && update.mutate(proposal)} onClose={() => setProposal(null)} />
     </div>
   );
+}
+function providerOptions(
+  available: Awaited<ReturnType<typeof api.settings.getAuthenticationProviders>> | undefined,
+  settings: Awaited<ReturnType<typeof api.settings.getAuthenticationSettings>>,
+) {
+  const providers = (available ?? []).map((provider) => ({ value: provider.id, label: provider.displayName }));
+  if (!providers.some((provider) => provider.value === settings.defaultProviderId)) {
+    providers.push({ value: settings.defaultProviderId, label: settings.isLocalDefault ? 'Local Accounts' : settings.defaultProviderId });
+  }
+  return providers;
 }

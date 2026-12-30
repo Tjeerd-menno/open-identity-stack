@@ -58,14 +58,20 @@ import { useApplicationStatus } from './use-application-status';
 import { PROFILE_LABELS } from './profile-labels';
 import { UnsavedChanges, UnsavedChangesGroup } from '@/components/UnsavedChanges';
 
-export function ApplicationDetailPage() {
-  const { applicationId = '' } = useParams();
-  const auth = useAuth();
+function useApplicationOrigin() {
+  const { permissions } = useAuth();
   const { state, search } = useLocation();
-  const canViewAlert = hasPermission(auth.permissions, systemViewMetrics) && hasPermission(auth.permissions, applicationsRead);
+  const canViewAlert = hasPermission(permissions, systemViewMetrics) && hasPermission(permissions, applicationsRead);
   const credentialId = canViewAlert ? new URLSearchParams(search).get('credentialId') || undefined : undefined;
   const fromHealth = canViewAlert && (state?.directory?.fromHealth || credentialId);
   const back = fromHealth ? { label: 'Back to health report', to: '/identity-health' } : { label: 'Back to applications', to: '/applications' };
+  return { back, credentialId };
+}
+
+export function ApplicationDetailPage() {
+  const { applicationId = '' } = useParams();
+  const auth = useAuth();
+  const { back, credentialId } = useApplicationOrigin();
   const queryClient = useQueryClient();
   const canWrite = hasPermission(auth.permissions, applicationsWrite);
   // Secret/certificate add/revoke requires specific permissions independent of applications:write.
@@ -155,7 +161,6 @@ export function ApplicationDetailPage() {
         <AddSecretModal
           applicationId={applicationId}
           clientId={app.clientId}
-          onAdded={() => void queryClient.invalidateQueries({ queryKey: ['application', applicationId, 'credentials'] })}
           setLocked={setSecretLocked}
           onClose={() => {
             setSecretLocked(false);
@@ -166,7 +171,6 @@ export function ApplicationDetailPage() {
       {addCertOpened && (
         <AddCertificateModal
           applicationId={applicationId}
-          onAdded={() => void queryClient.invalidateQueries({ queryKey: ['application', applicationId, 'credentials'] })}
           onClose={addCertControls.close}
         />
       )}
@@ -582,9 +586,10 @@ function AppSettings({
   );
 }
 
-function AddSecretModal({ applicationId, clientId, onAdded, onClose, setLocked }: {
-  applicationId: string; clientId: string; onAdded: () => void; onClose: () => void; setLocked: (locked: boolean) => void;
+function AddSecretModal({ applicationId, clientId, onClose, setLocked }: {
+  applicationId: string; clientId: string; onClose: () => void; setLocked: (locked: boolean) => void;
 }) {
+  const queryClient = useQueryClient();
   const [secret, setSecret] = useState<string | null>(null);
   const [stored, setStored] = useState(false);
   const notice = useRef<HTMLParagraphElement>(null);
@@ -600,7 +605,7 @@ function AddSecretModal({ applicationId, clientId, onAdded, onClose, setLocked }
       // Only this dialog holds the one-time value. Keep it out of the mutation cache.
       setSecret(response.clientSecret);
     },
-    onSuccess: onAdded,
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['application', applicationId, 'credentials'] }),
     onError: (error) => {
       setLocked(false);
       notifications.show({ message: getApiErrorMessage(error), color: 'red' });
@@ -677,7 +682,8 @@ function AddSecretModal({ applicationId, clientId, onAdded, onClose, setLocked }
   );
 }
 
-function AddCertificateModal({ applicationId, onAdded, onClose }: { applicationId: string; onAdded: () => void; onClose: () => void }) {
+function AddCertificateModal({ applicationId, onClose }: { applicationId: string; onClose: () => void }) {
+  const queryClient = useQueryClient();
   const form = useForm<AddApplicationCertificateRequest>({
     initialValues: { thumbprint: '', subject: '', description: '', expiresAt: '' },
     validate: { thumbprint: (value) => (value.trim() ? null : 'Required') },
@@ -693,7 +699,7 @@ function AddCertificateModal({ applicationId, onAdded, onClose }: { applicationI
       }),
     onSuccess: () => {
       notifications.show({ message: 'Certificate registered', color: 'green' });
-      onAdded();
+      void queryClient.invalidateQueries({ queryKey: ['application', applicationId, 'credentials'] });
       onClose();
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),

@@ -94,7 +94,7 @@ export function SessionsPage() {
           label={`Row actions for ${sessionLabel(session)}`}
           items={[
             { label: 'Copy session ID', icon: 'copy', onClick: () => void copyIdentifier('Session ID', session.id) },
-            { separator: true },
+            { separator: 'revoke' },
             {
               label: 'Revoke session',
               icon: 'ban',

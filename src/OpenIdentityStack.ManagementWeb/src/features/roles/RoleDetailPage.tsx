@@ -102,7 +102,6 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
   // A wildcard grant is broad and irreversible at a click; hold it for explicit confirmation
   // before saving (which is what acknowledges the wildcard to the API).
   const [pendingWildcard, setPendingWildcard] = useState<string | null>(null);
-  const families = useMemo(() => groupPermissions(role.permissions), [role.permissions]);
 
   const catalogQuery = usePermissionCatalog(canEdit || role.permissions.length > 0);
 
@@ -112,7 +111,7 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
         displayName: role.displayName,
         description: role.description ?? null,
         permissions,
-        acknowledgeWildcardGrant: permissions.some((permission) => permission.endsWith(':*') || permission === '*'),
+        acknowledgeWildcardGrant: permissions.some(isWildcardPermission),
       }),
     onSuccess: () => {
       notifications.show({ message: 'Permissions updated', color: 'green' });
@@ -144,66 +143,12 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
   return (
     <SectionCard
       title="Platform permissions"
-      right={
-        catalogQuery.isError ? <Group gap="xs">
-            <Text size="sm" c="red" role="alert">Could not load the permission catalog.</Text>
-            <Button mih={44} variant="default" loading={catalogQuery.isFetching} onClick={() => void catalogQuery.refetch()}>Retry</Button>
-          </Group>
-          : !canEdit ? null : catalogQuery.isLoading ? <Text size="sm" role="status">Loading permission catalog…</Text>
-          : !assignable.length ? <Text size="sm" c="dimmed">No more permissions available to add.</Text>
-          : <Group gap="xs" maw="100%">
-            <Select
-              aria-label="Permission to add"
-              placeholder="Add a permission"
-              searchable
-              w={260}
-              maw="100%"
-              data={assignable}
-              value={selected ?? null}
-              onChange={setPermToAdd}
-              nothingFoundMessage="No permissions match your search"
-            />
-            {selected && <ChangeImpactButton subjectId={role.id} change="add-permission" target={selected} label={selected} />}
-            <Button
-              mih={44}
-              disabled={!selected}
-              loading={save.isPending}
-              onClick={() => selected && addPermission(selected)}
-            >
-              Add
-            </Button>
-          </Group>
-      }
+      right={<PermissionPicker catalogQuery={catalogQuery} canEdit={canEdit} roleId={role.id} assignable={assignable}
+        selected={selected} setPermToAdd={setPermToAdd} saving={save.isPending} addPermission={addPermission} />}
     >
       {canEdit && <ApprovalFreshness />}
-      {families.length === 0 ? (
-        <Text c="dimmed" size="sm">
-          This role grants no permissions.
-        </Text>
-      ) : (
-        <Stack gap="md">
-          {families.map((family) => (
-            <Group key={family.family} align="flex-start" gap="sm" style={{ overflowWrap: 'anywhere' }}>
-              <Text className="mw-mono" fw={600} size="sm" style={{ flex: '0 1 160px' }}>
-                {family.family}
-              </Text>
-              <Stack gap={6} style={{ flex: '1 1 320px', minWidth: 0 }}>
-                {family.items.map((permission) => (
-                  <Group key={permission} gap="xs" justify="space-between">
-                    <PermissionLabel permission={permission} loading={catalogQuery.isLoading}
-                      label={catalogQuery.data?.items.find(i => i.permission === permission)?.displayName} />
-                    {canEdit && <Group gap="xs">
-                      <ChangeImpactButton subjectId={role.id} change="remove-permission" target={permission} label={permission} />
-                      <Button aria-label={`Remove ${permission}`} color="red" mih={44} variant="subtle"
-                        disabled={save.isPending} onClick={() => setRemoving(permission)}>Remove</Button>
-                    </Group>}
-                  </Group>
-                ))}
-              </Stack>
-            </Group>
-          ))}
-        </Stack>
-      )}
+      <AssignedPermissions role={role} catalogQuery={catalogQuery} saving={save.isPending}
+        onRemove={canEdit ? setRemoving : undefined} />
 
       {canEdit && removing && role.permissions.includes(removing) && <RemovalReview
         message={`Remove ${removing} from ${roleLabel(role)}? Members who rely on this role for that permission will lose that access.`}
@@ -223,6 +168,81 @@ function RolePermissions({ role, canEdit }: { role: Role; canEdit: boolean }) {
         onClose={() => setPendingWildcard(null)}
       />
     </SectionCard>
+  );
+}
+
+function PermissionPicker({ catalogQuery, canEdit, roleId, assignable, selected, setPermToAdd, saving, addPermission }: {
+  catalogQuery: ReturnType<typeof usePermissionCatalog>;
+  canEdit: boolean;
+  roleId: string;
+  assignable: { value: string; label: string }[];
+  selected?: string;
+  setPermToAdd: (value: string | null) => void;
+  saving: boolean;
+  addPermission: (permission: string) => void;
+}) {
+  if (catalogQuery.isError) return <Group gap="xs">
+    <Text size="sm" c="red" role="alert">Could not load the permission catalog.</Text>
+    <Button mih={44} variant="default" loading={catalogQuery.isFetching} onClick={() => void catalogQuery.refetch()}>Retry</Button>
+  </Group>;
+  if (!canEdit) return null;
+  if (catalogQuery.isLoading) return <Text size="sm" role="status">Loading permission catalog…</Text>;
+  if (!assignable.length) return <Text size="sm" c="dimmed">No more permissions available to add.</Text>;
+  return <Group gap="xs" maw="100%">
+    <Select
+      aria-label="Permission to add"
+      placeholder="Add a permission"
+      searchable
+      w={260}
+      maw="100%"
+      data={assignable}
+      value={selected ?? null}
+      onChange={setPermToAdd}
+      nothingFoundMessage="No permissions match your search"
+    />
+    {selected && <ChangeImpactButton subjectId={roleId} change="add-permission" target={selected} label={selected} />}
+    <Button
+      mih={44}
+      disabled={!selected}
+      loading={saving}
+      onClick={() => selected && addPermission(selected)}
+    >
+      Add
+    </Button>
+  </Group>;
+}
+
+function AssignedPermissions({ role, catalogQuery, saving, onRemove }: {
+  role: Role;
+  catalogQuery: ReturnType<typeof usePermissionCatalog>;
+  saving: boolean;
+  onRemove?: (permission: string) => void;
+}) {
+  const families = useMemo(() => groupPermissions(role.permissions), [role.permissions]);
+  if (!families.length) return <Text c="dimmed" size="sm">This role grants no permissions.</Text>;
+  return (
+    <Stack gap="md">
+      {families.map((family) => (
+        <Group key={family.family} align="flex-start" gap="sm" style={{ overflowWrap: 'anywhere' }}>
+          <Text className="mw-mono" fw={600} size="sm" style={{ flex: '0 1 160px' }}>
+            {family.family}
+          </Text>
+          <Stack gap={6} style={{ flex: '1 1 320px', minWidth: 0 }}>
+            {family.items.map((permission) => (
+              <Group key={permission} gap="xs" justify="space-between">
+                <PermissionLabel permission={permission} loading={catalogQuery.isLoading}
+                  label={catalogQuery.data?.items.find(i => i.permission === permission)?.displayName} />
+                {onRemove && <Group gap="xs">
+                  <ChangeImpactButton subjectId={role.id} change="remove-permission" target={permission} label={permission} />
+                  <Button aria-label={`Remove ${permission}`} color="red" mih={44} variant="subtle"
+                    disabled={saving} onClick={() => onRemove(permission)}>Remove</Button>
+                </Group>}
+              </Group>
+            ))}
+          </Stack>
+        </Group>
+      ))}
+    </Stack>
   );
 }
 

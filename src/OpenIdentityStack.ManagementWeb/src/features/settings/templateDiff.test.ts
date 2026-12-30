@@ -13,8 +13,8 @@ it.each([
 
 it('highlights whole placeholders without marking the surrounding wording', () => {
   const { left, right } = templateDiff('Open {{review_url}} now', 'Open {{account_url}} now');
-  expect(left.filter(part => part.changed)).toEqual([{ text: '{{review_url}}', changed: true }]);
-  expect(right.filter(part => part.changed)).toEqual([{ text: '{{account_url}}', changed: true }]);
+  expect(left.filter(part => part.changed)).toEqual([{ text: '{{review_url}}', changed: true, start: 5 }]);
+  expect(right.filter(part => part.changed)).toEqual([{ text: '{{account_url}}', changed: true, start: 5 }]);
 });
 
 it('isolates localized edits in long multi-paragraph templates', () => {
@@ -24,6 +24,7 @@ it('isolates localized edits in long multi-paragraph templates', () => {
   const { left, right } = templateDiff(before, after);
   expect(left.map(part => part.text).join('')).toBe(before);
   expect(right.map(part => part.text).join('')).toBe(after);
-  expect(left.filter(part => part.changed)).toEqual([{ text: 'details', changed: true }]);
-  expect(right.filter(part => part.changed)).toEqual([{ text: 'summary', changed: true }]);
+  const start = after.indexOf('summary');
+  expect(left.filter(part => part.changed)).toEqual([{ text: 'details', changed: true, start }]);
+  expect(right.filter(part => part.changed)).toEqual([{ text: 'summary', changed: true, start }]);
 });

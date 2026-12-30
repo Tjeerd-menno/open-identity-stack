@@ -124,8 +124,9 @@ describe('AuthProvider current user permissions', () => {
     const user = userEvent.setup();
     signinCallback.mockRejectedValueOnce(new Error('private provider details'));
     window.history.replaceState(null, '', '/auth/callback?error=access_denied');
-    renderManagementWeb(<AuthProvider><AppRoutes /></AuthProvider>, { initialEntries: ['/auth/callback'] });
+    renderManagementWeb(<StrictMode><AuthProvider><AppRoutes /></AuthProvider></StrictMode>, { initialEntries: ['/auth/callback'] });
     await user.click(await screen.findByRole('button', { name: 'Try signing in again' }));
+    expect(signinCallback).toHaveBeenCalledOnce();
     expect(signinRedirect).toHaveBeenCalledOnce();
     expect(window.location.search).toBe('');
     expect(screen.queryByText(/private provider/)).not.toBeInTheDocument();

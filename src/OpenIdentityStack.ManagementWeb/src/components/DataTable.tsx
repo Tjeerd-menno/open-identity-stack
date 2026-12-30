@@ -125,7 +125,7 @@ export function DataTable<T>({
 export function IdentityPlaceholder({ size, avatar }: { size?: number; avatar?: boolean }) {
   return (
     <Group gap="sm" wrap="nowrap">
-      {size && <Skeleton height={size} width={size} radius={avatar ? 'xl' : 'md'} />}
+      {!!size && <Skeleton height={size} width={size} radius={avatar ? 'xl' : 'md'} />}
       <Stack gap={6} style={{ flex: 1 }} justify="center" h={37}>
         <Skeleton height={14} width="65%" />
         <Skeleton height={12} width="85%" />
