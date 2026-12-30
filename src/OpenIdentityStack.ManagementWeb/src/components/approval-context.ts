@@ -16,10 +16,12 @@ export function useApprovalWindow(precise = false) {
   const deadline = signedIn + 300_000;
   const remaining = signedIn <= now ? deadline - now : 0;
   useEffect(() => {
-    if (remaining <= 0) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(precise ? 1000 : 15_000, Math.max(0, deadline - Date.now())));
+    if (!Number.isFinite(deadline) || now >= deadline) return;
+    // Keep approvals unavailable until the browser catches up to the issuer.
+    const next = signedIn > now ? signedIn : deadline;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(precise ? 1000 : 15_000, Math.max(0, next - Date.now())));
     return () => clearTimeout(timer);
-  }, [deadline, remaining, precise]);
+  }, [deadline, signedIn, now, precise]);
   const minutes = Math.floor(remaining / 60_000);
   const seconds = Math.ceil(remaining / 1000);
   return {

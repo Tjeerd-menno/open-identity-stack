@@ -131,6 +131,28 @@ it('resumes at a refreshed pending request without submitting a decision', async
   expect(mockApi.users.reviewAccessRequest).not.toHaveBeenCalled();
 });
 
+it('allows decisions when the browser catches up to the issuer clock and still expires on time', async () => {
+  resetApiMocks();
+  mockApi.users.getAccessRequests.mockResolvedValue([{ id: 'ada', email: 'ada@example.org', role: 'Operations', durationMinutes: 45 }]);
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date('2026-01-01T12:00:00Z'));
+    const approval = { authenticatedAt: Date.now() / 1000 + 3, controls: null, reauthenticate: vi.fn(), register: vi.fn() };
+    renderManagementWeb(<ApprovalContext.Provider value={approval}><AccessRequestsPage /></ApprovalContext.Provider>, { auth: makeAuth() });
+    await act(() => vi.advanceTimersByTimeAsync(2999));
+    expect(screen.getByRole('button', { name: 'Sign in again' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Review approval/ })).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByRole('button', { name: /^Review approval/ })).toBeEnabled();
+    await act(() => vi.advanceTimersByTimeAsync(300_000));
+    expect(screen.queryByRole('button', { name: /^Review approval/ })).toBeNull();
+    expect(approval.reauthenticate).not.toHaveBeenCalled();
+    expect(mockApi.users.reviewAccessRequest).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('replaces decisions with sign-in when the five-minute window expires', async () => {
   resetApiMocks();
   mockApi.users.getAccessRequests.mockResolvedValue(['ada', 'sam'].map(id => ({
