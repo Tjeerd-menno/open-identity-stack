@@ -3,7 +3,7 @@ import '@mantine/notifications/styles.css';
 import './styles.css';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Button, Center } from '@mantine/core';
+import { Button, Center, MantineProvider } from '@mantine/core';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
@@ -25,21 +25,22 @@ if (!rootElement) {
 
 const router = createBrowserRouter([{
   path: '*',
-  element: <AuthProvider><AppRoutes /></AuthProvider>,
+  // Notifications can contain links and need the router context.
+  element: <ManagementThemeProvider><AuthProvider><AppRoutes /></AuthProvider></ManagementThemeProvider>,
   errorElement: (
-    <Center component="main" mih="100vh" p="md">
-      <CenteredState title="Couldn’t open this page" text="Reload the page to try again."
-        actions={<Button onClick={() => window.location.reload()}>Reload page</Button>} />
-    </Center>
+    <MantineProvider defaultColorScheme="auto">
+      <Center component="main" mih="100vh" p="md">
+        <CenteredState title="Couldn’t open this page" text="Reload the page to try again."
+          actions={<Button onClick={() => window.location.reload()}>Reload page</Button>} />
+      </Center>
+    </MantineProvider>
   ),
 }]);
 
 createRoot(rootElement).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <ManagementThemeProvider>
-        <RouterProvider router={router} />
-      </ManagementThemeProvider>
+      <RouterProvider router={router} />
     </QueryClientProvider>
   </StrictMode>
 );
