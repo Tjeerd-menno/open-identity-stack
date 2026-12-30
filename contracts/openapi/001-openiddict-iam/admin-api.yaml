@@ -2265,10 +2265,21 @@ components:
         userId:
           type: string
           format: uuid
+        userDisplayName:
+          type: [string, 'null']
+          description: Directory name when available and authorized.
+        userEmail:
+          type: [string, 'null']
+          description: Directory email when available and authorized.
         status:
           $ref: '#/components/schemas/SessionStatus'
         clientCount:
           type: integer
+        applications:
+          type: [object, 'null']
+          description: Client IDs mapped to known application names on session detail requests with applications:read.
+          additionalProperties:
+            type: [string, 'null']
         lastActivityAt:
           type: string
           format: date-time
