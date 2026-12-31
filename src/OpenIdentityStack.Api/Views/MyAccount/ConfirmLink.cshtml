@@ -4,14 +4,25 @@
     ViewData["Title"] = "Confirm identity";
 }
 <main class="container">
-    <h1>Connect @Model.Name?</h1>
-    <p>Signing in with this identity will give access to your account.</p>
-    <p>Issuer · @Model.Issuer</p>
-    <p>Subject · @Model.Subject</p>
+    <h1>Connect <bdi>@Model.Name</bdi>?</h1>
+    <p>Anyone who signs in with this provider account will be able to access your OpenIdentityStack account
+        <strong><bdi>@Model.AccountEmail</bdi></strong>.</p>
+    <h2>Provider account</h2>
+    @if (!string.IsNullOrWhiteSpace(Model.ProviderEmail))
+    {
+        <p>Email verified by the provider<br /><strong><bdi>@Model.ProviderEmail</bdi></strong></p>
+    }
+    else
+    {
+        <p>The provider did not supply a verified email. Check the account ID before connecting.</p>
+    }
+    <p>Account ID<br /><code dir="auto">@Model.Subject</code></p>
+    <p>Issuer<br /><code dir="auto">@Model.Issuer</code></p>
+    <p>Cancel if you don’t recognize both accounts.</p>
     <form method="post" action="@Url.Action("ConfirmLink")">
         @Html.AntiForgeryToken()
         <input type="hidden" name="revision" value="@Model.Intent" />
         <button type="submit" class="btn-primary" name="decision" value="confirm">Connect identity</button>
-        <button type="submit" name="decision" value="cancel">Cancel</button>
+        <button type="submit" class="btn-secondary" name="decision" value="cancel">Cancel</button>
     </form>
 </main>

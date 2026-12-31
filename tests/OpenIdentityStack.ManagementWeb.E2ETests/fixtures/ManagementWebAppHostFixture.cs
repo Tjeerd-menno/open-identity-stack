@@ -201,7 +201,7 @@ public class ManagementWebAppHostFixture : IAsyncLifetime
         await page.WaitForURLAsync(new System.Text.RegularExpressions.Regex("/Account/Login", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
         await page.Locator("#Email").FillAsync(AdminEmail);
         await page.Locator("#Password").FillAsync(AdminPassword);
-        await page.Locator("button[type=submit]").ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign in", Exact = true }).ClickAsync();
 
         // After code redemption the SPA lands on the authenticated Overview shell.
         try

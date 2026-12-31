@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using OpenIdentityStack.Api.Common;
+using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Application.Audit.Queries;
 using OpenIdentityStack.Application.Authorization;
 
@@ -17,6 +18,11 @@ internal static class AuditEntriesApi
             .Produces<AuditEntryListResponse>(StatusCodes.Status200OK)
             .WithName("ListAuditEntries")
             .WithSummary("Lists audit entries with optional filtering");
+
+        group.MapGet("actions", ([FromServices] IAuditEntryReader reader, CancellationToken ct) => reader.ListActionsAsync(ct))
+            .RequireAuthorization(Permissions.AuditLogs.Read)
+            .WithName("ListAuditActions")
+            .WithSummary("Lists distinct action keys recorded across all audit pages");
 
         return app;
     }

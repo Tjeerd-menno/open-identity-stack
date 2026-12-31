@@ -11,27 +11,45 @@
     @foreach (var session in Model.Active)
     {
         <details open="@session.Current">
-            <summary>@session.Device @(session.Current ? "(this session)" : "") · @session.Created.ToString("u")</summary>
-            <p>Last active @session.LastSeen.ToString("u"). Expires @session.Expiry.ToString("u").</p>
+            <summary>@session.Device @(session.Current ? "(this session)" : "")<br />Started <partial name="_AccountTime" model="session.Created" /></summary>
+            <p>Last active <partial name="_AccountTime" model="session.LastSeen" /><br />
+               Expires <partial name="_AccountTime" model="session.Expiry" /></p>
             <p>Applications · @(session.Clients.Length == 0 ? "None" : string.Join(", ",session.Clients))</p>
             <form method="post" action="@Url.Action("Revoke")">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@session.Id" />
-                <label><input type="checkbox" name="confirm" value="true" required /> Confirm sign-out</label>
-                <button type="submit" class="btn-primary" name="operation" value="one">End this session</button>
+                <label class="form-check"><input type="checkbox" name="confirm" value="true" required /> Confirm sign-out</label>
+                <button type="submit" class="btn-secondary danger" name="operation" value="one">
+                    @(session.Current ? "End this session" : "End session") on <bdi>@session.Device</bdi>
+                </button>
             </form>
         </details>
     }
-    <form method="post" action="@Url.Action("Revoke")">
-        @Html.AntiForgeryToken()
-        <p><label><input type="checkbox" name="confirm" value="true" required /> Confirm signing out multiple devices</label></p>
-        <button type="submit" name="operation" value="others">Sign out other devices</button>
-        <button type="submit" name="operation" value="all">Sign out everywhere</button>
-    </form>
-    <p>Application logout notifications · @Model.PendingLogout pending · @Model.CompletedLogout delivered</p>
+    <h2>Sign out on multiple devices</h2>
+    <details name="scope">
+        <summary>Other devices only</summary>
+        <form method="post" action="@Url.Action("Revoke")">
+            @Html.AntiForgeryToken()
+            <label class="form-check"><input type="checkbox" name="confirm" value="true" required /> End all other sessions and keep this one active.</label>
+            <button type="submit" class="btn-secondary danger" name="operation" value="others">Sign out other devices</button>
+        </form>
+    </details>
+    <details name="scope">
+        <summary>All devices, including this one</summary>
+        <form method="post" action="@Url.Action("Revoke")">
+            @Html.AntiForgeryToken()
+            <label class="form-check"><input type="checkbox" name="confirm" value="true" required /> End every session, including this one.</label>
+            <button type="submit" class="btn-secondary danger" name="operation" value="all">Sign out everywhere</button>
+        </form>
+    </details>
+    <p>Check any connected apps you still have open. A delivered sign-out request means the app received it. The app may still have an active session.</p>
+    <details name="notifications">
+        <summary>Application sign-out requests</summary>
+        <p>@Model.PendingLogout pending · @Model.CompletedLogout delivered</p>
+    </details>
     <h2>Recent security activity</h2>
     @if (Model.Activity.Length == 0) { <p>No security events on this page.</p> }
-    @foreach (var item in Model.Activity) { <p>@item.Timestamp.ToString("u") · @item.Label</p> }
+    @foreach (var item in Model.Activity) { <p>@item.Label<br /><partial name="_AccountTime" model="item.Timestamp" /></p> }
     @if (Model.Page > 1) { <a href="@Url.Action("Sessions",new { page = Model.Page - 1 })">Newer events</a> }
     @if (Model.HasNext) { <a href="@Url.Action("Sessions",new { page = Model.Page + 1 })">Older events</a> }
 </main>

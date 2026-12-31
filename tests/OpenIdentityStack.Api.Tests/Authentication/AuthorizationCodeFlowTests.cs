@@ -123,6 +123,15 @@ public sealed class AuthorizationCodeFlowTests
         prompt.StatusCode.ShouldBe(HttpStatusCode.OK);
         string consentPage = await prompt.Content.ReadAsStringAsync();
         consentPage.ShouldContain("Review access request");
+        consentPage.ShouldContain($"Client ID <code dir=\"auto\">{clientId}</code>");
+        consentPage.ShouldContain("aria-describedby=\"consent-client\"");
+        consentPage.ShouldContain("width=device-width");
+        consentPage.ShouldContain(email);
+        consentPage.ShouldContain("Read profile details");
+        consentPage.ShouldContain("<summary>Technical scope names</summary>");
+        consentPage.ShouldContain("<code dir=\"auto\">profile</code>");
+        consentPage.ShouldContain("We save your approval");
+        consentPage.ShouldContain("/Account/Access#consent\">My&nbsp;Account</a>");
         HttpResponseMessage silent = await browser.GetAsync(authorizeUrl + "&prompt=none");
         silent.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         QueryHelpers.ParseQuery(silent.Headers.Location!.Query)["error"].Single().ShouldBe("consent_required");

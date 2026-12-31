@@ -18,6 +18,7 @@ using OpenIddict.Abstractions;
 using System.Text.Json;
 using Group = OpenIdentityStack.Domain.Groups.Group;
 using OpenIdentityStack.Infrastructure.Persistence;
+using OpenIdentityStack.Infrastructure.Identity;
 using SharedKernel;
 
 namespace OpenIdentityStack.Api.Tests.Authentication;
@@ -38,17 +39,36 @@ public sealed partial class MyAccountTests(AppHostFixture fixture)
         Guid owner = await fixture.CreateTestUserAsync(this.address, "Owner", this.password);
         await this.LoginAsync(browser);
         string home = await browser.GetStringAsync("/Account");
+        home.ShouldContain("Sign-in source: <bdi>Local account</bdi>");
         home.ShouldContain("/Account/AccessRequests");
         home.ShouldContain("/Account/Passkeys");
+        home.ShouldContain("href=\"#security\"");
+        home.ShouldContain("id=\"security\" tabindex=\"-1\">Security</h2>");
+        home.ShouldContain("href=\"#access\"");
+        home.ShouldContain("href=\"/connect/logout\">Sign out</a>");
+        home.ShouldContain("list=\"languages\"");
+        home.ShouldContain("list=\"zones\"");
+        home.ShouldContain("Search by language name or code.");
+        home.ShouldContain("Search by city or time zone.");
+        home.ShouldContain("/profile.js");
+        home.ShouldContain("value=\"nl-NL\"");
+        home.IndexOf("Save profile", StringComparison.Ordinal).ShouldBeLessThan(home.IndexOf("Sessions and activity", StringComparison.Ordinal));
         string revision = Field(home, "revision");
         using HttpResponseMessage invalid = await PostAsync(browser, "/Account/Profile", home,
             ("revision", revision), ("displayName", "Edited"), ("zoneInfo", "Bad/zone"));
         invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await invalid.Content.ReadAsStringAsync()).ShouldContain("Enter a time zone");
         using HttpResponseMessage saved = await PostAsync(browser, "/Account/Profile", home,
-            ("revision", revision), ("displayName", "Edited"), ("locale", "nl-NL"), ("userId", other.ToString()));
+            ("revision", revision), ("displayName", "Edited"), ("locale", "nl-NL"), ("zoneInfo", "Asia/Tokyo"), ("userId", other.ToString()));
         saved.StatusCode.ShouldBe(HttpStatusCode.Redirect);
-        (await browser.GetStringAsync("/Account")).ShouldContain("Edited");
+        string updated = await browser.GetStringAsync("/Account");
+        updated.ShouldContain("Edited");
+        updated.ShouldContain("id=\"language-name\">Dutch");
+        string sessions = WebUtility.HtmlDecode(await browser.GetStringAsync("/Account/Sessions"));
+        sessions.ShouldContain("The app may still have an active session.");
+        sessions.ShouldContain("Application sign-out requests");
+        sessions.ShouldContain("UTC+09:00");
+        sessions.ShouldContain("UTC\"");
         using HttpResponseMessage stale = await PostAsync(browser, "/Account/Profile", home,
             ("revision", revision), ("displayName", "Overwrite"));
         stale.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -84,6 +104,8 @@ public sealed partial class MyAccountTests(AppHostFixture fixture)
         const string page = "/Account/Sessions";
         string html = await second.GetStringAsync(page);
         html.ShouldContain("this session");
+        html.ShouldContain("End all other sessions and keep this one active.");
+        html.ShouldContain("End every session, including this one.");
         html.ShouldNotContain(foreign.ToString());
         (await second.GetStringAsync(page + "?page=2")).ShouldContain("No security events");
         using HttpResponseMessage blocked = await PostAsync(second, page, html,
@@ -109,15 +131,38 @@ public sealed partial class MyAccountTests(AppHostFixture fixture)
         (await second.GetAsync("/Account")).StatusCode.ShouldBe(HttpStatusCode.Redirect);
     }
 
+    private WebApplicationFactory<Program> WithEmailEnabled()
+    {
+        IAccessMailSettings settings = Substitute.For<IAccessMailSettings>();
+        settings.ReadAsync(Arg.Any<CancellationToken>()).Returns(
+            new MailConfiguration(Guid.Empty, true, "", 0, null, "", [], "", "", false));
+        return fixture.WithWebHostBuilder(builder => builder.ConfigureServices(services => services.AddSingleton(settings)));
+    }
+
+    [Fact]
+    public async Task Email_PausedDeliveryDoesNotOfferVerification()
+    {
+        await fixture.CreateTestUserAsync(this.address, "Owner", this.password);
+        using HttpClient browser = fixture.CreateClient(false);
+        await this.LoginAsync(browser);
+        string page = await browser.GetStringAsync("/Account/Email");
+        page.ShouldContain("Email delivery is paused");
+        page.ShouldContain("organization’s administrator");
+        page.ShouldNotContain("Send verification link");
+        page.ShouldNotContain("Sign in again");
+    }
+
     [Fact]
     public async Task EmailConfirmation_RequiresOwnerAndPost_AndEndsEarlierSessions()
     {
         Guid owner = await fixture.CreateTestUserAsync(this.address, "Owner", this.password);
-        using HttpClient browser = fixture.CreateClient(false);
+        await using WebApplicationFactory<Program> host = this.WithEmailEnabled();
+        using HttpClient browser = host.CreateClient(new() { BaseAddress = new Uri("https://issuer.example.com"), AllowAutoRedirect = false });
         await this.LoginAsync(browser);
         string next = $"next-{this.address}";
         using HttpResponseMessage request = await PostAsync(browser, "/Account/Email", await browser.GetStringAsync("/Account/Email"), ("address", next));
         request.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (await browser.GetStringAsync("/Account/Email")).ShouldContain("Link expires <time datetime=");
         string code = await this.CodeAsync(owner, AccountPurpose.Email);
         const string page = "/Account/ConfirmEmail";
         string html = await browser.GetStringAsync(page);
@@ -144,7 +189,8 @@ public sealed partial class MyAccountTests(AppHostFixture fixture)
     public async Task EmailConfirmation_AddressClaimedWhilePendingPreservesBothAccounts()
     {
         Guid owner = await fixture.CreateTestUserAsync(this.address, "Owner", this.password);
-        using HttpClient browser = fixture.CreateClient(false);
+        await using WebApplicationFactory<Program> host = this.WithEmailEnabled();
+        using HttpClient browser = host.CreateClient(new() { BaseAddress = new Uri("https://issuer.example.com"), AllowAutoRedirect = false });
         await this.LoginAsync(browser);
         string pending = $"pending-{this.address}";
         const string request = "/Account/Email";
@@ -183,6 +229,14 @@ public sealed partial class MyAccountTests(AppHostFixture fixture)
         string code = await this.CodeAsync(owner, AccountPurpose.Recovery);
         const string page = "/Account/Reset";
         string reset = await browser.GetStringAsync(page);
+        reset.ShouldContain("Request a new password reset link");
+        reset.IndexOf("Request a new password reset link", StringComparison.Ordinal).ShouldBeGreaterThan(
+            reset.IndexOf("</form>", StringComparison.Ordinal));
+        reset.ShouldContain("href=\"/Account/Login\">Back to sign-in");
+        reset.ShouldContain("signed out everywhere");
+        reset.ShouldContain("<summary>How to find the code manually</summary>");
+        reset.ShouldContain("aria-describedby=\"password-rules\"");
+        reset.ShouldContain("id=\"password-rules\"");
         using HttpResponseMessage invalid = await PostAsync(browser, page, reset, ("code", code), ("password", "short"));
         invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         string next = $"New!1{Guid.NewGuid():N}";
@@ -223,7 +277,19 @@ public sealed partial class MyAccountTests(AppHostFixture fixture)
         replay.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         await this.LoginAsync(browser);
         (await browser.GetStringAsync("/Account/Access")).ShouldContain("No effective roles");
-        (await browser.GetStringAsync("/Account/Connections")).ShouldContain("No connected providers");
+        string connections = await browser.GetStringAsync("/Account/Connections");
+        connections.ShouldContain("No connected providers");
+        connections.ShouldContain("Sign in with provider");
+        connections.ShouldContain("administrator for the exact provider name");
+        connections.ShouldContain("connection link to fill in the provider name");
+        connections.ShouldContain("<summary>I have a provider name</summary>");
+        connections.ShouldContain("example-sso");
+        connections.ShouldNotContain("Sign in again before changing connections");
+        string prefilled = await browser.GetStringAsync("/Account/Connections?provider=Staff%20%26%20Partners");
+        prefilled.ShouldContain("value=\"Staff &amp; Partners\"");
+        prefilled.ShouldContain("Check that you recognize the provider");
+        prefilled.ShouldContain("<details open");
+        prefilled.ShouldNotContain("example-sso");
     }
 
     [Fact]
@@ -275,11 +341,21 @@ public sealed partial class MyAccountTests(AppHostFixture fixture)
         using HttpClient browser = fixture.CreateClient(false);
         await this.LoginAsync(browser);
         string page = await browser.GetStringAsync("/Account/Access");
-        page.ShouldContain("View reports");
+        page.ShouldContain($"View reports ({role.Name})");
+        page.ShouldContain($"Manage teams ({groupRole.Name})");
         page.ShouldContain("Temporary assignment until");
+        page.ShouldContain("approve a renewal after this assignment expires");
         page.ShouldContain($"Inherited through {group.Name}");
         const string requests = "/Account/AccessRequests";
         string html = await browser.GetStringAsync(requests);
+        using HttpResponseMessage invalid = await PostAsync(browser, requests, html, ("roleId", role.Id.Value.ToString()),
+            ("durationMinutes", "1441"), ("justification", "Incident <follow-up>"));
+        invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        string retry = await invalid.Content.ReadAsStringAsync();
+        retry.ShouldContain("href=\"#duration\"");
+        retry.ShouldContain("aria-describedby=\"duration-error duration-help\"");
+        retry.ShouldContain("value=\"1441\"");
+        retry.ShouldContain(">Incident &lt;follow-up&gt;</textarea>");
         for (int attempt = 0; attempt < 2; attempt++)
         {
             using HttpResponseMessage request = await PostAsync(browser, requests, html, ("roleId", role.Id.Value.ToString()),
@@ -302,11 +378,11 @@ public sealed partial class MyAccountTests(AppHostFixture fixture)
         IOpenIddictApplicationManager apps = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
         IOpenIddictAuthorizationManager grants = scope.ServiceProvider.GetRequiredService<IOpenIddictAuthorizationManager>();
         IOpenIddictTokenManager tokens = scope.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
-        async Task<string> CreateGrantAsync(string title, Guid subject)
+        async Task<string> CreateGrantAsync(string title, Guid subject, string? clientId = null)
         {
             object app = await apps.CreateAsync(new OpenIddictApplicationDescriptor
             {
-                ClientId = $"test-{Guid.NewGuid():N}", DisplayName = title, ClientType = OpenIddictConstants.ClientTypes.Public
+                ClientId = clientId ?? $"test-{Guid.NewGuid():N}", DisplayName = title, ClientType = OpenIddictConstants.ClientTypes.Public
             });
             string appId = (await apps.GetIdAsync(app))!;
             object grant = await grants.CreateAsync(new OpenIddictAuthorizationDescriptor
@@ -322,22 +398,30 @@ public sealed partial class MyAccountTests(AppHostFixture fixture)
             });
             return appId;
         }
-        string a = await CreateGrantAsync("Service A", owner);
-        await CreateGrantAsync("Service B", owner);
+        string firstClient = $"first-{Guid.NewGuid():N}";
+        string secondClient = $"second-{Guid.NewGuid():N}";
+        string a = await CreateGrantAsync("Service A", owner, firstClient);
+        await CreateGrantAsync("Service A", owner, secondClient);
         string c = await CreateGrantAsync("Service C", other);
         using HttpClient browser = fixture.CreateClient(false);
         await this.LoginAsync(browser);
         string page = await browser.GetStringAsync("/Account/Access");
-        page.ShouldContain("Service A");
-        page.ShouldContain("Service B");
+        foreach (string client in new[] { firstClient, secondClient })
+        {
+            page.ShouldContain($"Client ID <code dir=\"auto\">{client}</code>");
+            page.ShouldContain($"Confirm withdrawal for <bdi>Service A</bdi> (<bdi>{client}</bdi>)");
+            page.ShouldContain($"Withdraw consent for <bdi>Service A</bdi> (<bdi>{client}</bdi>)");
+        }
+        page.ShouldContain("Read profile details");
+        page.ShouldContain("<code dir=\"auto\">profile</code>");
         page.ShouldNotContain("Service C");
         using HttpResponseMessage denied = await PostAsync(browser, "/Account/Withdraw", page, ("application", c), ("confirm", "true"));
         denied.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         using HttpResponseMessage success = await PostAsync(browser, "/Account/Withdraw", page, ("application", a), ("confirm", "true"));
         success.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         string after = await browser.GetStringAsync("/Account/Access");
-        after.ShouldNotContain("Service A");
-        after.ShouldContain("Service B");
+        after.ShouldNotContain(firstClient);
+        after.ShouldContain(secondClient);
         using IServiceScope verify = fixture.CreateScope();
         IOpenIddictTokenManager current = verify.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
         object revoked = await current.FindByApplicationIdAsync(a).SingleAsync();

@@ -4,6 +4,12 @@ import { expect, it, vi } from 'vitest';
 import { renderManagementWeb } from '@/test/render';
 import { DataTable } from './DataTable';
 
+it('announces an empty result outside the wide table', () => {
+  renderManagementWeb(<DataTable columns={[]} rows={[]} getRowKey={String} emptyTitle="No users found" />);
+  expect(screen.getByRole('status')).toHaveTextContent('No users found');
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+});
+
 it('opens a row with a click or keyboard and ignores selection and nested controls', async () => {
   const user = userEvent.setup();
   const open = vi.fn();

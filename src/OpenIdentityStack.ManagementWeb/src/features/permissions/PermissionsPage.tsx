@@ -1,8 +1,8 @@
 import { Box, Button, Text } from '@mantine/core';
-import { useDisclosure } from '@mantine/hooks';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Navigate } from 'react-router';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useDirectory } from '@/lib/useDirectory';
 import type { RegisteredApplicationListItem } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
 import { IdentityPlaceholder, type Column } from '@/components/DataTable';
@@ -11,25 +11,26 @@ import { PagedTable } from '@/components/ListControls';
 import { PageHeader, StatusBadge } from '@/components/primitives';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { applicationPermissionsWrite } from '@/lib/generated-permissions';
+import { applicationPermissionsWrite, groupsRead, usersRead } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
 import { RegisterManifestModal } from './RegisterManifestModal';
 
 export function PermissionsPage() {
-  const navigate = useNavigate();
   const auth = useAuth();
   const canWrite = hasPermission(auth.permissions, applicationPermissionsWrite);
-  const [registerOpened, registerControls] = useDisclosure(false);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
-  const changePageSize = (size: number) => { setPageSize(size); setPage(1); };
+  const canReadUsers = hasPermission(auth.permissions, usersRead);
+  const canReadGroups = hasPermission(auth.permissions, groupsRead);
+  const [registration, setRegistration] = useState<'closed' | 'open' | { id: string }>('closed');
+  const { search, setSearch, page, setPage, pageSize, changePageSize, focusRowKey, rowLink } = useDirectory();
 
   const query = useQuery({
-    queryKey: ['application-permissions', { page, pageSize, search }],
+    queryKey: ['application-permissions', { page, pageSize, search, canReadUsers, canReadGroups }],
     queryFn: () => api.applicationPermissions.getRegisteredApplications({ page, pageSize, search: search || undefined }),
     placeholderData: keepPreviousData,
   });
+
+  // Route only after the saved dialog and its draft blocker have unmounted.
+  if (typeof registration === 'object') return <Navigate to={`/application-permissions/${registration.id}`} />;
 
   const columns: Column<RegisteredApplicationListItem>[] = [
     {
@@ -38,10 +39,10 @@ export function PermissionsPage() {
       placeholder: <IdentityPlaceholder />,
       render: (item) => (
         <Box style={{ minWidth: 0 }}>
-          <Text fw={600} size="sm" truncate>
+          <Text fw={600} size="sm">
             {item.displayName}
           </Text>
-          <Text c="dimmed" className="mw-mono" size="xs" truncate>
+          <Text c="dimmed" className="mw-mono" size="xs">
             {item.applicationIdentifier}
           </Text>
         </Box>
@@ -50,9 +51,14 @@ export function PermissionsPage() {
     {
       key: 'owner',
       header: 'Owner',
-      render: (item) => (
-        <Text size="sm">{item.ownerType}</Text>
-      ),
+      render: (item) => {
+        const canRead = item.ownerType === 'User' ? canReadUsers : item.ownerType === 'Group' && canReadGroups;
+        const name = canRead && item.ownerDisplayName;
+        return <Box style={{ overflowWrap: 'anywhere' }}>
+          {name && <Text size="sm" fw={600}><bdi>{name}</bdi></Text>}
+          <Text size="sm" c={name ? 'dimmed' : undefined}>{item.ownerType} · <bdi>{item.ownerId}</bdi></Text>
+        </Box>;
+      },
     },
     {
       key: 'permissions',
@@ -67,16 +73,7 @@ export function PermissionsPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Permissions"
-        actions={
-          canWrite ? (
-            <Button leftSection={<Icon name="plus" size={16} />} onClick={registerControls.open}>
-              Register application
-            </Button>
-          ) : undefined
-        }
-      />
+      <PageHeader title="Application permissions" />
 
       <FilterToolbar
         noun="applications"
@@ -86,21 +83,24 @@ export function PermissionsPage() {
         onRows={changePageSize}
         count={query.data?.totalCount}
       />
+      {canWrite && <Button mb="md" leftSection={<Icon name="plus" size={16} />} onClick={() => setRegistration('open')}>
+        Register permission manifest
+      </Button>}
 
       <PagedTable
         query={query}
         page={page}
         pageSize={pageSize}
         onPageChange={setPage}
-        onPageSizeChange={changePageSize}
         columns={columns}
         rowLabel={(item) => `Open ${item.displayName}`}
-        onRowClick={(item) => navigate(`/application-permissions/${item.id}`)}
+        focusRowKey={focusRowKey}
+        rowLink={rowLink}
         emptyIcon="list-checks"
         emptyTitle="No registered applications"
       />
 
-      {registerOpened && <RegisterManifestModal onClose={registerControls.close} />}
+      {registration === 'open' && <RegisterManifestModal onClose={id => setRegistration(id ? { id } : 'closed')} />}
     </div>
   );
 }

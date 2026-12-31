@@ -1,0 +1,18 @@
+@model bool
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = Model ? "Signed out" : "Sign-out unconfirmed";
+}
+<main class="container">
+    <h1>@ViewData["Title"]</h1>
+    @if (Model)
+    {
+        <p>You’re signed out of OpenIdentityStack in this browser. Sign out of any connected apps that are still open.</p>
+        <a class="btn-secondary btn-external" href="@Url.Action("Login", "Account")">Sign in again</a>
+    }
+    else
+    {
+        <p role="alert">We couldn’t confirm sign-out. Try again, then sign out of any connected apps separately.</p>
+        <a class="btn-primary btn-external" href="@Url.Content("~/connect/logout")">Try signing out again</a>
+    }
+</main>

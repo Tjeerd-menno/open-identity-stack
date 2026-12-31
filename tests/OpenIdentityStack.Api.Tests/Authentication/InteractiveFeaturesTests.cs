@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
 using OpenIdentityStack.Api.Tests.Fixtures;
 
 namespace OpenIdentityStack.Api.Tests.Authentication;
@@ -22,6 +23,9 @@ public sealed partial class InteractiveFeaturesTests(AppHostFixture fixture)
         using HttpClient client = fixture.CreateClient(false);
         await this.LoginAsync(client);
         string form = await client.GetStringAsync("/playground");
+        form.ShouldContain("Register this client");
+        form.IndexOf("Register this client", StringComparison.Ordinal).ShouldBeLessThan(
+            form.IndexOf("Run authorization flow", StringComparison.Ordinal));
         using HttpResponseMessage forbidden = await PostAsync(client, "/playground", form, ("scopes", "ois.admin"));
         forbidden.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         using HttpResponseMessage start = await PostAsync(client, "/playground", form, ("scopes", "profile"));
@@ -47,6 +51,7 @@ public sealed partial class InteractiveFeaturesTests(AppHostFixture fixture)
         using HttpClient owner = fixture.CreateClient(false);
         await this.LoginAsync(owner);
         string page = await owner.GetStringAsync("/Account/Passkeys");
+        page.ShouldContain("aria-describedby=\"passkey-name-help\"");
         using HttpResponseMessage denied = await PostAsync(owner, "/Account/Passkeys/Options", page, ("register", "true"), ("password", "incorrect"));
         denied.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         using HttpResponseMessage options = await PostAsync(owner, "/Account/Passkeys/Options", page, ("register", "true"), ("password", this.password));
@@ -60,6 +65,25 @@ public sealed partial class InteractiveFeaturesTests(AppHostFixture fixture)
         registered.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         using HttpResponseMessage replay = await PostAsync(owner, "/Account/Passkeys/Finish", page, ("credential", registration));
         replay.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        string record = Convert.ToHexString(SHA256.HashData(id));
+        const string rename = "/Account/Passkeys/Rename";
+        string registeredKeys = await owner.GetStringAsync("/Account/Passkeys");
+        registeredKeys.ShouldContain(rename);
+        registeredKeys.ShouldContain("Name this passkey");
+        registeredKeys.ShouldContain("class=\"btn-secondary danger\">Remove ");
+        registeredKeys.ShouldNotContain("Used for this sign-in");
+        (await PostAsync(owner, rename, registeredKeys, ("id", record), ("deviceName", "Office")))
+            .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await PostAsync(owner, rename, registeredKeys, ("id", record), ("deviceName", "Office\u202E"), ("password", this.password)))
+            .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using HttpClient other = fixture.CreateClient(false);
+        await this.LoginAsync(other);
+        (await PostAsync(other, rename, await other.GetStringAsync("/Account/Passkeys"),
+            ("id", record), ("deviceName", "Other"), ("password", this.password))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await PostAsync(owner, rename, registeredKeys,
+            ("id", record), ("deviceName", "  Office <USB>  "), ("password", this.password))).StatusCode.ShouldBe(HttpStatusCode.Redirect);
+
         using HttpClient browser = fixture.CreateClient(false);
         browser.DefaultRequestHeaders.Add("Origin", origin);
         string login = await browser.GetStringAsync("/Account/Login");
@@ -79,9 +103,22 @@ public sealed partial class InteractiveFeaturesTests(AppHostFixture fixture)
         using HttpResponseMessage verified = await PostAsync(browser, "/Account/Passkeys/Finish", login, ("credential", proof), ("returnUrl", "/Account/Passkeys"));
         verified.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         string list = await browser.GetStringAsync("/Account/Passkeys");
-        string record = Convert.ToHexString(SHA256.HashData(id));
+        list.ShouldContain("Used for this sign-in");
+        list.ShouldContain("<bdi>Office &lt;USB&gt;</bdi>");
+        list.ShouldNotContain("Name this passkey");
+        (await PostAsync(browser, rename, list, ("id", record), ("deviceName", "Backup"))).StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        await fixture.ExecuteDbContextAsync(async db =>
+        {
+            string ownerId = (await db.Passkeys.SingleAsync(item => item.Id == record)).UserId.Value.ToString();
+            (await db.AuditLogEntries.CountAsync(entry => entry.Action == "Passkey.Renamed" && entry.EntityId == ownerId))
+                .ShouldBe(2);
+        });
         list.ShouldContain(record);
-        using HttpResponseMessage removed = await PostAsync(browser, "/Account/Passkeys/Remove", list, ("id", record), ("password", this.password));
+        list.ShouldContain("Active passkeys after removal: <strong>0</strong>");
+        list.ShouldContain("name=\"removalConfirmed\" value=\"true\" required");
+        using HttpResponseMessage unconfirmed = await PostAsync(browser, "/Account/Passkeys/Remove", list, ("id", record));
+        unconfirmed.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using HttpResponseMessage removed = await PostAsync(browser, "/Account/Passkeys/Remove", list, ("id", record), ("removalConfirmed", "true"));
         removed.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         (await browser.GetStringAsync("/Account/Passkeys")).ShouldNotContain(record);
         using HttpClient revoked = fixture.CreateClient(false);
@@ -92,6 +129,27 @@ public sealed partial class InteractiveFeaturesTests(AppHostFixture fixture)
         string retryProof = Credential(key, id, handle, retryOptions.RootElement.GetProperty("challenge").GetString()!, false);
         using HttpResponseMessage rejected = await PostAsync(revoked, "/Account/Passkeys/Finish", retry, ("credential", retryProof));
         rejected.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Theory]
+    [InlineData("Email", "email-error")]
+    [InlineData("Password", "password-error")]
+    public async Task Login_LinksMissingFieldToItsError(string field, string error)
+    {
+        using HttpClient client = fixture.CreateClient(false);
+        const string login = "/Account/Login";
+        using HttpResponseMessage retry = await PostAsync(client, login, await client.GetStringAsync(login),
+            ("Email", field == "Email" ? "" : "someone@example.test"), ("Password", field == "Password" ? "" : this.password),
+            ("UseAuthenticator", "true"), ("RememberMe", "true"));
+        string html = await retry.Content.ReadAsStringAsync();
+        html.ShouldContain("name=\"UseAuthenticator\" value=\"true\" checked=\"checked\"");
+        html.ShouldContain("name=\"RememberMe\" value=\"true\" checked=\"checked\"");
+        html.ShouldContain($"href=\"#{field}\"");
+        html.ShouldContain($"id=\"{error}\"");
+        html.ShouldContain("/field-errors.js");
+        html.ShouldContain($"aria-describedby=\"{error}\"");
+        html.ShouldContain("aria-invalid=\"true\"");
+        html.ShouldNotContain(this.password);
     }
 
     [Theory]

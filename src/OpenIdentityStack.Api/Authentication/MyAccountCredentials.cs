@@ -25,6 +25,7 @@ public sealed partial class MyAccountController
         if (user is null || !user.OwnsProfile()) { return this.Forbid("Cookies"); }
         this.ViewData["Enabled"] = (await settings.ReadAsync(ct)).Enabled;
         this.ViewData["Fresh"] = this.Fresh(user);
+        this.ViewData["ZoneInfo"] = user.ZoneInfo;
         return this.View(await this.db.AccountActions.AsNoTracking().SingleOrDefaultAsync(
             a => a.UserId == user.Id && a.Purpose == AccountPurpose.Email && a.SecurityVersion == user.SecurityVersion, ct));
     }

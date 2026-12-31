@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createAdminApiClient,
+  createSettingsContract,
   formatApiError,
   isApiError,
   type ApiError,
@@ -13,6 +14,41 @@ afterEach(() => {
 });
 
 describe('admin api client', () => {
+  it('identifies every protected mail operation without exposing relay credentials or template contents', async () => {
+    const fetchMock = vi.fn().mockImplementation((_url: string, init: RequestInit) =>
+      new Headers(init.headers).has('X-OIS-Administrative-Approval')
+        ? new Response(null, { status: 204 })
+        : new Response(JSON.stringify({ errorCode: 'Forbidden.AdministrativeApproval.AcknowledgementRequired' }), { status: 403 }));
+    globalThis.fetch = fetchMock;
+    const approve = vi.fn().mockResolvedValue(true);
+    const settings = createSettingsContract(createAdminApiClient({
+      baseUrl: 'https://admin.example', onAdministrativeApprovalRequired: approve,
+    }));
+    const draft = { kind: 'approved' as const, subject: 'private subject', body: 'private body', revision: 'r1' };
+    const recipient = 'reviewer@example.org';
+    await settings.saveEmailSettings({
+      enabled: false, revision: 'r1', host: 'relay.example.org', port: 587, username: 'private login', hasPassword: true,
+      from: recipient, administrators: [recipient], reviewUrl: 'https://admin.example', accountUrl: 'https://account.example',
+    }, 'private value');
+    await settings.sendTestEmail('r1', recipient);
+    await settings.testMailTemplate('r1', recipient, draft);
+    await settings.saveMailTemplate(draft);
+    await settings.restoreMailVersion('denied', 3, 'r1');
+    await settings.retryMail('delivery-id', 1);
+
+    const summaries = approve.mock.calls.map(([, summary]) => summary);
+    expect(summaries).toEqual([
+      { action: 'Save email settings', effect: expect.stringContaining('paused') },
+      { action: 'Send test email', effect: expect.stringContaining(recipient) },
+      { action: 'Send test email', effect: expect.stringMatching(/approved.*reviewer@example.org/) },
+      { action: 'Publish template', effect: expect.stringContaining('approved') },
+      { action: 'Restore template', effect: expect.stringContaining('version 3 of the denied') },
+      { action: 'Retry delivery', effect: expect.stringContaining('delivery-id') },
+    ]);
+    expect(JSON.stringify(summaries)).not.toContain('private');
+    expect(fetchMock).toHaveBeenCalledTimes(12);
+  });
+
   it('offers reauthentication after acknowledgement expires without replaying again', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ errorCode: 'Forbidden.AdministrativeApproval.AcknowledgementRequired' }), { status: 403 }))

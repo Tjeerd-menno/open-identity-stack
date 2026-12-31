@@ -1,5 +1,6 @@
 using OpenIdentityStack.Application.Abstractions;
 using OpenIdentityStack.Domain.Sessions;
+using OpenIdentityStack.Domain.Users;
 
 namespace OpenIdentityStack.Application.Sessions.Queries;
 
@@ -11,12 +12,14 @@ namespace OpenIdentityStack.Application.Sessions.Queries;
 /// <param name="UserId">Optional filter by user ID.</param>
 /// <param name="Status">Optional filter by session status.</param>
 /// <param name="Search">Optional case-insensitive IP address or user agent substring.</param>
+/// <param name="IncludeOwners">Include directory details only for callers with user read access.</param>
 public sealed record ListSessionsQuery(
     int Page = 1,
     int PageSize = 20,
     UserId? UserId = null,
     SessionStatus? Status = null,
-    string? Search = null);
+    string? Search = null,
+    bool IncludeOwners = false);
 
 /// <summary>
 /// Represents a single session in the list.
@@ -30,6 +33,8 @@ public sealed record ListSessionsQuery(
 /// <param name="LastActivityAt">Last activity timestamp.</param>
 /// <param name="ExpiresAt">When the session expires.</param>
 /// <param name="CreatedAt">When the session was created.</param>
+/// <param name="UserDisplayName">Authorized directory name.</param>
+/// <param name="UserEmail">Authorized directory email.</param>
 public sealed record SessionListItem(
     SessionId Id,
     UserId UserId,
@@ -39,7 +44,9 @@ public sealed record SessionListItem(
     int ClientCount,
     DateTimeOffset LastActivityAt,
     DateTimeOffset ExpiresAt,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string? UserDisplayName = null,
+    string? UserEmail = null);
 
 /// <summary>
 /// Result of listing sessions.
@@ -89,13 +96,15 @@ public interface IListSessionsQueryHandler
 public sealed class ListSessionsQueryHandler : IListSessionsQueryHandler
 {
     private readonly ISessionRepository sessionRepository;
+    private readonly IUserRepository users;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ListSessionsQueryHandler"/> class.
     /// </summary>
-    internal ListSessionsQueryHandler(ISessionRepository sessionRepository)
+    internal ListSessionsQueryHandler(ISessionRepository sessionRepository, IUserRepository users)
     {
         this.sessionRepository = sessionRepository;
+        this.users = users;
     }
 
     /// <inheritdoc/>
@@ -106,12 +115,15 @@ public sealed class ListSessionsQueryHandler : IListSessionsQueryHandler
         (IReadOnlyList<UserSession>? sessions, int totalCount) = await this.sessionRepository.ListAsync(
             query.Page,
             query.PageSize,
-                query.UserId,
-                query.Status,
-                query.Search,
-                cancellationToken);
+            query.UserId,
+            query.Status,
+            query.Search,
+            cancellationToken);
 
-            var items = sessions
+        Dictionary<UserId, User> owners = query.IncludeOwners && sessions.Count > 0
+            ? (await this.users.GetByIdsAsync(sessions.Select(s => s.UserId).Distinct(), cancellationToken)).ToDictionary(u => u.Id)
+            : [];
+        var items = sessions
             .Select(s => new SessionListItem(
                 Id: s.Id,
                 UserId: s.UserId,
@@ -121,7 +133,9 @@ public sealed class ListSessionsQueryHandler : IListSessionsQueryHandler
                 ClientCount: s.ClientSessions.Count,
                 LastActivityAt: s.LastActivityAt,
                 ExpiresAt: s.ExpiresAt,
-                CreatedAt: s.CreatedAt))
+                CreatedAt: s.CreatedAt,
+                UserDisplayName: owners.GetValueOrDefault(s.UserId)?.DisplayName,
+                UserEmail: owners.GetValueOrDefault(s.UserId)?.Email))
             .ToList();
 
         return new ListSessionsResult(items, totalCount, query.Page, query.PageSize);

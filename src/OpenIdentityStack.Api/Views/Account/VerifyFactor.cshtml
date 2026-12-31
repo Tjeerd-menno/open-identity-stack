@@ -1,11 +1,11 @@
 @model OpenIdentityStack.Api.Authentication.AuthenticatorSetup
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
-    ViewData["Title"] = "Verify authenticator";
+    ViewData["Title"] = Model is null ? "Verify your sign-in" : "Set up your authenticator";
     var target = ViewData["Invitation"] is true ? Url.Action("VerifyActivation", "MyAccount") : Url.Action("VerifyFactor", "Account");
 }
 <main class="container">
-    <h1>Verify authenticator</h1>
+    <h1>@ViewData["Title"]</h1>
     @if (Model is not null)
     {
         <p>Scan this QR code or enter the key manually. This key is shown once.</p>
@@ -13,25 +13,30 @@
         <p><code>@Model.Key</code></p>
         <p>Enter a code from your new authenticator to activate it, then sign in again.</p>
     }
-    <form method="post" action="@target">
-        @Html.AntiForgeryToken()
-        <div class="form-group">
-            <label for="code">Six-digit code</label>
-            <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required />
-        </div>
-        <button type="submit" class="btn-primary">Verify</button>
-        <button type="submit" class="btn-secondary" name="operation" value="cancel" formnovalidate>Cancel and return to sign-in</button>
-    </form>
-    @if (Model is null)
+    else
     {
-        <details>
-            <summary>Lost your authenticator?</summary>
+        <details class="recovery-method">
+            <summary><span class="use-recovery">Use a recovery code</span><span class="use-authenticator">Use my authenticator instead</span></summary>
+            <p id="recovery-help">This uses one recovery code to start replacing your authenticator. Set up the new authenticator, then sign in again.</p>
             <form method="post" action="@target">
                 @Html.AntiForgeryToken()
-                <label for="recovery">Single-use recovery code</label>
-                <input id="recovery" name="code" type="text" autocomplete="off" required />
-                <button type="submit" class="btn-secondary" name="operation" value="recover">Replace authenticator</button>
+                <div class="form-group">
+                    <label for="recovery">Single-use recovery code</label>
+                    <input id="recovery" name="code" type="text" autocomplete="off" aria-describedby="recovery-help" required />
+                </div>
+                <button type="submit" class="btn-primary" name="operation" value="recover">Replace authenticator</button>
             </form>
         </details>
     }
+    <form method="post" action="@target" id="verify">
+        @Html.AntiForgeryToken()
+        <div class="form-group">
+            <label for="code">Six-digit code from your authenticator</label>
+            <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required
+                   title="Enter six digits without spaces." aria-describedby="code-format" />
+            <small id="code-format">Enter six digits without spaces.</small>
+        </div>
+        <button type="submit" class="btn-primary">Verify</button>
+    </form>
+    <button type="submit" form="verify" class="btn-secondary" name="operation" value="cancel" formnovalidate>Cancel and return to sign-in</button>
 </main>

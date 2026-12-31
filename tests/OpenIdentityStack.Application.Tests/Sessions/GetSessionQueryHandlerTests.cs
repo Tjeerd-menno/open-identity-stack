@@ -47,8 +47,29 @@ public sealed class GetSessionQueryHandlerTests
         result.UserAgent.ShouldBe("TestAgent");
         result.Status.ShouldBe(SessionStatus.Active);
         result.ClientCount.ShouldBe(1);
+        result.Applications.ShouldBeNull();
+        await this.sessionRepository.DidNotReceive().GetApplicationNamesAsync(Arg.Any<string[]>(), Arg.Any<CancellationToken>());
         result.LastActivityAt.ShouldBe(session.LastActivityAt);
         result.ExpiresAt.ShouldBe(session.ExpiresAt);
         result.CreatedAt.ShouldBe(session.CreatedAt);
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenAuthorized_ResolvesNamesInOneBatchAndKeepsUnknownClients()
+    {
+        UserSession session = UserSession.Create(UserId.Create(), "192.0.2.10", "TestAgent", this.dateTimeProvider).Value;
+        session.AddClientSession("inventory", this.dateTimeProvider);
+        session.AddClientSession("archived", this.dateTimeProvider);
+        this.sessionRepository.GetByIdAsync(session.Id, Arg.Any<CancellationToken>()).Returns(session);
+        this.sessionRepository.GetApplicationNamesAsync(Arg.Any<string[]>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<string, string> { ["inventory"] = "Inventory portal" });
+
+        GetSessionResult? result = await this.handler.HandleAsync(new GetSessionQuery(session.Id, IncludeApplications: true));
+
+        result.ShouldNotBeNull();
+        result.Applications.ShouldNotBeNull();
+        result.Applications["inventory"].ShouldBe("Inventory portal");
+        result.Applications["archived"].ShouldBeNull();
+        await this.sessionRepository.Received(1).GetApplicationNamesAsync(Arg.Is<string[]>(ids => ids.Length == 2), Arg.Any<CancellationToken>());
     }
 }

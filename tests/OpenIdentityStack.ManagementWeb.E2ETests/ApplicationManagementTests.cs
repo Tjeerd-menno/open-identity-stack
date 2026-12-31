@@ -60,7 +60,7 @@ public sealed class ApplicationManagementTests : ManagementWebPageTest
 
         await GotoAsync($"/applications/{_appId}");
         await Page.GetByRole(AriaRole.Heading, new() { Name = _appName, Exact = true }).WaitForAsync();
-        await Page.GetByRole(AriaRole.Tab, new() { Name = "Configuration", Exact = true }).WaitForAsync();
+        await Page.GetByRole(AriaRole.Tab, new() { Name = "Overview", Exact = true }).WaitForAsync();
         ILocator credentialsTab = Page.GetByRole(AriaRole.Tab, new() { NameRegex = new Regex("Credentials", RegexOptions.IgnoreCase) });
         await credentialsTab.WaitForAsync();
         (await credentialsTab.IsVisibleAsync()).ShouldBeTrue();
@@ -78,7 +78,7 @@ public sealed class ApplicationManagementTests : ManagementWebPageTest
         await dialog.GetByLabel("Client ID").FillAsync($"northwind-svc-{Unique}");
         // Machine-to-machine needs no redirect URIs, keeping the form deterministic.
         await dialog.GetByLabel("Application profile").ClickAsync();
-        await Page.GetByRole(AriaRole.Option, new() { Name = "Machine-to-machine", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Listbox).GetByRole(AriaRole.Option, new() { Name = "Machine-to-machine", Exact = true }).ClickAsync();
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Create application", Exact = true }).ClickAsync();
 
         // The modal closes on success and the new application appears in the list.
@@ -98,6 +98,9 @@ public sealed class ApplicationManagementTests : ManagementWebPageTest
         ILocator copyButton = Page.GetByRole(AriaRole.Button, new() { Name = "Copy", Exact = true });
         await copyButton.WaitForAsync();
         (await copyButton.IsVisibleAsync()).ShouldBeTrue();
+        await Page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Done", Exact = true })).ToBeDisabledAsync();
+        await Assertions.Expect(copyButton).ToBeVisibleAsync();
     }
 
     [Fact]
@@ -105,7 +108,7 @@ public sealed class ApplicationManagementTests : ManagementWebPageTest
     {
         await GotoAsync($"/applications/{_appId}");
         await Page.GetByRole(AriaRole.Heading, new() { Name = _appName, Exact = true }).WaitForAsync();
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Edit configuration", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Edit OAuth configuration", Exact = true }).ClickAsync();
 
         ILocator dialog = Page.GetByRole(AriaRole.Dialog);
         await dialog.GetByText("Edit OAuth configuration").WaitForAsync();
@@ -124,7 +127,7 @@ public sealed class ApplicationManagementTests : ManagementWebPageTest
         await Page.GetByRole(AriaRole.Tab, new() { NameRegex = new Regex("Credentials", RegexOptions.IgnoreCase) }).ClickAsync();
 
         // The seeded confidential app already has its initial secret credential.
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Revoke", Exact = true }).First.ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Revoke Client secret" }).First.ClickAsync();
         ILocator dialog = Page.GetByRole(AriaRole.Dialog);
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Revoke", Exact = true }).ClickAsync();
 
@@ -139,8 +142,9 @@ public sealed class ApplicationManagementTests : ManagementWebPageTest
         await GotoAsync($"/applications/{_appId}");
         await Page.GetByRole(AriaRole.Heading, new() { Name = _appName, Exact = true }).WaitForAsync();
 
-        // Disable from the header action, then the badge reflects the new status.
+        await Page.GetByRole(AriaRole.Tab, new() { Name = "Settings", Exact = true }).ClickAsync();
         await Page.GetByRole(AriaRole.Button, new() { Name = "Disable", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Disable application", Exact = true }).ClickAsync();
         await Page.GetByText(new Regex("Application updated", RegexOptions.IgnoreCase)).WaitForAsync();
         await Page.GetByText("Disabled", new() { Exact = true }).First.WaitForAsync();
 

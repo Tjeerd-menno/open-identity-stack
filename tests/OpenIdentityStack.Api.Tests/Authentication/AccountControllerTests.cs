@@ -444,11 +444,12 @@ public class AccountControllerTests : IDisposable
         this._controller.ModelState.AddModelError("Email", "Email is required");
 
         // Act
-        IActionResult result = await this._controller.Login(model, returnUrl);
+        IActionResult result = await this._controller.Login(model, returnUrl, fresh: true);
 
         // Assert
         ViewResult viewResult = Assert.IsType<ViewResult>(result);
         Assert.Equal(returnUrl, viewResult.ViewData["ReturnUrl"]);
+        Assert.Equal(true, viewResult.ViewData["Fresh"]);
     }
 
     #endregion

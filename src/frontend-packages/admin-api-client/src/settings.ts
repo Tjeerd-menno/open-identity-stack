@@ -25,7 +25,12 @@ export type SetLocalFallbackRequest = {
 
 export type IdentityHealthReport = {
   checkedAt: string;
+  credentialCount: number;
+  expiredCredentialCount?: number;
+  expiringCredentialCount?: number;
   temporaryRoles: number;
+  credentialAlerts?: { applicationId: string; clientId: string; credentialId: string; thumbprint?: string | null; expiresAt: string }[] | null;
+  temporaryGrants?: { userId: string; email: string; roleId: string; role: string; expiresAt: string }[] | null;
   checks: { id: string; title: string; status: 'healthy' | 'warning' | 'critical'; detail: string }[];
 };
 
@@ -84,7 +89,7 @@ export type SettingsContract = {
   getEmailSettings: () => Promise<EmailSettings>;
   saveEmailSettings: (settings: EmailSettings, password?: string) => Promise<EmailSettings>;
   sendTestEmail: (revision: string, recipient: string) => Promise<void>;
-  getIdentityHealth: () => Promise<IdentityHealthReport>;
+  getIdentityHealth: (credentialPage?: number, grantPage?: number, credentialStatus?: 'expired' | 'expiring') => Promise<IdentityHealthReport>;
   getAuthenticationSettings: () => Promise<AuthenticationSettings>;
   getAuthenticationProviders: () => Promise<AuthenticationProvider[]>;
   setDefaultProvider: (data: SetDefaultProviderRequest) => Promise<AuthenticationSettings>;
@@ -94,19 +99,28 @@ export type SettingsContract = {
 export function createSettingsContract(client: AdminApiClient): SettingsContract {
   return {
     getMailHistory: (status, page) => client.get<MailHistory>('/api/admin/email-settings/deliveries', { status, page }),
-    retryMail: (id, failures) => client.post<void>(`/api/admin/email-settings/deliveries/${id}/retry`, { failures }),
+    retryMail: (id, failures) => client.post<void>(`/api/admin/email-settings/deliveries/${id}/retry`, { failures }, undefined,
+      { action: 'Retry delivery', effect: `Queue another attempt to deliver email ${id} to its original recipient.` }),
     getMailVersions: kind => client.get<MailVersionInfo[]>(`/api/admin/email-settings/templates/${kind}/versions`),
     getMailVersion: (kind, number) => client.get<MailDraft>(`/api/admin/email-settings/templates/${kind}/versions/${number}`),
     restoreMailVersion: (kind, number, currentRevision) => client.post<MailTemplateView>(
-      `/api/admin/email-settings/templates/${kind}/versions/${number}/restore`, { currentRevision }),
+      `/api/admin/email-settings/templates/${kind}/versions/${number}/restore`, { currentRevision }, undefined,
+      { action: 'Restore template', effect: `Use version ${number} of the ${kind} template for future notifications.` }),
     getMailTemplates: () => client.get<MailTemplateView[]>('/api/admin/email-settings/templates'),
     previewMailTemplate: draft => client.post<MailContent>('/api/admin/email-settings/templates/preview', draft),
-    saveMailTemplate: draft => client.put<MailTemplateView>('/api/admin/email-settings/templates', draft),
-    testMailTemplate: (revision, recipient, template) => client.post<void>('/api/admin/email-settings/test', { revision, recipient, template }),
+    saveMailTemplate: draft => client.put<MailTemplateView>('/api/admin/email-settings/templates', draft,
+      { action: 'Publish template', effect: `Use the edited ${draft.kind} template for future notifications.` }),
+    testMailTemplate: (revision, recipient, template) => client.post<void>('/api/admin/email-settings/test', { revision, recipient, template }, undefined,
+      { action: 'Send test email', effect: `Send a test of the ${template.kind} template to ${recipient} without publishing it.` }),
     getEmailSettings: () => client.get<EmailSettings>('/api/admin/email-settings'),
-    saveEmailSettings: (settings, password) => client.put<EmailSettings>('/api/admin/email-settings', { settings, password }),
-    sendTestEmail: (revision, recipient) => client.post<void>('/api/admin/email-settings/test', { revision, recipient }),
-    getIdentityHealth: () => client.get<IdentityHealthReport>('/api/admin/identity-health'),
+    saveEmailSettings: (settings, password) => client.put<EmailSettings>('/api/admin/email-settings', { settings, password }, {
+      action: 'Save email settings',
+      effect: `Save the SMTP relay, reviewer addresses and email links. Delivery will be ${settings.enabled ? 'enabled' : 'paused'}.`,
+    }),
+    sendTestEmail: (revision, recipient) => client.post<void>('/api/admin/email-settings/test', { revision, recipient }, undefined,
+      { action: 'Send test email', effect: `Send a test email to ${recipient} using the saved relay settings.` }),
+    getIdentityHealth: (credentialPage, grantPage, credentialStatus) =>
+      client.get<IdentityHealthReport>('/api/admin/identity-health', { credentialPage, grantPage, credentialStatus }),
     getAuthenticationSettings: () => client.get<AuthenticationSettings>('/api/admin/authentication-settings'),
     getAuthenticationProviders: () => client.get<AuthenticationProvider[]>('/api/admin/authentication-settings/providers'),
     setDefaultProvider: (data) => client.put<AuthenticationSettings>('/api/admin/authentication-settings/default-provider', data),

@@ -30,11 +30,13 @@ export type AuditEntryListResponse = PaginatedResponse<AuditEntry> & {
 };
 
 export type AuditEntriesContract = {
+  getAuditActions: () => Promise<string[]>;
   getAuditEntries: (params?: AuditEntryListParams) => Promise<AuditEntryListResponse>;
 };
 
 export function createAuditEntriesContract(client: AdminApiClient): AuditEntriesContract {
   return {
+    getAuditActions: () => client.get<string[]>('/api/admin/audit-entries/actions'),
     getAuditEntries: (params) => client.get<AuditEntryListResponse>('/api/admin/audit-entries', params),
   };
 }

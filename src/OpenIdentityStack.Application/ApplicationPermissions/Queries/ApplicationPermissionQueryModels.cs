@@ -5,7 +5,9 @@ public sealed record ListRegisteredApplicationsQuery(
     int PageSize = 20,
     string? StatusFilter = null,
     string? OwnerFilter = null,
-    string? SearchTerm = null);
+    string? SearchTerm = null,
+    bool IncludeUserNames = false,
+    bool IncludeGroupNames = false);
 
 public sealed record GetRegisteredApplicationQuery(Guid ApplicationId);
 

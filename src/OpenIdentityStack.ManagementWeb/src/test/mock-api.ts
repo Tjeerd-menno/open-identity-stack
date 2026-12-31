@@ -114,11 +114,18 @@ export const mockApi = {
     setLocalFallback: vi.fn(),
   },
   audit: {
+    getAuditActions: vi.fn(),
     getAuditEntries: vi.fn(),
   },
   applicationPermissions: {
+    addDelegatedMaintainer: vi.fn(),
+    removeDelegatedMaintainer: vi.fn(),
+    getPermissionDependencies: vi.fn(),
+    transferApplicationOwnership: vi.fn(),
+    addApplicationPermission: vi.fn(),
     getRegisteredApplications: vi.fn(),
     getRegisteredApplication: vi.fn(),
+    updateRegisteredApplication: vi.fn(),
     getApplicationPermissionHistory: vi.fn(),
     getApplicationPermissionDiagnostics: vi.fn(),
     registerPermissionManifest: vi.fn(),

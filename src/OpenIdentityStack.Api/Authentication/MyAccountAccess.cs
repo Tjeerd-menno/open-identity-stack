@@ -11,7 +11,7 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace OpenIdentityStack.Api.Authentication;
 
 public sealed record PersonalRole(string Name, RoleSource Source, DateTimeOffset? Until);
-public sealed record ConsentSummary(string Application, string Name, string[] Scopes);
+public sealed record ConsentSummary(string Application, string Name, string ClientId, string[] Scopes);
 public sealed record AccessPage(PersonalRole[] Roles, List<ConsentSummary> Consents);
 
 public sealed partial class MyAccountController
@@ -43,9 +43,11 @@ public sealed partial class MyAccountController
         {
             object? app = await apps.FindByIdAsync(id, ct);
             if (app is null) { continue; }
-            string name = await apps.GetDisplayNameAsync(app, ct) ?? await apps.GetClientIdAsync(app, ct) ?? "Application";
-            consents.Add(new ConsentSummary(id, name, scopes.ToArray()));
+            string clientId = await apps.GetClientIdAsync(app, ct) ?? id;
+            string name = await apps.GetDisplayNameAsync(app, ct) ?? "Application";
+            consents.Add(new ConsentSummary(id, name, clientId, scopes.ToArray()));
         }
+        this.ViewData["ZoneInfo"] = user.ZoneInfo;
         return this.View(new AccessPage(effective, consents));
     }
 

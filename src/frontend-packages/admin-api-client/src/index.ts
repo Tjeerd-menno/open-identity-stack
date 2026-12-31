@@ -1,10 +1,17 @@
 export type RequestParams = Record<string, string | number | boolean | undefined>;
 
+// Only explicitly selected, non-secret fields belong in an approval prompt.
+export type ApprovalSummary = {
+  action: string;
+  effect: string;
+  accessRequest?: { id: string; decision?: 'approve' | 'deny'; roleId?: string; justification?: string; consequence: string };
+};
+
 export type AdminApiClientOptions = {
   baseUrl: string | (() => string);
   getAccessToken?: () => Promise<string | null>;
   onUnauthorized?: () => void;
-  onAdministrativeApprovalRequired?: (error: ApiError) => Promise<boolean>;
+  onAdministrativeApprovalRequired?: (error: ApiError, summary?: ApprovalSummary) => Promise<boolean>;
 };
 
 export type ApiError = Error & {
@@ -27,8 +34,8 @@ export type PaginatedResponse<T> = {
 export type AdminApiClient = {
   request<T>(path: string, options?: RequestInit, params?: RequestParams): Promise<T>;
   get<T>(path: string, params?: RequestParams): Promise<T>;
-  post<T, TBody = unknown>(path: string, body?: TBody, onAdministrativeApprovalRetry?: () => void): Promise<T>;
-  put<T, TBody = unknown>(path: string, body?: TBody): Promise<T>;
+  post<T, TBody = unknown>(path: string, body?: TBody, onAdministrativeApprovalRetry?: () => void, summary?: ApprovalSummary): Promise<T>;
+  put<T, TBody = unknown>(path: string, body?: TBody, summary?: ApprovalSummary): Promise<T>;
   patch<T, TBody = unknown>(path: string, body?: TBody): Promise<T>;
   delete<T>(path: string, params?: RequestParams): Promise<T>;
 };
@@ -39,7 +46,8 @@ export function createAdminApiClient(options: AdminApiClientOptions): AdminApiCl
     requestOptions: RequestInit = {},
     params?: RequestParams,
     approvalAttempted = false,
-    onAdministrativeApprovalRetry?: () => void
+    onAdministrativeApprovalRetry?: () => void,
+    summary?: ApprovalSummary
   ): Promise<T> {
     const headers = new Headers(requestOptions.headers);
     headers.set('Content-Type', 'application/json');
@@ -69,16 +77,16 @@ export function createAdminApiClient(options: AdminApiClientOptions): AdminApiCl
       if (protectedMutationDenied && error.errorCode === 'Forbidden.AdministrativeApproval.ReauthenticationRequired') {
         // Authentication may expire while acknowledgement is pending. Offer sign-in even
         // after that retry, but let the operator start a new mutation after authenticating.
-        await options.onAdministrativeApprovalRequired?.(error);
+        await options.onAdministrativeApprovalRequired?.(error, summary);
         throw error;
       }
       if (!approvalAttempted && protectedMutationDenied
         && error.errorCode === 'Forbidden.AdministrativeApproval.AcknowledgementRequired'
-        && await options.onAdministrativeApprovalRequired?.(error)) {
+        && await options.onAdministrativeApprovalRequired?.(error, summary)) {
         const approvedHeaders = new Headers(requestOptions.headers);
         approvedHeaders.set('X-OIS-Administrative-Approval', 'acknowledge');
         onAdministrativeApprovalRetry?.();
-        return request<T>(path, { ...requestOptions, headers: approvedHeaders }, params, true, onAdministrativeApprovalRetry);
+        return request<T>(path, { ...requestOptions, headers: approvedHeaders }, params, true, onAdministrativeApprovalRetry, summary);
       }
       throw error;
     }
@@ -98,10 +106,10 @@ export function createAdminApiClient(options: AdminApiClientOptions): AdminApiCl
   return {
     request,
     get: <T>(path: string, params?: RequestParams) => request<T>(path, {}, params),
-    post: <T, TBody = unknown>(path: string, body?: TBody, onAdministrativeApprovalRetry?: () => void) =>
-      request<T>(path, jsonRequest('POST', body), undefined, false, onAdministrativeApprovalRetry),
-    put: <T, TBody = unknown>(path: string, body?: TBody) =>
-      request<T>(path, jsonRequest('PUT', body)),
+    post: <T, TBody = unknown>(path: string, body?: TBody, onAdministrativeApprovalRetry?: () => void, summary?: ApprovalSummary) =>
+      request<T>(path, jsonRequest('POST', body), undefined, false, onAdministrativeApprovalRetry, summary),
+    put: <T, TBody = unknown>(path: string, body?: TBody, summary?: ApprovalSummary) =>
+      request<T>(path, jsonRequest('PUT', body), undefined, false, undefined, summary),
     patch: <T, TBody = unknown>(path: string, body?: TBody) =>
       request<T>(path, jsonRequest('PATCH', body)),
     delete: <T>(path: string, params?: RequestParams) => request<T>(path, { method: 'DELETE' }, params),

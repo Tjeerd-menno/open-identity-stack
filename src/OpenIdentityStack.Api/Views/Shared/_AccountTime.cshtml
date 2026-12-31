@@ -1,0 +1,11 @@
+@using System.Globalization
+@model DateTimeOffset
+@{
+    var utc = Model.UtcDateTime;
+    var local = ViewData["ZoneInfo"] is string id && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone)
+        ? TimeZoneInfo.ConvertTime(Model, zone)
+        : Model.ToUniversalTime();
+    var offset = local.Offset == TimeSpan.Zero ? "" : local.ToString("zzz", CultureInfo.InvariantCulture);
+}
+<time datetime="@utc.ToString("O", CultureInfo.InvariantCulture)"
+      title="@utc.ToString("d MMM yyyy, HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)">@local.ToString("d MMM yyyy, HH:mm:ss", CultureInfo.InvariantCulture) @("UTC" + offset)</time>

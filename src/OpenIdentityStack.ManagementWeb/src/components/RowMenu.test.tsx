@@ -1,11 +1,11 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderManagementWeb } from '@/test/render';
 import { RowMenu } from './RowMenu';
 
 describe('RowMenu', () => {
-  it('mounts lazily, opens on click without bubbling, and invokes item handlers', async () => {
+  it('opens on click without bubbling and invokes item handlers', async () => {
     const user = userEvent.setup();
     const rowClick = vi.fn();
     const onDelete = vi.fn();
@@ -15,7 +15,7 @@ describe('RowMenu', () => {
         <RowMenu
           items={[
             { label: 'Copy ID', icon: 'copy', onClick: vi.fn() },
-            { separator: true },
+            { separator: 'delete' },
             { label: 'Delete item', icon: 'trash-2', danger: true, onClick: onDelete },
           ]}
         />
@@ -36,7 +36,8 @@ describe('RowMenu', () => {
     expect(rowClick).not.toHaveBeenCalled();
   });
 
-  it('opens on ArrowDown keydown before first click', async () => {
+  it.each(['ArrowDown', 'Enter'])('returns focus to the same trigger after repeated %s opens', async (key) => {
+    const user = userEvent.setup();
     renderManagementWeb(
       <RowMenu
         items={[
@@ -46,7 +47,14 @@ describe('RowMenu', () => {
     );
 
     const trigger = screen.getByRole('button', { name: 'Row actions' });
-    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
-    expect(await screen.findByRole('menuitem', { name: 'Disable' })).toBeVisible();
+    trigger.focus();
+    for (let i = 0; i < 2; i++) {
+      await user.keyboard(`{${key}}`);
+      const item = await screen.findByRole('menuitem', { name: 'Disable' });
+      await waitFor(() => expect(item).toHaveFocus());
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    }
   });
 });

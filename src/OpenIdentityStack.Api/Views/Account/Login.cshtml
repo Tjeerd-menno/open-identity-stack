@@ -12,19 +12,41 @@
     
     // Show external provider button if external is default and provider is configured
     var showExternalProvider = !isLocalDefault && !string.IsNullOrEmpty(defaultProviderName);
+    var offerPasskey = isLocalDefault && AccountPasskeys.Matches(Context.Request);
+    var emailError = ViewData.ModelState["Email"]?.Errors.FirstOrDefault();
+    var passwordError = ViewData.ModelState["Password"]?.Errors.FirstOrDefault();
 }
 
-<div class="container">
-    <div class="logo">
-        <h1>OpenIdentityStack</h1>
-    </div>
+<main class="container">
+    <h1>@(fresh ? "Sign in again" : "Sign in")</h1>
+    @if (fresh)
+    {
+        var destination = (ViewData["ReturnUrl"] as string)?.Split('?', 2)[0] switch
+        {
+            "/Account" => "My Account",
+            "/Account/AccessRequests" => "temporary access requests",
+            "/Account/Authenticator" => "authenticator settings",
+            "/Account/Passkeys" => "passkey settings",
+            "/Account/Connections" => "connected identities",
+            "/Account/Email" => "email settings",
+            "/connect/authorize" => "application sign-in",
+            _ => null
+        };
+        <p>Sign in to confirm your identity.</p>
+        @if (destination is not null)
+        {
+            <p>You’ll return to @(destination).</p>
+        }
+    }
 
-    <p><a href="@Url.Action("Home","MyAccount")">My Account</a></p>
     @if (!ViewData.ModelState.IsValid)
     {
-        <div class="validation-summary">
+        <script src="~/field-errors.js" defer></script>
+        <div class="validation-summary" role="alert">
             <ul>
-                @foreach (var error in ViewData.ModelState.Values.SelectMany(v => v.Errors))
+                @if (emailError is not null) { <li><a href="#Email">Check your email address</a></li> }
+                @if (passwordError is not null) { <li><a href="#Password">Check your password</a></li> }
+                @foreach (var error in ViewData.ModelState.Where(entry => entry.Key is not ("Email" or "Password")).SelectMany(entry => entry.Value!.Errors))
                 {
                     <li>@error.ErrorMessage</li>
                 }
@@ -38,7 +60,7 @@
         <div class="external-provider-section">
             <a href="@Url.Action("ExternalLogin", "Account", new { provider = defaultProviderName, returnUrl = ViewData["ReturnUrl"], fresh = fresh })" 
                class="btn-primary btn-external">
-                Login with @defaultProviderDisplayName
+                Sign in with @defaultProviderDisplayName
             </a>
         </div>
         
@@ -52,10 +74,21 @@
 
     @if (isLocalDefault || localFallbackEnabled)
     {
-        <p><a href="@Url.Action("Recover","MyAccount")">Forgot your password?</a></p>
+        @if (offerPasskey)
+        {
+            <form method="post" action="@Url.Action("FinishPasskey", "Account")" data-passkey="@Url.Action("PasskeyOptions", "Account")" data-cancel="@Url.Action("CancelPasskey", "Account")">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
+                <button type="submit" class="btn-secondary">Sign in with a passkey</button>
+                <p role="status"></p>
+            </form>
+            <script src="~/passkeys.js" defer></script>
+            <div class="divider"><span>or use your password</span></div>
+        }
         <!-- Local login form -->
         <form method="post" asp-action="Login" asp-controller="Account">
             <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
+            @if (fresh) { <input type="hidden" name="fresh" value="true" /> }
             @Html.AntiForgeryToken()
 
             <div class="form-group">
@@ -66,10 +99,12 @@
                        value="@Model?.Email" 
                        placeholder="Enter your email"
                        autocomplete="email"
+                       aria-describedby="@(emailError is null ? null : "email-error")"
+                       aria-invalid="@(emailError is null ? null : "true")"
                        required />
-                @if (ViewData.ModelState["Email"]?.Errors.Count > 0)
+                @if (emailError is not null)
                 {
-                    <div class="validation-error">@ViewData.ModelState["Email"]?.Errors[0].ErrorMessage</div>
+                    <div class="validation-error" id="email-error">@emailError.ErrorMessage</div>
                 }
             </div>
 
@@ -80,46 +115,59 @@
                        name="Password" 
                        placeholder="Enter your password"
                        autocomplete="current-password"
+                       spellcheck="false" autocapitalize="off" autocorrect="off"
+                       aria-describedby="@(passwordError is null ? null : "password-error")"
+                       aria-invalid="@(passwordError is null ? null : "true")"
                        required />
-                @if (ViewData.ModelState["Password"]?.Errors.Count > 0)
+                @if (passwordError is not null)
                 {
-                    <div class="validation-error">@ViewData.ModelState["Password"]?.Errors[0].ErrorMessage</div>
+                    <div class="validation-error" id="password-error">@passwordError.ErrorMessage</div>
                 }
+                <div class="password-actions">
+                    <button type="button" class="password-visibility" aria-controls="Password" data-hide="Hide password" hidden>Show password</button>
+                    <a href="@Url.Action("Recover","MyAccount")">Forgot your password?</a>
+                </div>
+                <script src="~/password-visibility.js" defer></script>
             </div>
 
             @if (isLocalDefault && Context.Request.IsHttps)
             {
-                <div class="form-check">
-                    <input type="checkbox" id="UseAuthenticator" name="UseAuthenticator" value="true" />
-                    <label for="UseAuthenticator">Use an authenticator or recovery code</label>
+                <div class="factor-option">
+                    <div class="form-check">
+                        <input type="checkbox" id="UseAuthenticator" name="UseAuthenticator" value="true" checked="@(Model?.UseAuthenticator == true)" aria-describedby="factor-help" />
+                        <label for="UseAuthenticator">Use an authenticator or recovery code</label>
+                    </div>
+                    <small id="factor-help">Enter your password first. A single-use recovery code starts authenticator replacement.</small>
                 </div>
             }
 
             <div class="form-check">
-                <input type="checkbox" id="RememberMe" name="RememberMe" value="true" />
+                <input type="checkbox" id="RememberMe" name="RememberMe" value="true" checked="@(Model?.RememberMe == true)" />
                 <label for="RememberMe">Remember me</label>
             </div>
 
             <button type="submit" class="btn-primary @(showExternalProvider ? "btn-secondary-style" : "")">
-                @(showExternalProvider ? "Sign in with local account" : "Sign In")
+                @(showExternalProvider ? "Sign in with local account" : "Sign in")
             </button>
         </form>
-        @if (isLocalDefault && Context.Request.IsHttps)
-        {
-            <p><a href="@Url.Action("Authenticator", "Account")">Manage authenticator and recovery codes</a></p>
-        }
-        @if (isLocalDefault && AccountPasskeys.Matches(Context.Request))
-        {
-            <div class="divider"><span>or</span></div>
-            <form method="post" action="@Url.Action("FinishPasskey", "Account")" data-passkey="@Url.Action("PasskeyOptions", "Account")" data-cancel="@Url.Action("CancelPasskey", "Account")">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
-                <button type="submit" class="btn-secondary">Sign in with a passkey</button>
-                <p role="status"></p>
-            </form>
-            <a href="@Url.Action("Passkeys", "Account")">Manage passkeys</a>
-            <script src="~/passkeys.js" defer></script>
-        }
     }
-    <p><a href="@Url.Action("AccessRequests", "Account")">Request temporary access</a></p>
-</div>
+    @if (fresh)
+    {
+        <a class="btn-secondary btn-external" href="@Url.Action("Login", "Account")">Cancel and return to sign-in</a>
+    }
+    <details>
+        <summary>Account help and access</summary>
+        <ul>
+            <li><a href="@Url.Action("Home","MyAccount")">My Account</a></li>
+            @if (isLocalDefault && Context.Request.IsHttps)
+            {
+                <li><a href="@Url.Action("Authenticator", "Account")">Manage authenticator and recovery codes</a></li>
+            }
+            @if (offerPasskey)
+            {
+                <li><a href="@Url.Action("Passkeys", "Account")">Manage passkeys</a></li>
+            }
+            <li><a href="@Url.Action("AccessRequests", "Account")">Request temporary access</a></li>
+        </ul>
+    </details>
+</main>

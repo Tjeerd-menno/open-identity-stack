@@ -149,7 +149,8 @@ public sealed class ApplicationPermissionCatalogQueryTests
             "Active",
             1,
             this.dateTimeProvider.UtcNow,
-            null);
+            null,
+            "User");
         var paged = PagedResult<RegisteredApplicationSummaryDto>.Create([summary], 1, 20, 1);
         this.repository.ListApplicationsAsync(Arg.Any<ListRegisteredApplicationsQuery>(), Arg.Any<CancellationToken>()).Returns(paged);
         var handler = new ListRegisteredApplicationsQueryHandler(this.repository);

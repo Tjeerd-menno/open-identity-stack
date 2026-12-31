@@ -1,0 +1,13 @@
+@model string
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Couldn’t verify your identity";
+}
+<main class="container">
+    <h1>@ViewData["Title"]</h1>
+    <p role="alert">@Model</p>
+    <p>The previous form can’t be reused. If you still can’t sign in, contact your organization’s administrator.</p>
+    <div class="decision">
+        <a class="btn-primary" href="@Url.Action("Login", "Account", new { fresh = true })">Sign in again</a>
+    </div>
+</main>

@@ -10,26 +10,39 @@
     @if (Model.Roles.Length == 0) { <p>No effective roles.</p> }
     @foreach (var role in Model.Roles)
     {
-        <h3>@role.Name</h3>
-        @if (role.Source.Direct)
+        var roleLabel = role.Name == role.Source.Role ? role.Name : $"{role.Name} ({role.Source.Role})";
+        <h3><bdi>@roleLabel</bdi></h3>
+        @if (role.Source.Direct && role.Until is { } expiry)
         {
-            <p>@(role.Until is { } expiry ? $"Temporary assignment until {expiry:u}" : "Assigned directly")</p>
+            <p>Temporary assignment until <partial name="_AccountTime" model="expiry" /></p>
+            <p>If this role is available to request, a reviewer can approve a renewal after this assignment expires.</p>
+        }
+        else if (role.Source.Direct)
+        {
+            <p>Assigned directly</p>
         }
         @foreach (string group in role.Source.Groups) { <p>Inherited through @group</p> }
     }
     <a href="@Url.Action("AccessRequests","Account")">Request or renew access and review decisions</a>
-    <h2>Application consent</h2>
+    <h2 id="consent">Application consent</h2>
     <p>Withdrawal ends this application's authorized access. Assigned roles and temporary grants stay in place.</p>
     @if (Model.Consents.Count == 0) { <p>No applications with your consent.</p> }
     @foreach (var app in Model.Consents)
     {
-        <h3>@app.Name</h3>
-        <p>Scopes · @string.Join(", ", app.Scopes)</p>
+        <h3><bdi>@app.Name</bdi></h3>
+        <p>Client ID <code dir="auto">@app.ClientId</code></p>
+        @if (app.Scopes.Length > 0)
+        {
+            <partial name="_ConsentDetails" model="new ConsentDetails(app.Scopes)" />
+        }
         <form method="post" action="@Url.Action("Withdraw")">
             @Html.AntiForgeryToken()
             <input type="hidden" name="application" value="@app.Application" />
-            <label><input type="checkbox" name="confirm" value="true" required /> Confirm withdrawal for @app.Name</label>
-            <button type="submit" class="btn-primary">Withdraw consent</button>
+            <label class="form-check">
+                <input type="checkbox" name="confirm" value="true" required />
+                <span>Confirm withdrawal for <bdi>@app.Name</bdi> (<bdi>@app.ClientId</bdi>)</span>
+            </label>
+            <button type="submit" class="btn-secondary danger">Withdraw consent for <bdi>@app.Name</bdi> (<bdi>@app.ClientId</bdi>)</button>
         </form>
     }
 </main>

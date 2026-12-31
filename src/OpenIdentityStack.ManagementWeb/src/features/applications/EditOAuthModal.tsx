@@ -1,7 +1,11 @@
+import { ApprovalFreshness } from '@/components/ApprovalFreshness';
 import { Modal } from '@/components/Modal';
-import { Alert, Button, Group, Stack, TagsInput, Text } from '@mantine/core';
+import { useDraftDismissal } from '@/components/useDraftDismissal';
+import { Alert, Button, Group, Pill, Stack, TagsInput, Text, VisuallyHidden } from '@mantine/core';
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useForm } from '@mantine/form';
+import { useRef, useState } from 'react';
+import { focusInvalidField } from '@/lib/focus-invalid-field';
 import type { Application } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
 import { UriList } from '@/components/UriList';
@@ -9,12 +13,15 @@ import { api, getApiErrorMessage } from '@/lib/api';
 
 export function EditOAuthModal({ app, onSaved, onClose }: { app: Application; onSaved: () => void; onClose: () => void }) {
   const usesRedirects = app.allowedGrantTypes.includes('authorization_code');
-  const [redirectUris, setRedirectUris] = useState<string[]>(app.redirectUris.length ? app.redirectUris : ['']);
-  const [postLogoutUris, setPostLogoutUris] = useState<string[]>(
-    app.postLogoutRedirectUris.length ? app.postLogoutRedirectUris : ['']
-  );
-  const [scopes, setScopes] = useState<string[]>(app.allowedScopes);
-  const [redirectError, setRedirectError] = useState<string | undefined>(undefined);
+  const fields = useRef<HTMLDivElement>(null);
+  const scopeInput = useRef<HTMLInputElement>(null);
+  const [removedScope, setRemovedScope] = useState('');
+  const form = useForm({ initialValues: {
+    redirectUris: app.redirectUris.length ? app.redirectUris : [''],
+    postLogoutUris: app.postLogoutRedirectUris.length ? app.postLogoutRedirectUris : [''],
+    scopes: app.allowedScopes,
+  } });
+  const { redirectUris, postLogoutUris, scopes } = form.values;
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -36,16 +43,18 @@ export function EditOAuthModal({ app, onSaved, onClose }: { app: Application; on
 
   const submit = () => {
     if (usesRedirects && redirectUris.every((uri) => !uri.trim())) {
-      setRedirectError('At least one redirect URI is required for this profile.');
+      form.setFieldError('redirectUris', 'At least one redirect URI is required for this profile.');
+      focusInvalidField(fields.current);
       return;
     }
-    setRedirectError(undefined);
     mutation.mutate();
   };
 
+  const draft = useDraftDismissal(form.isDirty(), onClose, 'Discard OAuth configuration draft?');
   return (
-    <Modal opened onClose={onClose} title="Edit OAuth configuration" centered size="lg">
-      <Stack gap="md">
+    <Modal opened {...draft.modal} title="Edit OAuth configuration" centered size="lg">
+      <Stack gap="md" ref={fields}>
+        <ApprovalFreshness />
         {mutation.isError && (
           <Alert color="red" icon={<Icon name="circle-alert" size={18} />} variant="light">
             {getApiErrorMessage(mutation.error)}
@@ -57,14 +66,14 @@ export function EditOAuthModal({ app, onSaved, onClose }: { app: Application; on
             <UriList
               label="Redirect URIs *"
               values={redirectUris}
-              onChange={setRedirectUris}
+              onChange={(values) => form.setFieldValue('redirectUris', values)}
               placeholder="https://app.example.com/callback"
-              error={redirectError}
+              error={form.errors.redirectUris as string | undefined}
             />
             <UriList
               label="Post-logout redirect URIs"
               values={postLogoutUris}
-              onChange={setPostLogoutUris}
+              onChange={(values) => form.setFieldValue('postLogoutUris', values)}
               placeholder="https://app.example.com/signed-out"
             />
           </>
@@ -75,20 +84,33 @@ export function EditOAuthModal({ app, onSaved, onClose }: { app: Application; on
         )}
 
         <TagsInput
+          ref={scopeInput}
           label="Allowed scopes"
           description="Press Enter to add a scope."
           placeholder="Add a scope"
           value={scopes}
-          onChange={setScopes}
+          onChange={(values) => form.setFieldValue('scopes', values)}
+          renderPill={({ value, onRemove }) => (
+            <Pill withRemoveButton onRemove={onRemove} h={{ base: 44, sm: 30 }} styles={{ label: { height: 'auto', paddingInlineEnd: 6 } }}
+              // Mantine's dialog trap skips even aria-hidden="false". Remove the attribute.
+              removeButtonProps={{ tabIndex: 0, 'aria-hidden': undefined, 'aria-label': `Remove scope ${value}` }}>
+              {value}
+            </Pill>
+          )}
+          onRemove={value => {
+            setRemovedScope(value);
+            scopeInput.current?.focus();
+          }}
           styles={{ input: { fontFamily: 'var(--mw-mono)' } }}
         />
 
+        <VisuallyHidden role="status">{removedScope && !scopes.includes(removedScope) && `Removed scope ${removedScope}.`}</VisuallyHidden>
         <Text c="dimmed" size="xs">
           Profile, client type, grant types and PKCE stay fixed by the application profile ({app.profile}).
         </Text>
 
         <Group justify="flex-end" gap="sm" mt="xs">
-          <Button variant="default" onClick={onClose}>
+          <Button variant="default" onClick={draft.modal.onClose}>
             Cancel
           </Button>
           <Button loading={mutation.isPending} onClick={submit}>
@@ -96,6 +118,7 @@ export function EditOAuthModal({ app, onSaved, onClose }: { app: Application; on
           </Button>
         </Group>
       </Stack>
+      {draft.confirmation}
     </Modal>
   );
 }

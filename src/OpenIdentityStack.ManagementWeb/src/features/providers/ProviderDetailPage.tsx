@@ -1,25 +1,28 @@
 import { DetailPlaceholder } from '@/components/Loading';
 import { ProviderIdentityInventory } from './ProviderIdentityInventory';
-import { Button, Group, PasswordInput, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
+import { Button, CopyButton, Group, PasswordInput, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router';
+import { Navigate, useParams } from 'react-router';
 import type { Provider } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
 import { ConfirmModal } from '@/components/ConfirmModal';
-import { BackLink, DetailHeader, ErrorState, FieldRow, MetaStrip, SectionCard, StatusBadge } from '@/components/primitives';
+import { BackLink, DetailError, DetailHeader, FieldRow, MetaStrip, SectionCard, StatusBadge } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { providersDelete, providersWrite, usersRead } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
+import { getOidcAuthority } from '@/lib/runtime-config';
 import { formatDateTime } from '@/lib/format';
 import { useSyncedForm } from '@/lib/use-synced-form';
+import { FormConflict } from '@/components/FormConflict';
+import { UnsavedChanges } from '@/components/UnsavedChanges';
+import { useProviderStatus } from './use-provider-status';
 
 export function ProviderDetailPage() {
   const { providerId = '' } = useParams();
-  const navigate = useNavigate();
   const auth = useAuth();
   const queryClient = useQueryClient();
   const canWrite = hasPermission(auth.permissions, providersWrite);
@@ -35,15 +38,7 @@ export function ProviderDetailPage() {
     void queryClient.invalidateQueries({ queryKey: ['providers'] });
   };
 
-  const toggle = useMutation({
-    mutationFn: (provider: Provider) =>
-      provider.status === 'Disabled' ? api.providers.enableProvider(provider.id) : api.providers.disableProvider(provider.id),
-    onSuccess: () => {
-      notifications.show({ message: 'Provider updated', color: 'green' });
-      invalidate();
-    },
-    onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
-  });
+  const toggle = useProviderStatus();
 
   const setJit = useMutation({
     mutationFn: (enabled: boolean) => api.providers.updateProvider(providerId, { jitProvisioningEnabled: enabled }),
@@ -59,7 +54,6 @@ export function ProviderDetailPage() {
     onSuccess: () => {
       notifications.show({ message: 'Provider deleted', color: 'green' });
       void queryClient.invalidateQueries({ queryKey: ['providers'] });
-      navigate('/providers');
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
@@ -74,11 +68,13 @@ export function ProviderDetailPage() {
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
 
+  if (remove.isSuccess) return <Navigate to="/providers" replace />;
   if (providerQuery.isLoading) {
     return <DetailPlaceholder title="Connection" meta={2} tabs={2} rows={4} />;
   }
   if (providerQuery.isError || !providerQuery.data) {
-    return <ErrorState message={getApiErrorMessage(providerQuery.error)} />;
+    return <DetailError title="Provider details" back="Back to identity providers" to="/providers"
+      message={getApiErrorMessage(providerQuery.error)} onRetry={() => void providerQuery.refetch()} />;
   }
 
   const provider = providerQuery.data;
@@ -92,7 +88,7 @@ export function ProviderDetailPage() {
         canDelete={canDelete}
         canReadUsers={hasPermission(auth.permissions, usersRead)}
         togglePending={toggle.isPending}
-        onToggle={() => toggle.mutate(provider)}
+        onToggle={() => toggle.request(provider)}
         onSave={invalidate}
         trustPending={setEmailTrust.isPending}
         trustedEmailChange={(trusted) => setEmailTrust.mutate(trusted)}
@@ -102,6 +98,7 @@ export function ProviderDetailPage() {
         onDelete={confirmDeleteControls.open}
       />
 
+      {canWrite && <ConfirmModal {...toggle.confirmDisable} />}
       <ProviderConfirmationModals
         providerName={provider.displayName || provider.name}
         trustWithdrawalOpened={confirmEmailTrustWithdrawalOpened}
@@ -154,17 +151,18 @@ function ProviderDetailContent({
       <DetailHeader
         icon="globe"
         title={provider.displayName || provider.name}
+        tabLabel={`${provider.displayName || provider.name} · Provider`}
         description={provider.authority}
         badge={<StatusBadge status={provider.status} />}
         actions={canWrite ? <Button variant="default" loading={togglePending} leftSection={<Icon name={provider.status === 'Disabled' ? 'power' : 'ban'} size={16} />} onClick={onToggle}>{provider.status === 'Disabled' ? 'Enable provider' : 'Disable provider'}</Button> : undefined}
       />
       <MetaStrip
         items={[
-          { label: 'JIT provisioning', value: provider.jitProvisioningEnabled ? 'On' : 'Off' },
+          { label: 'Create accounts at first sign-in', value: provider.jitProvisioningEnabled ? 'On' : 'Off' },
           { label: 'Scopes', value: provider.scopes.length },
         ]}
       />
-      <Tabs defaultValue="connection" color="blue" keepMounted={false}>
+      <Tabs key={providerId} defaultValue="connection" color="blue" keepMounted={false} keepMountedMode="display-none">
         <Tabs.List mb="lg">
           <Tabs.Tab value="connection">Connection</Tabs.Tab>
           <Tabs.Tab value="settings">Settings</Tabs.Tab>
@@ -172,7 +170,7 @@ function ProviderDetailContent({
         <Tabs.Panel value="connection">
           <ProviderConnectionPanel provider={provider} providerId={providerId} canReadUsers={canReadUsers} />
         </Tabs.Panel>
-        <Tabs.Panel value="settings">
+        <Tabs.Panel value="settings" keepMounted>
           <ProviderSettingsPanel
             provider={provider}
             canWrite={canWrite}
@@ -192,6 +190,7 @@ function ProviderDetailContent({
 }
 
 function ProviderConnectionPanel({ provider, providerId, canReadUsers }: { provider: Provider; providerId: string; canReadUsers: boolean }) {
+  const link = `${getOidcAuthority().replace(/\/$/, '')}/Account/Connections?${new URLSearchParams({ provider: provider.name })}`;
   return (
     <Stack gap="lg">
       <SectionCard title="Connection" description="Authority cannot be replaced. Register a new provider and explicitly migrate identities when changing issuer.">
@@ -199,6 +198,15 @@ function ProviderConnectionPanel({ provider, providerId, canReadUsers }: { provi
         <FieldRow label="Discovery authority" value={provider.authority} mono />
         <FieldRow label="Client ID" value={provider.clientId} mono />
         <FieldRow label="Created" value={formatDateTime(provider.createdAt)} last />
+        {provider.status === 'Active' && <Stack mt="md" gap="xs">
+          <TextInput label="Account connection link" value={link} readOnly onFocus={event => event.currentTarget.select()}
+            description="Share with your organization to prefill the provider name. Users still sign in and confirm the connection." />
+          <CopyButton value={link}>
+            {({ copied, copy }) => <Button variant="default" w="fit-content" onClick={copy}>
+              {copied ? 'Link copied' : 'Copy connection link'}
+            </Button>}
+          </CopyButton>
+        </Stack>}
       </SectionCard>
       {canReadUsers && <ProviderIdentityInventory key={providerId} providerId={providerId} />}
       <SectionCard title="Scopes">
@@ -274,8 +282,11 @@ function ProviderEmailTrustCard({
         disabled={!canWrite || isPending}
         onChange={(event) => event.currentTarget.checked ? onChange(true) : onOpenWithdrawal()}
       />
-      <Text size="xs" c="dimmed" mt="sm">Withdrawing trust invalidates provider evidence and revokes credentials that lose sufficient verification. Affected OpenIdentityStack sessions require a new sign-in. Independent verification is retained.</Text>
-      <Text size="xs" c="dimmed" mt="sm">Relying-party sessions can remain active until the application terminates them or requires reauthentication. Offline APIs may accept existing JWTs until expiry. Coordinate their revocation or introspection policy before withdrawing trust.</Text>
+      <Stack gap="sm" mt="sm" maw="70ch">
+        <Text size="sm">Withdrawing trust removes this provider’s email verification. Users who lose verification must sign in again to OpenIdentityStack. Their affected credentials are revoked. Independent verification stays valid.</Text>
+        <Text size="sm"><strong>Existing app sessions</strong> can stay active until the app ends them or requires a new sign-in.</Text>
+        <Text size="sm"><strong>Already issued tokens</strong> may still work. Offline APIs may accept existing JWTs until expiry. Check revocation or introspection policies with the API owners before withdrawing trust.</Text>
+      </Stack>
     </SectionCard>
   );
 }
@@ -285,11 +296,11 @@ function ProviderProvisioningCard({ provider, canWrite, isPending, onChange }: {
     <SectionCard title="Provisioning">
       <Group justify="space-between" wrap="nowrap">
         <div>
-          <Text fw={600} size="sm">Just-in-time provisioning</Text>
-          <Text c="dimmed" size="xs">Create a local account automatically the first time a user signs in with this provider.</Text>
+          <Text fw={600} size="sm">Create accounts at first sign-in</Text>
+          <Text c="dimmed" size="xs">Just-in-time (JIT) provisioning creates a local account when someone first signs in with this provider.</Text>
         </div>
         <Switch
-          aria-label="Just-in-time provisioning"
+          aria-label="Create accounts at first sign-in"
           checked={provider.jitProvisioningEnabled}
           disabled={!canWrite || isPending}
           onChange={(event) => onChange(event.currentTarget.checked)}
@@ -333,7 +344,7 @@ function ProviderConfirmationModals({
       <ConfirmModal
         opened={trustWithdrawalOpened}
         title="Withdraw email verification trust"
-        message="Existing proofs from this provider remain withdrawn even if trust is enabled again. Users verified solely by this provider remain unverified until a later sign-in supplies a fresh verified-email assertion. This action revokes affected credentials and sessions for users who lose sufficient verification. Affected users must sign in again. Offline APIs may accept existing JWTs until expiry; coordinate their revocation or introspection policy before withdrawing trust."
+        message="Users who lose email verification must sign in again. This action revokes affected credentials and sessions. Restoring trust won’t restore old proofs. The provider must verify the email again at sign-in. Offline APIs may still accept issued JWTs until expiry. Check revocation or introspection policies before continuing."
         confirmLabel="Withdraw trust"
         loading={trustPending}
         onConfirm={onWithdrawTrust}
@@ -363,7 +374,7 @@ function ProviderConfigForm({ provider, canWrite, onSaved }: { provider: Provide
     validate: { clientId: (value) => (value.trim() ? null : 'Required') },
   });
 
-  useSyncedForm(
+  const conflict = useSyncedForm(
     form,
     {
       displayName: provider.displayName ?? '',
@@ -383,9 +394,10 @@ function ProviderConfigForm({ provider, canWrite, onSaved }: { provider: Provide
         clientSecret: values.clientSecret ? values.clientSecret : undefined,
         scopes: values.scopes.split(',').map((scope) => scope.trim()).filter(Boolean),
       }),
-    onSuccess: () => {
+    onSuccess: (_, values) => {
       notifications.show({ message: 'Provider updated', color: 'green' });
-      form.setFieldValue('clientSecret', '');
+      if (form.getValues().clientSecret === values.clientSecret) form.setFieldValue('clientSecret', '');
+      form.resetDirty({ ...values, clientSecret: '' });
       onSaved();
     },
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
@@ -393,8 +405,10 @@ function ProviderConfigForm({ provider, canWrite, onSaved }: { provider: Provide
 
   return (
     <SectionCard title="Configuration">
-      <form onSubmit={form.onSubmit((values) => save.mutate(values))}>
+      {canWrite && form.isDirty() && <UnsavedChanges subject="provider" />}
+      <form onSubmit={form.onSubmit((values) => { if (canWrite && !conflict) save.mutate(values); })}>
         <Stack gap="md">
+          <FormConflict conflict={conflict} />
           <TextInput label="Display name" disabled={!canWrite} {...form.getInputProps('displayName')} />
           <TextInput label="Client ID" disabled={!canWrite} {...form.getInputProps('clientId')} />
           <PasswordInput
@@ -407,7 +421,7 @@ function ProviderConfigForm({ provider, canWrite, onSaved }: { provider: Provide
           <TextInput label="Scopes" description="Comma-separated" disabled={!canWrite} {...form.getInputProps('scopes')} />
           {canWrite && (
             <Group justify="flex-end">
-              <Button type="submit" loading={save.isPending} disabled={!form.isDirty()}>
+              <Button type="submit" loading={save.isPending} disabled={!form.isDirty() || !!conflict}>
                 Save changes
               </Button>
             </Group>

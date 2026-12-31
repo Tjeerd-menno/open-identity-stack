@@ -12,11 +12,17 @@ public sealed class IdentityAdministrationTests(ManagementWebAppHostFixture fixt
     {
         Guid id = await Fixture.SeedUserAsync($"setup.{Unique}@example.test", $"Setup {Unique}", "Password123!@456");
         await GotoAsync($"/users/{id}");
+        ILocator actions = Page.GetByText("Account actions", new() { Exact = true });
+        await actions.ClickAsync();
         await ExpectTextAsync("Sign-in setup.*No pending invitation");
         ILocator require = Page.GetByRole(AriaRole.Button, new() { Name = "End sessions and require password change" });
         await require.ClickAsync();
+        ILocator review = Page.GetByRole(AriaRole.Dialog);
+        await Expect(review).ToContainTextAsync($"setup.{Unique}@example.test");
+        await review.GetByRole(AriaRole.Button, new() { Name = "End sessions", Exact = true }).ClickAsync();
         await ExpectTextAsync("Sign-in setup.*Change required");
         await Page.ReloadAsync();
+        await actions.ClickAsync();
         await ExpectTextAsync("Sign-in setup.*Change required");
         await Expect(require).ToHaveCountAsync(0);
         JsonNode status = await ApiGetAsync($"/api/admin/users/{id}/onboarding");
@@ -39,7 +45,10 @@ public sealed class IdentityAdministrationTests(ManagementWebAppHostFixture fixt
         await Page.GetByText(correlation, new() { Exact = true }).WaitForAsync();
         ILocator search = Page.GetByLabel("Correlation ID");
         await search.FillAsync("no-such-event");
-        await Page.GetByText("No matching events.").WaitForAsync();
+        await Page.GetByText("No events match this correlation ID.").WaitForAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Clear history filter" }).ClickAsync();
+        await Expect(search).ToBeFocusedAsync();
+        await Page.GetByText(correlation, new() { Exact = true }).WaitForAsync();
         await search.FillAsync(correlation);
         await Page.GetByText("Review the directory attribute mapping.").WaitForAsync();
         await Page.GetByRole(AriaRole.Combobox, new() { Name = "External group" }).ClickAsync();

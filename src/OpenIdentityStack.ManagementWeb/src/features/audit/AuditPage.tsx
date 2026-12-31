@@ -1,50 +1,63 @@
 import { Modal } from '@/components/Modal';
-import { Box, Button, Code, Group, Stack, Text, TextInput } from '@mantine/core';
+import { Autocomplete, Box, Button, Code, Group, Stack, Text, TextInput } from '@mantine/core';
+import { useInViewport } from '@mantine/hooks';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router';
 import type { AuditEntry } from '@openidentitystack/admin-api-client';
 import { IdentityPlaceholder, type Column } from '@/components/DataTable';
 import { FilterToolbar } from '@/components/FilterToolbar';
 import { PagedTable } from '@/components/ListControls';
 import { Icon } from '@/components/Icon';
-import { FieldRow, PageHeader, SectionCard } from '@/components/primitives';
+import { FieldRow, PageHeader } from '@/components/primitives';
 import { api } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { activityLabel, useActivitySubject } from './activity';
 
 type AdvancedFilters = { from: string; to: string; userId: string; action: string; entityId: string };
 const EMPTY_ADVANCED: AdvancedFilters = { from: '', to: '', userId: '', action: '', entityId: '' };
+const labels = { from: 'From (UTC)', to: 'To (UTC)', action: 'Action', userId: 'Actor (user ID)', entityId: 'Entity ID' };
+const fields = Object.keys(labels) as Array<keyof AdvancedFilters>;
+type AuditFilters = { search: string; entity: string; page: number; pageSize: number; applied: AdvancedFilters };
+
+function auditTime(timestamp: string) {
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? 'Unknown' : date.toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+}
+
+function AuditIdentity({ entry, actor = false }: { entry: AuditEntry; actor?: boolean }) {
+  const { ref, inViewport } = useInViewport<HTMLDivElement>();
+  const identity = actor ? { entityId: entry.userId, entityType: 'User' } : entry;
+  const subject = useActivitySubject(identity, inViewport);
+  const compact = subject && identity.entityId.length > 12;
+  return <Box ref={ref} style={{ minWidth: 0 }}>
+    {subject && <Text fw={600} size="sm">{subject}</Text>}
+    {!actor && <Text size="sm">{entry.entityType}</Text>}
+    <Text c="dimmed" className="mw-mono" size="xs">
+      {compact && <span className="mw-audit-short">…{identity.entityId.slice(-8)}</span>}
+      <span className={compact ? 'mw-audit-key' : undefined}>{identity.entityId}</span>
+    </Text>
+  </Box>;
+}
 
 const AUDIT_COLUMNS: Column<AuditEntry>[] = [
   {
     key: 'action',
     header: 'Action',
-    render: (entry) => (
-      <Text className="mw-mono" fw={600} size="sm">
-        {entry.action}
-      </Text>
-    ),
+    render: (entry) => <>
+      <Text fw={600} size="sm">{activityLabel(entry.action)}</Text>
+      <Text c="dimmed" className="mw-mono mw-audit-key" size="xs">{entry.action}</Text>
+    </>,
   },
   {
     key: 'entity',
     header: 'Entity',
     placeholder: <IdentityPlaceholder />,
-    render: (entry) => (
-      <Box style={{ minWidth: 0 }}>
-        <Text size="sm">{entry.entityType}</Text>
-        <Text c="dimmed" className="mw-mono" mt={4} size="xs" truncate>
-          {entry.entityId}
-        </Text>
-      </Box>
-    ),
+    render: (entry) => <AuditIdentity entry={entry} />,
   },
   {
     key: 'actor',
     header: 'Actor',
-    render: (entry) => (
-      <Text c="dimmed" className="mw-mono" size="sm">
-        {entry.userId}
-      </Text>
-    ),
+    render: (entry) => <AuditIdentity entry={entry} actor />,
   },
   {
     key: 'when',
@@ -52,7 +65,7 @@ const AUDIT_COLUMNS: Column<AuditEntry>[] = [
     align: 'right',
     render: (entry) => (
       <Text c="dimmed" size="sm">
-        {formatDateTime(entry.timestamp)}
+        {auditTime(entry.timestamp)}
       </Text>
     ),
   },
@@ -60,84 +73,109 @@ const AUDIT_COLUMNS: Column<AuditEntry>[] = [
 
 // Isolated component so typing in the 5 advanced filter draft inputs does not
 // re-render the 25–100 row audit table on every keystroke.
-function AuditAdvancedFilters({
-  hasApplied,
-  onApply,
-  onClear,
+function AuditToolbar({
+  filters,
+  actions,
+  update,
+  count,
 }: {
-  hasApplied: boolean;
-  onApply: (next: AdvancedFilters) => void;
-  onClear: () => void;
+  filters: AuditFilters;
+  actions: string[];
+  update: (changes: Partial<AuditFilters>) => void;
+  count?: number;
 }) {
-  const [draft, setDraft] = useState<AdvancedFilters>(EMPTY_ADVANCED);
+  const { applied, pageSize, entity, search } = filters;
+  const [draft, setDraft] = useState<AdvancedFilters>(applied);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const catalog = useQuery({
+    queryKey: ['audit-actions'],
+    queryFn: api.audit.getAuditActions,
+    enabled: advancedOpen,
+    staleTime: 5 * 60_000,
+  });
+  const [previous, setPrevious] = useState(applied);
+  const changed = fields.filter(key => previous[key] !== applied[key]);
+  if (changed.length) {
+    setPrevious(applied);
+    // Applying an actor or entity from details must not erase unrelated draft fields.
+    setDraft({ ...draft, ...Object.fromEntries(changed.map(key => [key, applied[key]])) });
+  }
+  const reversed = !!draft.to && draft.from > draft.to;
+  const active = fields.filter(key => applied[key]);
+  const pending = fields.some(key => draft[key] !== applied[key]);
 
   const updateField = (field: keyof AdvancedFilters, value: string) => {
     setDraft((prev) => ({ ...prev, [field]: value }));
   };
 
-  return (
-    <Group align="flex-end" gap="sm" mb="md" wrap="wrap">
-      <TextInput
-        label="From"
-        type="date"
-        value={draft.from}
-        w={150}
-        onChange={(event) => updateField('from', event.currentTarget.value)}
-      />
-      <TextInput
-        label="To"
-        type="date"
-        value={draft.to}
-        w={150}
-        onChange={(event) => updateField('to', event.currentTarget.value)}
-      />
-      <TextInput
-        label="Action"
-        placeholder="user.disabled"
-        value={draft.action}
-        w={170}
-        onChange={(event) => updateField('action', event.currentTarget.value)}
-      />
-      <TextInput
-        label="Actor (user ID)"
-        placeholder="user id"
-        value={draft.userId}
-        w={170}
-        onChange={(event) => updateField('userId', event.currentTarget.value)}
-      />
-      <TextInput
-        label="Entity ID"
-        placeholder="entity id"
-        value={draft.entityId}
-        w={170}
-        onChange={(event) => updateField('entityId', event.currentTarget.value)}
-      />
-      <Button variant="default" onClick={() => onApply(draft)}>
-        Apply
-      </Button>
-      {hasApplied && (
-        <Button
-          variant="subtle"
-          color="gray"
-          onClick={() => {
-            setDraft(EMPTY_ADVANCED);
-            onClear();
-          }}
-        >
-          Clear
-        </Button>
-      )}
-    </Group>
-  );
+  return <>
+    <FilterToolbar
+      noun="entries"
+      search={search}
+      onSearch={search => update({ search })}
+      filters={[
+        {
+          key: 'entity',
+          label: 'Entity',
+          value: entity,
+          options: ['All', 'User', 'Application', 'Role', 'Group', 'Session', 'Provider'],
+          onChange: entity => update({ entity }),
+        },
+      ]}
+      rows={pageSize}
+      onRows={pageSize => update({ pageSize })}
+      count={count}
+      hasExtraFilters={active.length > 0 || pending}
+      onClearAll={() => {
+        setDraft(EMPTY_ADVANCED);
+        update({ search: '', entity: 'All', applied: EMPTY_ADVANCED });
+      }}
+    />
+    <details onToggle={event => setAdvancedOpen(event.currentTarget.open)} style={{ marginBottom: 'var(--mantine-spacing-md)' }}>
+      <summary style={{ cursor: 'pointer', paddingBlock: 10, overflowWrap: 'anywhere' }}>
+        Advanced filters{active.length > 0 && ` · ${active.map(key => `${labels[key]} ${applied[key]}`).join(' · ')}`}
+        {pending && ' · Changes not applied'}
+      </summary>
+      <Group align="flex-start" gap="sm" mt="sm" wrap="wrap">
+        {fields.map(key => key === 'action' ? <Autocomplete key={key} label={labels.action}
+          placeholder="Choose or enter a key"
+          description={catalog.isError ? 'Only this page’s suggestions are available. You can enter any key.'
+            : catalog.isLoading ? 'Loading recorded actions…' : 'Search recorded actions by name or key.'}
+          data={[...new Set([...actions, ...(catalog.data ?? [])])]} value={draft.action} comboboxProps={{ keepMounted: false }}
+          filter={({ options, search }) => options.filter(option => 'value' in option &&
+            [option.value, activityLabel(option.value)].some(text => text.toLowerCase().includes(search.trim().toLowerCase())))}
+          onChange={value => updateField('action', value)} w={{ base: '100%', sm: 220 }}
+          renderOption={({ option }) => <Box style={{ overflowWrap: 'anywhere' }}>
+            <Text size="sm">{activityLabel(option.value)}</Text>
+            <Text c="dimmed" size="xs">{option.value}</Text>
+          </Box>} /> : <TextInput key={key} label={labels[key]}
+          type={key === 'from' || key === 'to' ? 'date' : 'text'}
+          min={key === 'to' ? draft.from || undefined : undefined}
+          error={key === 'to' && reversed ? 'Choose the start date or a later date.' : undefined}
+          value={draft[key]} w={{ base: '100%', sm: 160 }} onChange={event => updateField(key, event.currentTarget.value)} />)}
+        <Button variant="default" mt={{ base: 0, sm: '1.5rem' }} mih={{ base: 44, sm: 36 }}
+          disabled={reversed} onClick={() => update({ applied: draft })}>Apply</Button>
+      </Group>
+    </details>
+  </>;
 }
 
 export function AuditPage() {
-  const [search, setSearch] = useState('');
-  const [entity, setEntity] = useState('All');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
-  const changePageSize = (size: number) => { setPageSize(size); setPage(1); };
-  const [applied, setApplied] = useState<AdvancedFilters>(EMPTY_ADVANCED);
+  const { state } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const filters: AuditFilters = state?.audit ?? {
+    search: '', entity: 'All', page: 1, pageSize: 25,
+    applied: { ...EMPTY_ADVANCED, action: params.get('action') ?? '', entityId: params.get('entityId') ?? '' },
+  };
+  const { search, entity, page, pageSize, applied } = filters;
+  function update(changes: Partial<AuditFilters>) {
+    const audit = { ...filters, page: 1, ...changes };
+    // Keep inbound links valid, but never put operator-entered filters into the URL.
+    const next = new URLSearchParams(params);
+    if (audit.applied.action !== params.get('action')) next.delete('action');
+    if (audit.applied.entityId !== params.get('entityId')) next.delete('entityId');
+    setParams(next, { replace: true, state: { ...state, audit } });
+  }
   const [selected, setSelected] = useState<AuditEntry | null>(null);
 
   const query = useQuery({
@@ -148,10 +186,8 @@ export function AuditPage() {
         pageSize,
         search: search || undefined,
         entityType: entity === 'All' ? undefined : entity,
-        from: applied.from || undefined,
-        // Append end-of-day time so that selecting 2026-06-30 includes all entries on that
-        // date, not just those before midnight.
-        to: applied.to ? `${applied.to}T23:59:59` : undefined,
+        from: applied.from ? `${applied.from}T00:00:00Z` : undefined,
+        to: applied.to ? `${applied.to}T23:59:59.9999999Z` : undefined,
         userId: applied.userId || undefined,
         action: applied.action || undefined,
         entityId: applied.entityId || undefined,
@@ -159,70 +195,54 @@ export function AuditPage() {
     placeholderData: keepPreviousData,
   });
 
-  const applyAdvanced = useCallback((next: AdvancedFilters) => {
-    setApplied(next);
-    setPage(1);
-  }, []);
-  const clearAdvanced = useCallback(() => {
-    setApplied(EMPTY_ADVANCED);
-    setPage(1);
-  }, []);
-  const hasAdvanced = Object.values(applied).some(Boolean);
-
   return (
     <div>
       <PageHeader title="Audit" />
 
-      <FilterToolbar
-        noun="entries"
-        search={search}
-        onSearch={(value) => { setSearch(value); setPage(1); }}
-        filters={[
-          {
-            key: 'entity',
-            label: 'Entity',
-            value: entity,
-            options: ['All', 'User', 'Application', 'Role', 'Group', 'Session', 'Provider'],
-            onChange: (value) => { setEntity(value); setPage(1); },
-          },
-        ]}
-        rows={pageSize}
-        onRows={changePageSize}
-        count={query.data?.totalCount}
-      />
-
-      <AuditAdvancedFilters hasApplied={hasAdvanced} onApply={applyAdvanced} onClear={clearAdvanced} />
+      <AuditToolbar filters={filters} update={update} count={query.data?.totalCount}
+        actions={query.data?.items.map(entry => entry.action) ?? []} />
 
       <PagedTable
         query={query}
         page={page}
         pageSize={pageSize}
-        onPageChange={setPage}
-        onPageSizeChange={changePageSize}
+        onPageChange={page => update({ page })}
         columns={AUDIT_COLUMNS}
-        rowLabel={(entry) => `Open ${entry.action}`}
+        rowLabel={entry => `Open ${activityLabel(entry.action)} · ${entry.entityType} ${entry.entityId} · ${auditTime(entry.timestamp)}`}
         onRowClick={(entry) => setSelected(entry)}
         emptyIcon="scroll-text"
         emptyTitle="No audit entries"
         minWidth={760}
       />
 
-      <AuditDetailModal entry={selected} onClose={() => setSelected(null)} />
+      <AuditDetailModal entry={selected} onClose={() => setSelected(null)} onFilter={(key, id) => {
+        update({ applied: { ...applied, [key]: id } });
+        setSelected(null);
+      }} />
     </div>
   );
 }
 
-function AuditDetailModal({ entry, onClose }: { entry: AuditEntry | null; onClose: () => void }) {
+function AuditDetailModal({ entry, onClose, onFilter }: {
+  entry: AuditEntry | null;
+  onClose: () => void;
+  onFilter: (field: 'userId' | 'entityId', id: string) => void;
+}) {
   return (
     <Modal opened={entry !== null} onClose={onClose} title="Audit entry" centered size="lg">
       {entry && (
         <Stack gap="lg">
-          <SectionCard title="Summary">
-            <FieldRow label="Action" value={entry.action} mono />
-            <FieldRow label="Entity" value={`${entry.entityType} · ${entry.entityId}`} mono />
-            <FieldRow label="Actor" value={entry.userId} mono />
-            <FieldRow label="When" value={formatDateTime(entry.timestamp)} last />
-          </SectionCard>
+          <Box>
+            <FieldRow label="Action" value={activityLabel(entry.action)} />
+            <FieldRow label="Action key" value={entry.action} mono />
+            <AuditSubject entry={entry} />
+            <Group gap="xs" my="sm">
+              {entry.userId && <Button variant="default" mih={44} onClick={() => onFilter('userId', entry.userId)}>Filter by this actor</Button>}
+              {entry.entityId && <Button variant="default" mih={44} onClick={() => onFilter('entityId', entry.entityId)}>Filter by this entity</Button>}
+            </Group>
+            <FieldRow label="When" value={auditTime(entry.timestamp)} />
+            <FieldRow label="Timestamp" value={entry.timestamp} mono last />
+          </Box>
 
           {entry.details && (
             <Box>
@@ -260,4 +280,15 @@ function AuditDetailModal({ entry, onClose }: { entry: AuditEntry | null; onClos
       )}
     </Modal>
   );
+}
+
+function AuditSubject({ entry }: { entry: AuditEntry }) {
+  const subject = useActivitySubject(entry);
+  const actor = useActivitySubject({ entityId: entry.userId, entityType: 'User' });
+  return <>
+    <FieldRow label="Entity" value={subject ? `${entry.entityType} · ${subject}` : entry.entityType} />
+    <FieldRow label="Entity ID" value={entry.entityId} mono />
+    {actor && <FieldRow label="Actor" value={actor} />}
+    <FieldRow label={actor ? 'Actor ID' : 'Actor'} value={entry.userId} mono />
+  </>;
 }

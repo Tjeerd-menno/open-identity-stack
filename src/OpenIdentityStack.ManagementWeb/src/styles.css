@@ -6,15 +6,190 @@
    ============================================================ */
 
 :root {
+  scroll-padding-block: calc(var(--app-shell-header-height, 0px) + 8px) 8px;
   --mw-surface-sunken: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8));
   --mw-border: light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
   --mw-primary-light: light-dark(var(--mantine-color-blue-0), rgba(34, 139, 230, 0.15));
-  --mw-text-muted: light-dark(var(--mantine-color-gray-6), var(--mantine-color-dark-2));
+  --mw-text-muted: light-dark(var(--mantine-color-gray-7), var(--mantine-color-dark-1));
   --mw-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+:root[data-mantine-color-scheme] {
+  --mantine-color-dimmed: var(--mw-text-muted);
+  --mantine-color-placeholder: var(--mw-text-muted);
+  --mantine-color-error: light-dark(var(--mantine-color-red-9), var(--mantine-color-red-3));
+}
+
+:root[data-mantine-color-scheme="light"] {
+  --mantine-color-yellow-light-color: #805100;
+  --mantine-color-orange-light-color: #9c3d00;
+  --mantine-color-red-filled: var(--mantine-color-red-9);
+  --mantine-color-red-light-color: var(--mantine-color-red-9);
+  --mantine-color-red-outline: var(--mantine-color-red-9);
+  --mantine-color-teal-light-color: var(--mantine-color-teal-9);
 }
 
 body {
   background-color: var(--mw-surface-sunken);
+}
+
+.mw-approval-window {
+  position: sticky;
+  top: var(--app-shell-header-height, 0px);
+  z-index: 2;
+  background: var(--mw-surface-sunken);
+  padding-block: 4px;
+  border-bottom: 1px solid var(--mw-border);
+}
+
+/* Clip the card without turning it into the approval clock’s scroll container. */
+.mantine-Card-root:has(.mw-approval-window) {
+  overflow: clip;
+}
+
+.mw-approval-window ~ * :is(section, a, button, [tabindex]),
+.mw-approval-window ~ [tabindex] {
+  scroll-margin-block-start: 2.25rem;
+}
+
+.mw-approval-window:has(button) ~ * :is(section, a, button, [tabindex], input, textarea) {
+  scroll-margin-block-start: 7rem;
+}
+
+/* Keep the requester in view when tabbing back to a decision. */
+.mw-review-actions button.mantine-Button-root {
+  scroll-margin-block-start: min(12rem, 40vh);
+}
+
+#request-navigation:not(:has(~ * a[aria-keyshortcuts]:focus-visible)) {
+  display: none;
+}
+
+#management-content h1[tabindex]:focus-visible {
+  position: relative;
+  outline: none;
+}
+
+#management-content h1[tabindex]:focus-visible::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -10px;
+  inset-block: 0.1em;
+  width: 4px;
+  background: light-dark(var(--mantine-color-blue-8), var(--mantine-color-blue-4));
+}
+@media (forced-colors: active) {
+  #management-content h1[tabindex]:focus-visible { outline: 2px solid Highlight; }
+}
+
+.mw-health-record {
+  display: block;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  color: light-dark(var(--mantine-color-blue-9), var(--mantine-color-blue-3));
+  text-decoration: none;
+}
+
+.mw-health-record > span {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.mw-health-record > p {
+  color: var(--mw-text-muted);
+}
+
+/* Keep wrapped dialog headers outside the keyboard scroll area. */
+:is(.mantine-Modal-content, .mantine-Drawer-content) {
+  display: flex;
+  flex-direction: column;
+}
+
+:is(.mantine-Modal-header, .mantine-Drawer-header) {
+  flex-shrink: 0;
+}
+
+:is(.mantine-Modal-body, .mantine-Drawer-body) {
+  overflow-y: auto;
+  scroll-padding-block: 8px;
+}
+
+.mw-skip {
+  position: absolute;
+  inset: 8px auto auto 8px;
+  z-index: 1;
+  padding: 10px 16px;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+}
+
+.mw-skip:not(:focus) {
+  clip-path: inset(50%);
+}
+
+#management-sidebar {
+  --mw-scroll-cue:
+    linear-gradient(var(--mantine-color-body), var(--mantine-color-body)) bottom / 100% 16px no-repeat local,
+    linear-gradient(transparent, var(--mw-border)) bottom / 100% 16px no-repeat scroll;
+}
+
+.mw-nav-scroll {
+  overflow-y: auto;
+  scroll-padding-block: var(--mantine-spacing-sm);
+}
+
+@media (width >= 48em) {
+  .mw-nav-scroll {
+    background: var(--mw-scroll-cue);
+  }
+}
+
+@media (width < 48em) {
+  .mantine-Input-wrapper .mantine-Input-input {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+  .mantine-PasswordInput-innerInput {
+    font-size: 1rem;
+  }
+
+  :is(#management-content, .mantine-Modal-content, .mantine-Drawer-content) {
+    :is(.mantine-CloseButton-root, .mantine-ActionIcon-root, .mantine-Button-root, .mantine-SegmentedControl-label) {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    .mantine-Button-root {
+      max-width: 100%;
+      height: auto;
+      padding-block: 0.4rem;
+    }
+
+    .mantine-Button-label {
+      white-space: normal;
+      line-height: 1.3;
+    }
+
+    .mantine-SegmentedControl-label {
+      display: grid;
+      place-items: center;
+    }
+  }
+
+  /* Let the last destination scroll with the account controls, clear of the footer. */
+  #management-sidebar {
+    overflow-y: auto;
+    scroll-padding-block-start: calc(var(--app-shell-header-height) + 8px);
+    background: var(--mw-scroll-cue), var(--mantine-color-body);
+  }
+  #management-sidebar > * { flex-shrink: 0; }
+  .mw-nav-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--mantine-color-body);
+  }
+  .mw-nav-scroll { overflow: visible; }
 }
 
 /* Monospace for IDs, scopes, grants and code, per the design voice. */
@@ -33,4 +208,83 @@ pre,
 .mw-action-row:is(:hover, :focus-within),
 .mw-domain-link:hover {
   background: var(--mw-surface-sunken);
+}
+
+.mw-table {
+  container-type: inline-size;
+}
+
+.mw-table-scroll {
+  overflow-x: auto;
+}
+
+.mw-table table {
+  min-width: var(--table-min);
+  overflow-wrap: anywhere;
+}
+
+.mw-audit-short { display: none; }
+
+@container (width < 760px) {
+  .mw-audit-key { display: none; }
+  .mw-audit-short { display: inline; }
+
+  .mw-table table, .mw-table tbody {
+    display: block;
+    min-width: 0;
+  }
+
+  .mw-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .mw-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 6px;
+    padding: var(--mantine-spacing-sm);
+  }
+
+  .mw-table tbody td {
+    padding: 0;
+    min-width: 0;
+    align-self: center;
+  }
+
+  .mw-table td[data-actions] { grid-area: 1 / 2; }
+  .mw-table td[data-open] { grid-area: 1 / 3; }
+  .mw-table tbody td:has(> .mw-directory-identity) {
+    display: grid;
+    grid-area: 1 / 1 / 3 / -1;
+    grid-template: subgrid / subgrid;
+    align-self: stretch;
+    align-items: center;
+  }
+  .mw-directory-identity,
+  .mw-directory-identity > :last-child { display: contents; }
+  .mw-directory-identity > :first-child { display: none; }
+  .mw-directory-contact { grid-column: 1 / -1; }
+  .mw-table :is(td[data-actions], td[data-open]) .mantine-ActionIcon-root {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .mw-table td:not(:first-child, [data-actions], [data-open]) {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 32% minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    text-align: left !important;
+  }
+
+  .mw-table td:not(:first-child)[data-label]::before {
+    content: attr(data-label);
+    color: var(--mw-text-muted);
+    font-size: var(--mantine-font-size-xs);
+    font-weight: 500;
+  }
 }

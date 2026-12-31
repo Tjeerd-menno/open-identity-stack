@@ -152,4 +152,6 @@ public sealed record RegisteredApplicationSummaryDto(
     string Status,
     int PermissionCount,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+    string OwnerType,
+    string? OwnerDisplayName = null);

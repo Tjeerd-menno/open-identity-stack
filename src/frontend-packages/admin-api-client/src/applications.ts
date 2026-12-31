@@ -202,19 +202,27 @@ export function createApplicationsContract(client: AdminApiClient): Applications
     updateApplicationMetadata: (applicationId, data) =>
       client.patch<Application>(`/api/admin/applications/${applicationId}`, data),
     configureApplicationOAuth: (applicationId, data) =>
-      client.put<Application>(`/api/admin/applications/${applicationId}/oauth`, data),
+      client.put<Application>(`/api/admin/applications/${applicationId}/oauth`, data, {
+        action: 'Update OAuth configuration',
+        effect: `Change authorization for application ${applicationId}.\nGrants · ${data.allowedGrantTypes.join(', ')}\nScopes · ${data.allowedScopes.join(', ')}\nRedirects · ${data.redirectUris.join(', ') || 'None'}`,
+      }),
     disableApplication: (applicationId) =>
       client.post<Application>(`/api/admin/applications/${applicationId}/disable`),
     enableApplication: (applicationId) =>
-      client.post<Application>(`/api/admin/applications/${applicationId}/enable`),
+      client.post<Application>(`/api/admin/applications/${applicationId}/enable`, undefined, undefined,
+        { action: 'Enable application', effect: `Restore access for administrative application ${applicationId}.` }),
     deleteApplication: (applicationId) =>
       client.delete<void>(`/api/admin/applications/${applicationId}`),
     listApplicationCredentials: (applicationId) =>
       client.get<ApplicationCredential[]>(`/api/admin/applications/${applicationId}/credentials`),
     addApplicationSecret: (applicationId, data) =>
-      client.post<AddApplicationSecretResponse>(`/api/admin/applications/${applicationId}/credentials/client-secrets`, data),
+      client.post<AddApplicationSecretResponse>(`/api/admin/applications/${applicationId}/credentials/client-secrets`, data, undefined, {
+        action: data.revokeExisting ? 'Generate and revoke existing secrets' : 'Generate secret',
+        effect: `Add a sign-in credential for application ${applicationId}.${data.revokeExisting ? ' Existing secrets will stop working.' : ''}`,
+      }),
     addApplicationCertificate: (applicationId, data) =>
-      client.post<AddApplicationCertificateResponse>(`/api/admin/applications/${applicationId}/credentials/certificates`, data),
+      client.post<AddApplicationCertificateResponse>(`/api/admin/applications/${applicationId}/credentials/certificates`, data, undefined,
+        { action: 'Add certificate', effect: `Allow application ${applicationId} to authenticate with certificate ${data.thumbprint}.` }),
     revokeApplicationCredential: (applicationId, credentialId) =>
       client.delete<void>(`/api/admin/applications/${applicationId}/credentials/${credentialId}`),
   };

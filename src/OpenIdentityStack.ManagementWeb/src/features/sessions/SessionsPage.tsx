@@ -1,10 +1,12 @@
 import { Box, Group, Text } from '@mantine/core';
+import { copyIdentifier } from '@/lib/copy-identifier';
 import { notifications } from '@mantine/notifications';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useDirectory } from '@/lib/useDirectory';
 import type { Session, SessionStatus } from '@openidentitystack/admin-api-client';
-import { Icon, type IconName } from '@/components/Icon';
+import { Icon } from '@/components/Icon';
+import { deriveDevice, revokeMessage, useSessionOwner } from './session-device';
 import { IdentityPlaceholder, type Column } from '@/components/DataTable';
 import { FilterToolbar } from '@/components/FilterToolbar';
 import { PagedTable } from '@/components/ListControls';
@@ -13,28 +15,24 @@ import { ConfirmModal } from '@/components/ConfirmModal';
 import { PageHeader, StatusBadge } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { sessionsRevoke } from '@/lib/generated-permissions';
+import { sessionsRevoke, usersRead } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
 import { formatRelativeTime } from '@/lib/format';
 
-function deriveDevice(userAgent: string): { label: string; icon: IconName } {
-  if (/iPhone|Android|Mobile/i.test(userAgent)) return { label: 'Mobile', icon: 'smartphone' };
-  if (/client_credentials|Worker|Service/i.test(userAgent)) return { label: 'Service', icon: 'server' };
-  if (/Mozilla|Chrome|Safari|Firefox|Edg/i.test(userAgent)) return { label: 'Browser', icon: 'monitor' };
-  return { label: 'Client', icon: 'globe' };
-}
-
 export function SessionsPage() {
   const auth = useAuth();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const canRevoke = hasPermission(auth.permissions, sessionsRevoke);
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('All');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
-  const changePageSize = (size: number) => { setPageSize(size); setPage(1); };
+  const canReadUsers = hasPermission(auth.permissions, usersRead);
+  const { search, setSearch, status, setStatus, page, setPage, pageSize,
+    changePageSize, focusRowKey, rowLink } = useDirectory();
   const [pendingRevoke, setPendingRevoke] = useState<Session | null>(null);
+  const identity = (session: Session) => canReadUsers ? [session.userDisplayName, session.userEmail].filter(Boolean).join(' · ') : '';
+  const ownerLabel = pendingRevoke && identity(pendingRevoke);
+  const fallbackOwner = useSessionOwner(ownerLabel ? undefined : pendingRevoke?.userId);
+  const owner = ownerLabel ? `${ownerLabel} · ${pendingRevoke?.userId}` : fallbackOwner;
+  const sessionLabel = (session: Session) =>
+    `${identity(session) || `user ${session.userId}`} · ${deriveDevice(session.userAgent).label} at ${session.ipAddress} · session ${session.id.slice(-8)}`;
 
   const query = useQuery({
     queryKey: ['sessions', { page, pageSize, search, status }],
@@ -58,12 +56,14 @@ export function SessionsPage() {
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
 
-  const copyId = (id: string) => {
-    void navigator.clipboard?.writeText(id);
-    notifications.show({ message: 'Session ID copied', color: 'gray' });
-  };
-
   const columns: Column<Session>[] = [
+    { key: 'user', header: 'User', render: (session) =>
+      <Box style={{ overflowWrap: 'anywhere' }}>
+        {identity(session) ? <>
+          <Text size="sm" fw={600}>{session.userDisplayName || session.userEmail}</Text>
+          {session.userDisplayName && <Text size="xs" c="dimmed">{session.userEmail || session.userId}</Text>}
+        </> : <Text className="mw-mono" size="sm">{session.userId}</Text>}
+      </Box> },
     {
       key: 'device',
       header: 'Device',
@@ -75,7 +75,7 @@ export function SessionsPage() {
             <Icon name={device.icon} size={18} color="var(--mw-text-muted)" />
             <Box style={{ minWidth: 0 }}>
               <Text fw={600} size="sm">{device.label}</Text>
-              <Text c="dimmed" className="mw-mono" size="xs" truncate>{session.ipAddress}</Text>
+              <Text c="dimmed" className="mw-mono" size="xs" style={{ overflowWrap: 'anywhere' }}>{session.ipAddress}</Text>
             </Box>
           </Group>
         );
@@ -91,9 +91,10 @@ export function SessionsPage() {
       width: 48,
       render: (session) => (
         <RowMenu
+          label={`Row actions for ${sessionLabel(session)}`}
           items={[
-            { label: 'Copy session ID', icon: 'copy', onClick: () => copyId(session.id) },
-            { separator: true },
+            { label: 'Copy session ID', icon: 'copy', onClick: () => void copyIdentifier('Session ID', session.id) },
+            { separator: 'revoke' },
             {
               label: 'Revoke session',
               icon: 'ban',
@@ -123,6 +124,7 @@ export function SessionsPage() {
             label: 'Status',
             value: status,
             options: ['All', 'Active', 'LoggedOut', 'Expired', 'Revoked'],
+            labels: { LoggedOut: 'Logged out' },
             onChange: (value) => { setStatus(value); setPage(1); },
           },
         ]}
@@ -136,10 +138,10 @@ export function SessionsPage() {
         page={page}
         pageSize={pageSize}
         onPageChange={setPage}
-        onPageSizeChange={changePageSize}
         columns={columns}
-        rowLabel={(session) => `Open ${session.id}`}
-        onRowClick={(session) => navigate(`/sessions/${session.id}`)}
+        rowLabel={(session) => `Open ${sessionLabel(session)}`}
+        focusRowKey={focusRowKey}
+        rowLink={rowLink}
         emptyIcon="activity"
         emptyTitle="No sessions"
       />
@@ -147,7 +149,7 @@ export function SessionsPage() {
       <ConfirmModal
         opened={pendingRevoke !== null}
         title="Revoke session"
-        message="This signs the session out immediately and forces re-authentication. This cannot be undone."
+        message={pendingRevoke ? revokeMessage(pendingRevoke, owner) : ''}
         confirmLabel="Revoke"
         loading={revoke.isPending}
         onConfirm={() => pendingRevoke && revoke.mutate(pendingRevoke.id)}

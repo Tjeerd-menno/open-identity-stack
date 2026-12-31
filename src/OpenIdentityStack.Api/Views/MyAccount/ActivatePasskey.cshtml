@@ -5,12 +5,26 @@
 }
 <main class="container">
     <h1>Set up a passkey</h1>
-    <p>Verify your identity on this device to activate your account. Complete setup within three minutes or reopen your invitation.</p>
-    <form method="post" action="@Url.Action("VerifyActivation")" data-passkey data-creation-options="@Model">
+    <form method="post" action="@Url.Action("VerifyActivation")" data-passkey data-creation-options="@Model"
+          data-remaining-ms="@ViewData["SetupRemainingMs"]">
         @Html.AntiForgeryToken()
-        <button type="submit" class="btn-primary">Create passkey and activate</button>
-        <p role="status"></p>
-        <noscript>Enable JavaScript in a browser with passkey support to continue.</noscript>
+        <p role="status" tabindex="-1"></p>
+        <fieldset>
+            <p>Verify your identity on this device to activate your account.</p>
+            @if (ViewData["SetupExpiresAt"] is DateTimeOffset deadline)
+            {
+                <p class="setup-deadline">
+                    <strong role="timer"></strong>
+                    <strong aria-live="polite"></strong>
+                    Complete setup by <partial name="_AccountTime" model="deadline" />. If time runs out, reopen your invitation.
+                </p>
+            }
+            <partial name="_PasskeyName" />
+            <button type="submit" class="btn-primary">Create passkey and activate</button>
+            <noscript>Enable JavaScript in a browser with passkey support to continue.</noscript>
+        </fieldset>
     </form>
+    <p>Can’t find your invitation? Ask your organization’s administrator for a new one.</p>
+    <a href="@Url.Action("Login", "Account")">Back to sign-in</a>
     <script defer src="~/passkeys.js"></script>
 </main>

@@ -3,6 +3,8 @@ using OpenIdentityStack.Application.Common;
 using OpenIdentityStack.Application.ApplicationPermissions.Dtos;
 using OpenIdentityStack.Application.ApplicationPermissions.Queries;
 using OpenIdentityStack.Domain.Common;
+using OpenIdentityStack.Domain.Groups;
+using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Domain.ApplicationPermissions;
 using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Persistence.ApplicationPermissions;
@@ -34,6 +36,29 @@ public sealed class ApplicationPermissionRegistryRepositoryTests : IClassFixture
     public async ValueTask DisposeAsync()
     {
         await this.dbContext.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task ListApplicationsAsync_ResolvesOnlyPermittedOwnerTypes()
+    {
+        User user = User.CreateLocal("operator@example.test", "Operator", Guid.NewGuid().ToString(), this.dateTimeProvider).Value;
+        Group group = Group.Create("Platform", null, this.dateTimeProvider).Value;
+        this.dbContext.Users.Add(user);
+        this.dbContext.Groups.Add(group);
+        await this.repository.AddAsync(CreateApplication("one", [("one:read", "One", null, null)], user.Id.Value.ToString()));
+        await this.repository.AddAsync(CreateApplication("two", [("two:read", "Two", null, null)], group.Id.Value.ToString(), OwnerType.Group));
+        await this.repository.SaveChangesAsync();
+        this.dbContext.ChangeTracker.Clear();
+
+        PagedResult<RegisteredApplicationSummaryDto> restricted = await this.repository.ListApplicationsAsync(new());
+        restricted.Items.ShouldAllBe(row => row.OwnerDisplayName == null);
+        PagedResult<RegisteredApplicationSummaryDto> users = await this.repository.ListApplicationsAsync(new(IncludeUserNames: true));
+        users.Items[0].OwnerDisplayName.ShouldBe("Operator");
+        users.Items[1].OwnerDisplayName.ShouldBeNull();
+        PagedResult<RegisteredApplicationSummaryDto> groups = await this.repository.ListApplicationsAsync(new(IncludeGroupNames: true));
+        groups.Items[0].OwnerDisplayName.ShouldBeNull();
+        groups.Items[1].OwnerDisplayName.ShouldBe("Platform");
+        this.dbContext.ChangeTracker.Entries().ShouldBeEmpty();
     }
 
     [Fact]
@@ -159,14 +184,16 @@ public sealed class ApplicationPermissionRegistryRepositoryTests : IClassFixture
 
     private RegisteredApplication CreateApplication(
         string applicationIdentifier,
-        IReadOnlyList<(string Key, string DisplayName, string? Description, string? Category)> permissions)
+        IReadOnlyList<(string Key, string DisplayName, string? Description, string? Category)> permissions,
+        string ownerId = "owner-1",
+        OwnerType ownerType = OwnerType.User)
     {
         Result<RegisteredApplication> result = RegisteredApplication.Register(
             applicationIdentifier,
             "Orders API",
             null,
-            "owner-1",
-            OwnerType.User,
+            ownerId,
+            ownerType,
             permissions,
             "actor-1",
             this.dateTimeProvider);

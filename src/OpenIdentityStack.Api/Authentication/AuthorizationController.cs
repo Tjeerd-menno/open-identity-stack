@@ -216,7 +216,8 @@ public class AuthorizationController : Controller
                 ConsentTypes.Explicit, StringComparison.Ordinal))
         {
             IActionResult? consent = await this.HandleExplicitConsentAsync(
-                request, client, userIdString, sessionIdGuid, promptNone);
+                request, client, userIdString, sessionIdGuid, promptNone,
+                persistedUser?.Email ?? user.FindFirstValue(ClaimTypes.Email) ?? userIdString);
             if (consent is not null) { return consent; }
         }
 
@@ -281,7 +282,8 @@ public class AuthorizationController : Controller
         object client,
         string subject,
         Guid sessionId,
-        bool promptNone)
+        bool promptNone,
+        string signedInAs)
     {
         string? existingAuthorizationId = request.HasPromptValue("consent")
             ? null
@@ -362,9 +364,9 @@ public class AuthorizationController : Controller
             }
         }
         return this.View("~/Authentication/Views/Consent.cshtml", new ConsentViewModel(
-            $"{this.Request.PathBase}/connect/authorize", clientName,
+            $"{this.Request.PathBase}/connect/authorize", clientName, request.ClientId!,
             request.GetScopes().ToArray(), GetRequestedConsentClaims(request),
-            parameters, ticketValue));
+            parameters, ticketValue, signedInAs));
     }
 
     private async Task<string?> FindExistingConsentAuthorizationIdAsync(

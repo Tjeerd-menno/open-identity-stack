@@ -1,0 +1,26 @@
+@model ConsentDetails
+<ul class="consent-details">
+    @foreach (string key in Model.Keys)
+    {
+        <li>
+            @if (Model.Describe(key) is { } description)
+            {
+                @description
+            }
+            else
+            {
+                <span>@(Model.Claims ? "Custom account detail" : "Custom permission") <code dir="auto">@key</code>. Ask the app owner what this allows if you’re unsure.</span>
+            }
+        </li>
+    }
+</ul>
+@if (Model.Keys.Any(key => Model.Describe(key) is not null))
+{
+    <details>
+        <summary>@(Model.Claims ? "Technical claim names" : "Technical scope names")</summary>
+        @foreach (string key in Model.Keys)
+        {
+            <code dir="auto">@key</code>
+        }
+    </details>
+}

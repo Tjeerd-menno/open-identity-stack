@@ -21,9 +21,19 @@ internal static class AccountJourneys
         await page.Locator("input[name=Password]").FillAsync(password);
         if (factor)
         {
+            var field = page.Locator("#Password");
+            await Expect(field).ToHaveAttributeAsync("type", "password");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Show password" }).PressAsync("Enter");
+            await Expect(field).ToHaveAttributeAsync("type", "text");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Hide password" }).PressAsync("Space");
+            await Expect(field).ToHaveAttributeAsync("type", "password");
             var authenticator = page.GetByLabel("Use an authenticator or recovery code");
+            await Expect(page.Locator("#factor-help")).ToBeVisibleAsync();
+            await Expect(authenticator).ToHaveAccessibleDescriptionAsync(
+                "Enter your password first. A single-use recovery code starts authenticator replacement.");
             await authenticator.ClickAsync();
             await Expect(authenticator).ToBeCheckedAsync();
+            await Expect(page.Locator("#factor-help")).ToBeVisibleAsync();
         }
         await page.Locator("input[name=Password]").PressAsync("Enter");
     }
@@ -41,6 +51,11 @@ internal static class AccountJourneys
         await page.Locator("#address").FillAsync("setup@example.test");
         await page.Locator("#current").FillAsync(password);
         await page.Locator("#password").FillAsync(updated);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Show new password" }).PressAsync("Enter");
+        await Expect(page.Locator("#password")).ToHaveAttributeAsync("type", "text");
+        await Expect(page.Locator("#current")).ToHaveAttributeAsync("type", "password");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Hide new password" }).PressAsync("Space");
+        await Expect(page.Locator("#password")).ToHaveAttributeAsync("type", "password");
         await page.GetByRole(AriaRole.Button, new() { Name = "Change password" }).ClickAsync();
         await Expect(page.GetByText("Change saved.")).ToBeVisibleAsync();
         await LoginAsync(page, "setup", updated);
@@ -50,14 +65,14 @@ internal static class AccountJourneys
 
     private static async Task KeyboardProfileAsync(IPage page)
     {
-        string[] sections = ["Profile", "Sessions and activity", "Roles and application consent", "Connected identities",
-            "Verify or change email", "Change password", "Authenticator and recovery codes", "Passkeys",
-            "Request access and view decisions"];
-        await Expect(page.GetByRole(AriaRole.Link)).ToHaveCountAsync(sections.Length);
-        foreach (string section in sections)
+        string[] sections = ["Connected identities", "Passkeys", "Change password",
+            "Verify or change email", "Authenticator and recovery codes", "Sessions and activity",
+            "Roles and application consent", "Request access and view decisions"];
+        await Expect(page.GetByRole(AriaRole.Link)).ToHaveCountAsync(sections.Length + 3);
+        foreach (string shortcut in new[] { "Sign out", "Security", "Access" })
         {
             await page.Keyboard.PressAsync("Tab");
-            await Expect(page.GetByRole(AriaRole.Link, new() { Name = section, Exact = true })).ToBeFocusedAsync();
+            await Expect(page.GetByRole(AriaRole.Link, new() { Name = shortcut, Exact = true })).ToBeFocusedAsync();
         }
         foreach (string selector in new[] { "#displayName", "#locale", "#zoneInfo" })
         {
@@ -65,19 +80,27 @@ internal static class AccountJourneys
             await Expect(page.Locator(selector)).ToBeFocusedAsync();
         }
         await page.Keyboard.TypeAsync("Invalid/Zone");
+        await Expect(page.GetByRole(AriaRole.Status)).ToHaveTextAsync("Unsaved profile changes");
         await page.Keyboard.PressAsync("Tab");
-        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Save profile" })).ToBeFocusedAsync();
+        var save = page.GetByRole(AriaRole.Button, new() { Name = "Save profile" });
+        await Expect(save).ToBeFocusedAsync();
+        foreach (string section in sections)
+        {
+            await page.Keyboard.PressAsync("Tab");
+            await Expect(page.GetByRole(AriaRole.Link, new() { Name = section, Exact = true })).ToBeFocusedAsync();
+        }
+        await save.FocusAsync();
         await page.Keyboard.PressAsync("Enter");
         const string message = "Enter a time zone such as Europe/Amsterdam.";
         await Expect(page.GetByRole(AriaRole.Alert).Filter(new() { HasText = message })).ToBeVisibleAsync();
-        await Expect(page.Locator("#zoneInfo")).ToHaveAccessibleDescriptionAsync(message);
+        await Expect(page.Locator("#zoneInfo")).ToHaveAccessibleDescriptionAsync(message + " Search by city or time zone.");
         await page.GotoAsync(Account);
     }
 
     private static async Task SessionErrorsAsync(IPage page)
     {
         await page.GotoAsync(Account + "/Sessions");
-        var current = page.Locator("details[open]");
+        var current = page.Locator("details[open]:not([name])");
         var confirmation = current.GetByLabel("Confirm sign-out");
         await confirmation.ClickAsync();
         await Expect(confirmation).ToBeCheckedAsync();
@@ -97,7 +120,8 @@ internal static class AccountJourneys
         }]);
         await page.ReloadAsync();
         await Expect(page.Locator("input[name=Email]")).ToBeVisibleAsync();
-        await Expect(page.Locator("details")).ToHaveCountAsync(0);
+        await Expect(page.Locator("details input[name=id], details button[name=operation]")).ToHaveCountAsync(0);
+        await Expect(page.GetByText("Active sessions")).ToHaveCountAsync(0);
         await Expect(page.GetByText("Sign out everywhere")).ToHaveCountAsync(0);
     }
 
@@ -111,8 +135,13 @@ internal static class AccountJourneys
         await LoginAsync(other, "profile", password);
         await Expect(other.Locator("#displayName")).ToHaveValueAsync("Account profile");
         await KeyboardProfileAsync(page);
+        await page.GetByRole(AriaRole.Link, new() { Name = "Sign out", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Sign out?" })).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Stay signed in" }).ClickAsync();
+        await Expect(page.Locator("#displayName")).ToHaveValueAsync("Account profile");
         await page.Locator("#displayName").FillAsync("Updated profile");
         await page.Locator("#locale").FillAsync("nl-NL");
+        await Expect(page.Locator("#language-name")).ToContainTextAsync("Dutch");
         await page.GetByText("Save profile").ClickAsync();
         await Expect(page.GetByRole(AriaRole.Status)).ToHaveTextAsync("Profile saved.");
         await other.Locator("#displayName").FillAsync("Stale edit");
@@ -121,14 +150,18 @@ internal static class AccountJourneys
         await other.GotoAsync(Account);
         await Expect(other.Locator("#displayName")).ToHaveValueAsync("Updated profile");
         await Expect(other.Locator("#locale")).ToHaveValueAsync("nl-NL");
+        await Expect(other.Locator("#language-name")).ToContainTextAsync("Dutch");
 
         await page.GetByText("Sessions and activity").ClickAsync();
-        await Expect(page.Locator("details")).ToHaveCountAsync(2);
-        var confirm = page.GetByLabel("Confirm signing out multiple devices");
+        var sessions = page.Locator("details:not([name])");
+        await Expect(sessions).ToHaveCountAsync(2);
+        await page.GetByText("Other devices only").ClickAsync();
+        var confirm = page.GetByLabel("End all other sessions");
         await confirm.ClickAsync();
         await Expect(confirm).ToBeCheckedAsync();
+        await Expect(page.GetByLabel("End every session")).Not.ToBeCheckedAsync();
         await page.GetByText("Sign out other devices").ClickAsync();
-        await Expect(page.Locator("details")).ToHaveCountAsync(1);
+        await Expect(sessions).ToHaveCountAsync(1);
         await other.GotoAsync(Account);
         await Expect(other.Locator("input[name=Email]")).ToBeVisibleAsync();
 
@@ -138,6 +171,8 @@ internal static class AccountJourneys
         await Expect(page.GetByText("No applications with your consent.")).ToBeVisibleAsync();
         await page.GotoAsync(Account);
         await page.GetByText("Connected identities").ClickAsync();
+        await Expect(page.Locator("#name")).ToBeHiddenAsync();
+        await page.GetByText("I have a provider name").ClickAsync();
         await page.Locator("#name").FillAsync("missing-provider");
         await page.GetByText("Sign in with provider").ClickAsync();
         await Expect(page.GetByText("This change is unavailable.")).ToBeVisibleAsync();
@@ -145,9 +180,8 @@ internal static class AccountJourneys
         await Expect(page.GetByText("No connected providers.")).ToBeVisibleAsync();
 
         await page.GotoAsync(Account + "/Email");
-        await page.Locator("#address").FillAsync("pending@example.test");
-        await page.GetByText("Send verification link").ClickAsync();
-        await Expect(page.GetByRole(AriaRole.Status)).ToContainTextAsync("pending@example.test");
+        await Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Email delivery is paused");
+        await Expect(page.GetByText("Send verification link")).ToHaveCountAsync(0);
         await page.GotoAsync(Account);
         await Expect(page.GetByText("profile@example.test")).ToBeVisibleAsync();
 
@@ -163,7 +197,7 @@ internal static class AccountJourneys
         await Expect(page.Locator("#displayName")).ToHaveValueAsync("Updated profile");
         await SessionErrorsAsync(page);
         Console.WriteLine("Passed keyboard navigation, accessible validation and session error states.");
-        Console.WriteLine("Passed profile concurrency, session revocation, provider denial, pending email and password change.");
+        Console.WriteLine("Passed profile concurrency, session revocation, provider denial, paused email and password change.");
     }
 
     private static async Task AuthenticatorAsync(IBrowser browser, string password)
@@ -173,7 +207,8 @@ internal static class AccountJourneys
         await LoginAsync(page, "factor", password);
         await page.GetByText("Authenticator and recovery codes", new() { Exact = true }).ClickAsync();
         await page.Locator("#password").FillAsync(password);
-        await page.GetByText("Set up authenticator").ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Set up authenticator" }).ClickAsync();
+        await Expect(page.Locator("h1")).ToHaveTextAsync("Set up your authenticator");
         string key = await page.Locator("main code").InnerTextAsync();
         async Task VerifyAsync(string code)
         {
@@ -188,17 +223,43 @@ internal static class AccountJourneys
         await page.GotoAsync(Account);
         await Expect(page.Locator("input[name=Email]")).ToBeVisibleAsync();
         await LoginAsync(page, "factor", password, factor: true);
+        await page.GetByText("Use a recovery code", new() { Exact = true }).ClickAsync();
+        await page.Locator("#recovery").FillAsync("invalid-code");
+        var denied = await page.RunAndWaitForResponseAsync(
+            () => page.GetByText("Replace authenticator").ClickAsync(), Account + "/Authenticator/Verify");
+        if (denied.Status != 400 || !denied.Headers["cache-control"].Contains("no-store", StringComparison.Ordinal))
+            throw new InvalidOperationException("Expected a non-cacheable verification failure.");
+        await Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Verification failed or expired");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Sign in again" }).ClickAsync();
+        await Expect(page.Locator("input[name=Email]")).ToBeVisibleAsync();
+        await LoginAsync(page, "factor", password, factor: true);
         await VerifyAsync(FixtureAuthenticator.Code(key, 0));
         await page.GetByText("Authenticator and recovery codes", new() { Exact = true }).ClickAsync();
+        await Expect(page.Locator("#password")).ToHaveCountAsync(0);
+        await page.GetByRole(AriaRole.Link, new() { Name = "Remove authenticator" }).ClickAsync();
+        await Expect(page.Locator("input[name=operation]")).ToHaveValueAsync("remove");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Cancel" }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Replace all recovery codes" }).ClickAsync();
         await page.Locator("#password").FillAsync(password);
-        await page.GetByText("Replace all recovery codes").ClickAsync();
+        await page.Locator("#password").PressAsync("Enter");
         var codes = page.Locator("main code");
         if (await codes.CountAsync() != 8) throw new InvalidOperationException("Expected eight recovery codes.");
+        await page.EvaluateAsync("() => { window.print = () => { document.body.dataset.printed = 'yes'; }; }");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Print recovery codes" }).ClickAsync();
+        await Expect(page.Locator("body")).ToHaveAttributeAsync("data-printed", "yes");
         string recovery = await codes.First.InnerTextAsync();
         await using var lost = await browser.NewContextAsync();
         var replacement = await lost.NewPageAsync();
         await LoginAsync(replacement, "factor", password, factor: true);
-        await replacement.GetByText("Lost your authenticator?").ClickAsync();
+        await Expect(replacement.Locator("h1")).ToHaveTextAsync("Verify your sign-in");
+        await Expect(replacement.Locator("#code")).ToHaveAccessibleDescriptionAsync("Enter six digits without spaces.");
+        await replacement.GetByText("Use a recovery code", new() { Exact = true }).ClickAsync();
+        await Expect(replacement.Locator("#code")).ToBeHiddenAsync();
+        await replacement.GetByText("Use my authenticator instead").ClickAsync();
+        await Expect(replacement.Locator("#code")).ToBeVisibleAsync();
+        await Expect(replacement.Locator("#recovery")).ToBeHiddenAsync();
+        await replacement.GetByText("Use a recovery code", new() { Exact = true }).ClickAsync();
+        await Expect(replacement.Locator("#recovery-help")).ToContainTextAsync("replacing your authenticator");
         await replacement.Locator("#recovery").FillAsync(recovery);
         await replacement.GetByText("Replace authenticator").ClickAsync();
         string next = await replacement.Locator("main code").InnerTextAsync();
@@ -231,6 +292,7 @@ internal static class AccountJourneys
             response => response.Url.EndsWith("/Passkeys/Cancel", StringComparison.Ordinal));
         if (cancel.Status != 204) throw new InvalidOperationException("Cancellation failed");
         await Expect(form.GetByRole(AriaRole.Status)).ToContainTextAsync("cancelled");
+        await Expect(form.GetByRole(AriaRole.Status)).ToContainTextAsync("backup passkey");
         if ((await page.Context.CookiesAsync()).Any(c => c.Name == challenge))
             throw new InvalidOperationException("Cancelled challenge retained");
 
@@ -323,8 +385,12 @@ internal static class AccountJourneys
                     hasUserVerification = true, isUserVerified = true, automaticPresenceSimulation = true }
             });
             await page.Locator("#confirm-password").FillAsync(password);
+            await page.Locator("#deviceName").FillAsync($"Office key {count}");
             await page.GetByText("Add a passkey").ClickAsync();
             await Expect(page.Locator("details")).ToHaveCountAsync(count);
+            var registered = page.Locator("details").Filter(new() { HasText = $"Office key {count}" });
+            await Expect(registered.Locator("summary")).ToContainTextAsync($"Office key {count}");
+            await Expect(registered.Locator("form[action$='/Passkeys/Remove'] button")).ToContainTextAsync($"Remove Office key {count}");
             return device!.Value.GetProperty("authenticatorId").GetString()!;
         }
 
@@ -336,6 +402,17 @@ internal static class AccountJourneys
         string backup = await RegisterAsync(2);
         await page.GetByText("Confirm with a passkey").ClickAsync();
         await page.GetByText("Sign in with a passkey").ClickAsync();
+        var review = page.Locator("details").Filter(new() { HasText = "Office key 1" });
+        await review.Locator("summary").ClickAsync();
+        await Expect(review.Locator("time")).ToBeVisibleAsync();
+        await Expect(review).ToContainTextAsync("Active passkeys after removal: 1");
+        await review.Locator("form[action$='/Passkeys/Remove'] button").ClickAsync();
+        await Expect(review.GetByRole(AriaRole.Checkbox)).ToBeFocusedAsync();
+        await review.Locator("summary").ClickAsync();
+        var backupConfirmation = page.GetByLabel("I can sign in with a backup passkey");
+        await Expect(backupConfirmation).Not.ToBeCheckedAsync();
+        await backupConfirmation.ClickAsync();
+        await Expect(backupConfirmation).ToBeCheckedAsync();
         await page.GetByText("Remove password and use passkeys only").ClickAsync();
         await Expect(page.Locator("input[name=Email]")).ToBeVisibleAsync();
         await LoginAsync(page, "passkey", password);
@@ -344,6 +421,22 @@ internal static class AccountJourneys
         await page.GetByText("Sign in with a passkey").ClickAsync();
         await Expect(page.Locator("#displayName")).ToHaveValueAsync("Account passkey");
         await Expect(page.GetByText("Change password")).ToHaveCountAsync(0);
+        await page.GetByText("Passkeys", new() { Exact = true }).ClickAsync();
+        await Expect(page.Locator("#confirm-password")).ToHaveCountAsync(0);
+        await Expect(page.Locator("details form[action$='/Passkeys/Remove'] button")).ToHaveCountAsync(0);
+        var currentKey = page.Locator("details").Filter(new() { HasText = "Used for this sign-in" });
+        await Expect(currentKey.Locator("summary")).ToContainTextAsync("Office key 2");
+        await currentKey.Locator("summary").ClickAsync();
+        var rename = currentKey.Locator("form[action$='/Passkeys/Rename']");
+        await rename.Locator("input[name=deviceName]").FillAsync("Backup key");
+        await rename.GetByRole(AriaRole.Button).ClickAsync();
+        await Expect(page.Locator("summary").Filter(new() { HasText = "Backup key" })).ToContainTextAsync("Used for this sign-in");
+        await page.RouteAsync(Account + "/Passkeys/Options", route => route.FulfillAsync(new() { Status = 400 }));
+        await page.GetByText("Add a passkey").ClickAsync();
+        var status = page.GetByRole(AriaRole.Status);
+        await Expect(status).ToContainTextAsync("existing passkey");
+        await Expect(status).Not.ToContainTextAsync("password");
+        await Expect(page.GetByRole(AriaRole.Link, new() { Name = "Sign in again with a passkey" })).ToBeVisibleAsync();
         Console.WriteLine("Passed WebAuthn registration, backup sign-in and passwordless conversion.");
     }
 }

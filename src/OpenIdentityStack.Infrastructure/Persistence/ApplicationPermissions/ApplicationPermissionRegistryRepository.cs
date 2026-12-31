@@ -5,6 +5,7 @@ using OpenIdentityStack.Application.ApplicationPermissions.Commands;
 using OpenIdentityStack.Application.ApplicationPermissions.Dtos;
 using OpenIdentityStack.Application.ApplicationPermissions.Queries;
 using OpenIdentityStack.Domain.ApplicationPermissions;
+using OpenIdentityStack.Domain.Common;
 
 namespace OpenIdentityStack.Infrastructure.Persistence.ApplicationPermissions;
 
@@ -166,8 +167,35 @@ public sealed class ApplicationPermissionRegistryRepository : IApplicationPermis
                 application.Status.ToString(),
                 application.Permissions.Count(permission => permission.RemovedAt == null),
                 application.CreatedAt,
-                application.ModifiedAt))
+                application.ModifiedAt,
+                application.OwnerType.ToString(),
+                null))
             .ToListAsync(cancellationToken);
+
+        // Resolve only owners on this page and keep user and group IDs in separate namespaces.
+        var users = new HashSet<UserId>();
+        var groups = new HashSet<GroupId>();
+        foreach (RegisteredApplicationSummaryDto item in items)
+        {
+            if (!Guid.TryParseExact(item.OwnerId, "D", out Guid id)) { continue; }
+            if (query.IncludeUserNames && item.OwnerType == nameof(OwnerType.User)) { users.Add(new UserId(id)); }
+            if (query.IncludeGroupNames && item.OwnerType == nameof(OwnerType.Group)) { groups.Add(new GroupId(id)); }
+        }
+
+        Dictionary<string, string> userNames = users.Count == 0 ? new(StringComparer.OrdinalIgnoreCase) :
+            await this.dbContext.Users.Where(user => users.Contains(user.Id))
+                .Select(user => new { user.Id, user.DisplayName })
+                .ToDictionaryAsync(user => user.Id.Value.ToString(), user => user.DisplayName, StringComparer.OrdinalIgnoreCase, cancellationToken);
+        Dictionary<string, string> groupNames = groups.Count == 0 ? new(StringComparer.OrdinalIgnoreCase) :
+            await this.dbContext.Groups.Where(group => groups.Contains(group.Id))
+                .Select(group => new { group.Id, group.Name })
+                .ToDictionaryAsync(group => group.Id.Value.ToString(), group => group.Name, StringComparer.OrdinalIgnoreCase, cancellationToken);
+        for (int i = 0; i < items.Count; i++)
+        {
+            RegisteredApplicationSummaryDto item = items[i];
+            Dictionary<string, string> names = item.OwnerType == nameof(OwnerType.User) ? userNames : groupNames;
+            items[i] = item with { OwnerDisplayName = names.GetValueOrDefault(item.OwnerId) };
+        }
 
         int totalCount = await applications.CountForPageAsync(page, pageSize, items.Count, cancellationToken);
         return PagedResult<RegisteredApplicationSummaryDto>.Create(items, page, pageSize, totalCount);

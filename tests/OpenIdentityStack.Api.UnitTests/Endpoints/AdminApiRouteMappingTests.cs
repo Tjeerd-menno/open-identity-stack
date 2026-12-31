@@ -282,6 +282,15 @@ public sealed class AdminApiRouteMappingTests
             ])];
 
         yield return [new ApiExpectation(
+            "OpenIdentityStack.Api.Audit.AuditEntriesApi",
+            "MapAuditEntriesApi",
+            "AuditEntriesApi",
+            [
+                new("ListAuditEntries", "api/admin/audit-entries", "GET", Permissions.AuditLogs.Read),
+                new("ListAuditActions", "api/admin/audit-entries/actions", "GET", Permissions.AuditLogs.Read)
+            ])];
+
+        yield return [new ApiExpectation(
             "OpenIdentityStack.Api.Sessions.SessionsApi",
             "MapSessionsApi",
             "SessionsApi",
@@ -357,6 +366,7 @@ public sealed class AdminApiRouteMappingTests
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.Services.AddAuthorization();
         builder.Services.AddApplication();
+        builder.Services.AddScoped<AdministrativeRequestAuthorization>();
         return builder.Build();
     }
 

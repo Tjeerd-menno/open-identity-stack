@@ -15,6 +15,16 @@ function ApprovalBody({ children, opened }: { children: ReactNode; opened: boole
 }
 
 export function Modal({ children, ...props }: ModalProps) {
+  // Conditionally mounted dialogs can disappear before Mantine runs its exit transition.
+  useLayoutEffect(() => {
+    if (!props.opened || props.returnFocus === false) return;
+    const trigger = document.activeElement;
+    return () => {
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body && trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+      });
+    };
+  }, [props.opened, props.returnFocus]);
   return <MantineModal {...props}><ApprovalBody opened={props.opened}>{children}</ApprovalBody></MantineModal>;
 }
 

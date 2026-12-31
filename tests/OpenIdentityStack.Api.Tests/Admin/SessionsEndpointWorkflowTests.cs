@@ -17,6 +17,22 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : Admi
 
     #region List Sessions
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ListSessions_OnlyIncludesDirectoryFieldsWithUsersRead(bool canReadUsers)
+    {
+        Guid userId = await this.CreateUserAsync();
+        await this.Fixture.CreateSessionAsync(userId);
+        using HttpClient client = await this.Fixture.CreateAuthenticatedClientAsync($"session-reader-{Guid.NewGuid():N}", "fixture-secret",
+            administrativePermissions: canReadUsers ? ["sessions:read", "users:read"] : ["sessions:read"]);
+        JsonNode? result = await client.GetFromJsonAsync<JsonNode>($"/api/admin/sessions?userId={userId}");
+        JsonNode session = result!["items"]!.AsArray().Single()!;
+        session["userId"]!.GetValue<Guid>().ShouldBe(userId);
+        (session["userDisplayName"]?.GetValue<string>()).ShouldBe(canReadUsers ? "Session User" : null);
+        (session["userEmail"] is not null).ShouldBe(canReadUsers);
+    }
+
     [Fact]
     public async Task ListSessions_Returns200WithPaginatedResponse()
     {
@@ -70,6 +86,34 @@ public sealed class SessionsEndpointWorkflowTests(AppHostFixture fixture) : Admi
     #endregion
 
     #region Get Session
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetSession_OnlyReturnsApplicationsWithApplicationsRead(bool canReadApplications)
+    {
+        Guid sessionId = await this.Fixture.CreateSessionAsync(await this.CreateUserAsync());
+        string clientId = $"session-apps-{Guid.NewGuid():N}";
+        using HttpClient client = await this.Fixture.CreateAuthenticatedClientAsync(clientId, "fixture-secret",
+            administrativePermissions: canReadApplications ? ["sessions:read", "applications:read"] : ["sessions:read"]);
+        string? displayName = null;
+        await this.Fixture.ExecuteDbContextAsync(async db =>
+        {
+            displayName = db.Applications.Single(app => app.ClientId == clientId).DisplayName;
+            OpenIdentityStack.Domain.Sessions.UserSession? session = await db.UserSessions.FindAsync(new OpenIdentityStack.Domain.Common.SessionId(sessionId));
+            session.ShouldNotBeNull();
+            session.AddClientSession(clientId, new DateTimeProvider()).IsSuccess.ShouldBeTrue();
+            await db.SaveChangesAsync();
+        });
+        JsonNode? result = await client.GetFromJsonAsync<JsonNode>($"/api/admin/sessions/{sessionId}");
+        result.ShouldNotBeNull();
+        result["clientCount"]!.GetValue<int>().ShouldBe(1);
+        (result["applications"] is not null).ShouldBe(canReadApplications);
+        if (canReadApplications)
+        {
+            result["applications"]![clientId]!.GetValue<string>().ShouldBe(displayName);
+        }
+    }
 
     [Fact]
     public async Task GetSession_WithValidId_Returns200Ok()

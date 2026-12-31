@@ -7,12 +7,15 @@
     <a href="@Url.Action("Home")">My Account</a>
     <h1>Verify or change email</h1>
     <p>Your current address stays in use until you verify the new one. Confirmation signs you out on all devices.</p>
-    @if (ViewData["Enabled"] is false) { <p role="alert">Email delivery is paused. Contact support.</p> }
     @if (Model is not null)
     {
-        <p role="status">Verification requested for @Model.Destination. Link expires @DateTimeOffset.FromUnixTimeSeconds(Model.ExpiresAt).ToString("u"). You may resend once per minute.</p>
+        <p role="status">Verification requested for @Model.Destination. Link expires <partial name="_AccountTime" model="DateTimeOffset.FromUnixTimeSeconds(Model.ExpiresAt)" />.</p>
     }
-    @if (ViewData["Fresh"] is true)
+    @if (ViewData["Enabled"] is not true)
+    {
+        <p role="alert">Email delivery is paused. Ask your organization’s administrator when you can request a verification link.</p>
+    }
+    else if (ViewData["Fresh"] is true)
     {
         <form method="post" action="@Url.Action("RequestEmail")">
             @Html.AntiForgeryToken()
@@ -20,6 +23,7 @@
                 <label for="address">New address</label>
                 <input type="email" name="address" id="address" value="@Model?.Destination" maxlength="256" required />
             </div>
+            @if (Model is not null) { <p>You may resend once per minute.</p> }
             <button type="submit" class="btn-primary">Send verification link</button>
         </form>
     }

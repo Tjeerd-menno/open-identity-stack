@@ -1,11 +1,12 @@
 import { Modal } from '@/components/Modal';
+import { useDraftDismissal } from '@/components/useDraftDismissal';
 import { Box, Button, Group, Stack, Text, TextInput, Textarea, ThemeIcon } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useDirectory } from '@/lib/useDirectory';
 import type { RoleListItem } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
 import { IdentityPlaceholder, type Column } from '@/components/DataTable';
@@ -18,17 +19,14 @@ import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { rolesDelete, rolesWrite } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
+import { roleLabel } from '@/lib/roles';
 
 export function RolesPage() {
   const auth = useAuth();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const canWrite = hasPermission(auth.permissions, rolesWrite);
   const canDelete = hasPermission(auth.permissions, rolesDelete);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
-  const changePageSize = (size: number) => { setPageSize(size); setPage(1); };
+  const { search, setSearch, page, setPage, pageSize, changePageSize, focusRowKey, rowLink } = useDirectory();
   const [createOpened, createControls] = useDisclosure(false);
   const [pendingDelete, setPendingDelete] = useState<RoleListItem | null>(null);
 
@@ -86,6 +84,7 @@ export function RolesPage() {
       width: 48,
       render: (role) => (
         <RowMenu
+          label={`Row actions for ${roleLabel(role)}`}
           items={[
             {
               label: 'Delete role',
@@ -102,16 +101,7 @@ export function RolesPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Roles"
-        actions={
-          canWrite ? (
-            <Button leftSection={<Icon name="plus" size={16} />} onClick={createControls.open}>
-              Create role
-            </Button>
-          ) : undefined
-        }
-      />
+      <PageHeader title="Roles" />
 
       <FilterToolbar
         noun="roles"
@@ -121,16 +111,19 @@ export function RolesPage() {
         onRows={changePageSize}
         count={query.data?.totalCount}
       />
+      {canWrite && <Button mb="md" leftSection={<Icon name="plus" size={16} />} onClick={createControls.open}>
+        Create role
+      </Button>}
 
       <PagedTable
         query={query}
         page={page}
         pageSize={pageSize}
         onPageChange={setPage}
-        onPageSizeChange={changePageSize}
         columns={columns}
-        rowLabel={(role) => `Open ${role.displayName}`}
-        onRowClick={(role) => navigate(`/roles/${role.id}`)}
+        rowLabel={(role) => `Open ${roleLabel(role)}`}
+        focusRowKey={focusRowKey}
+        rowLink={rowLink}
         emptyIcon="shield"
         emptyTitle="No roles"
       />
@@ -139,7 +132,7 @@ export function RolesPage() {
       <ConfirmModal
         opened={canDelete && pendingDelete !== null}
         title="Delete role"
-        message={`Delete ${pendingDelete?.displayName ?? 'this role'}? Members lose the permissions it grants.`}
+        message={`Delete ${pendingDelete ? roleLabel(pendingDelete) : 'this role'}? Members lose the permissions it grants.`}
         confirmLabel="Delete role"
         loading={remove.isPending}
         onConfirm={() => pendingDelete && remove.mutate(pendingDelete)}
@@ -176,20 +169,22 @@ function CreateRoleModal({ onClose }: { onClose: () => void }) {
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
 
+  const draft = useDraftDismissal(form.isDirty(), onClose, 'Discard role draft?');
   return (
-    <Modal opened onClose={onClose} title="Create role" centered>
+    <Modal opened {...draft.modal} title="Create role" centered>
       <form onSubmit={form.onSubmit((values) => mutation.mutate(values))}>
         <Stack gap="md">
-          <TextInput label="Role name" placeholder="billing-admin" required {...form.getInputProps('name')} />
+          <TextInput data-autofocus label="Role name" placeholder="billing-admin" required {...form.getInputProps('name')} />
           <TextInput label="Display name" placeholder="Billing admin" required {...form.getInputProps('displayName')} />
           <Textarea label="Description" placeholder="Manages billing applications and credentials." autosize minRows={2} {...form.getInputProps('description')} />
-          <Text c="dimmed" size="xs">Permissions are assigned to the role after creation from the role detail page.</Text>
+          <Text c="dimmed" size="sm">New roles start without permissions. Add permissions in the role details after creation.</Text>
           <Group justify="flex-end" gap="sm" mt="xs">
-            <Button variant="default" onClick={onClose}>Cancel</Button>
+            <Button variant="default" onClick={draft.modal.onClose}>Cancel</Button>
             <Button type="submit" loading={mutation.isPending}>Create role</Button>
           </Group>
         </Stack>
       </form>
+      {draft.confirmation}
     </Modal>
   );
 }

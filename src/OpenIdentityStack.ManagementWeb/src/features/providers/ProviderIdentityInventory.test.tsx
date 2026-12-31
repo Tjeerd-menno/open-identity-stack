@@ -11,8 +11,9 @@ it('shows recovery blockers without claiming password configuration proves safe 
   resetApiMocks();
   mockApi.users.getIdentityMigrationInventory.mockResolvedValue({ items: [{ userId: 'u1', displayName: 'Affected user', status: 'Active', hasPasswordCredential: true, candidateFederationProviderIds: [], migrationBlocked: true, recoveryRequired: false, identities: [{ providerId: 'p1', providerName: 'Provider', subjectId: 'legacy', issuer: null, associationEvidence: 'Unknown', isQuarantined: true }] }], totalCount: 21, page: 1, pageSize: 20 });
   renderManagementWeb(<ProviderIdentityInventory providerId="p1" />, { auth: makeAuth() });
-  expect(await screen.findByText('Migration blocked: independent association evidence required')).toBeInTheDocument();
-  expect(screen.getByText(/configured; access must be tested independently/)).toBeInTheDocument();
+  expect(await screen.findByText('Migration blocked. Verify the identity link independently.')).toBeInTheDocument();
+  expect(screen.getByText(/in a private window. Verify that the same account opens/)).toBeInTheDocument();
+  expect(screen.getByText(/Password configured/)).toBeInTheDocument();
   expect(screen.getByText('Quarantined · Evidence: Unknown')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /trust|approve/i })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Next inventory page' }));
@@ -23,5 +24,6 @@ it('identifies federation-only users requiring recovery before migration', async
   resetApiMocks();
   mockApi.users.getIdentityMigrationInventory.mockResolvedValue({ items: [{ userId: 'u1', displayName: 'Affected user', status: 'Active', hasPasswordCredential: false, candidateFederationProviderIds: [], migrationBlocked: true, recoveryRequired: true, identities: [] }], totalCount: 1, page: 1, pageSize: 20 });
   renderManagementWeb(<ProviderIdentityInventory providerId="p1" />, { auth: makeAuth() });
-  expect(await screen.findByText(/proof-based recovery must be delivered before migration/)).toBeInTheDocument();
+  expect(await screen.findByText(/Verify the user’s identity and provide account recovery before migration/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /inventory page/ })).toBeNull();
 });

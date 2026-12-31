@@ -80,6 +80,7 @@ public sealed class ProviderManagementTests : ManagementWebPageTest
         ILocator row = Page.Locator("tbody tr", new() { Has = Page.GetByText(_providerDisplay) }).First;
         await row.GetByRole(AriaRole.Button, new() { Name = "Row actions" }).ClickAsync();
         await Page.GetByRole(AriaRole.Menuitem, new() { Name = "Disable provider", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Disable provider", Exact = true }).ClickAsync();
 
         ILocator toast = Page.GetByText(new Regex("Provider updated", RegexOptions.IgnoreCase));
         await toast.WaitForAsync();
@@ -91,7 +92,7 @@ public sealed class ProviderManagementTests : ManagementWebPageTest
     {
         await GotoAsync($"/providers/{_providerId}");
         await Page.GetByRole(AriaRole.Tab, new() { Name = "Settings", Exact = true }).ClickAsync();
-        await Page.GetByLabel("Just-in-time provisioning").ClickAsync(new LocatorClickOptions { Force = true });
+        await Page.GetByLabel("Create accounts at first sign-in").ClickAsync(new LocatorClickOptions { Force = true });
 
         ILocator toast = Page.GetByText(new Regex("Provider updated", RegexOptions.IgnoreCase));
         await toast.WaitForAsync();

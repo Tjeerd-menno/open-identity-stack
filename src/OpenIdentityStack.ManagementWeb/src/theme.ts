@@ -1,4 +1,4 @@
-import { Badge, Button, Card, NavLink, Paper, Table, TextInput, createTheme } from '@mantine/core';
+import { Badge, Button, Card, Drawer, Modal, NavLink, Paper, PasswordInput, Table, TextInput, createTheme } from '@mantine/core';
 
 // Mantine's default native system font stack — zero webfont weight, exactly what the
 // OpenIdentityStack design system specifies. Mono is reserved for IDs / scopes / grants.
@@ -9,12 +9,12 @@ const MONO_FONT_STACK =
 
 /**
  * Mantine theme matching the OpenIdentityStack design tokens: blue primary
- * (light shade 6 / dark shade 8), 8px default radius, native system font,
+ * (shade 8), 8px default radius, native system font,
  * 700 headings, flat surfaces, pill badges.
  */
 export const managementTheme = createTheme({
   primaryColor: 'blue',
-  primaryShade: { light: 6, dark: 8 },
+  primaryShade: 8,
   autoContrast: true,
   luminanceThreshold: 0.35,
   fontFamily: SYSTEM_FONT_STACK,
@@ -45,8 +45,11 @@ export const managementTheme = createTheme({
       styles: { section: { '& svg': { display: 'block' } } },
     }),
     Card: Card.extend({ defaultProps: { radius: 'md', withBorder: true, shadow: undefined } }),
+    Modal: Modal.extend({ defaultProps: { closeButtonProps: { 'aria-label': 'Close dialog' } } }),
+    Drawer: Drawer.extend({ defaultProps: { closeButtonProps: { 'aria-label': 'Close panel' } } }),
     NavLink: NavLink.extend({ defaultProps: { variant: 'light' } }),
     Paper: Paper.extend({ defaultProps: { radius: 'md' } }),
+    PasswordInput: PasswordInput.extend({ defaultProps: { visibilityToggleFocusable: true } }),
     Table: Table.extend({ defaultProps: { horizontalSpacing: 'lg', verticalSpacing: 'sm' } }),
     TextInput: TextInput.extend({ defaultProps: { radius: 'md' } }),
   },

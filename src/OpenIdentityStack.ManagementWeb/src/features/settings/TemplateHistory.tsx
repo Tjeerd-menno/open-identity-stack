@@ -31,7 +31,7 @@ function useVersion(kind: Template['draft']['kind'], version?: Version) {
   });
 }
 
-export function TemplateHistory({ template, dirty, onRestore, onClose }: Props) {
+function useComparison({ template, dirty, onRestore }: Props) {
   const { kind, revision } = template.draft;
   const [from, setFrom] = useState<number>();
   const [to, setTo] = useState<number>();
@@ -45,15 +45,20 @@ export function TemplateHistory({ template, dirty, onRestore, onClose }: Props) 
   const later = rows.find(row => row.number === to) ?? current;
   const before = useVersion(kind, earlier);
   const after = useVersion(kind, later);
+  const stale = current && current.revision !== revision;
   const restore = useMutation({
     mutationFn: (source: Version) => api.settings.restoreMailVersion(kind, source.number, revision),
     onSuccess: (saved, source) => onRestore(saved, source.number),
     onError: () => { void versions.refetch(); },
   });
   const error = versions.error ?? before.error ?? after.error ?? restore.error;
-  const stale = current && current.revision !== revision;
-  const ready = earlier && before.data && after.data;
-  const changed = ready && (before.data.subject !== after.data.subject || before.data.body !== after.data.body);
+  const disabled = dirty || stale || versions.isFetching || !!versions.error;
+  return { versions, rows, current, earlier, later, setFrom, setTo, before, after, stale, restore, error, disabled };
+}
+
+export function TemplateHistory(props: Props) {
+  const { dirty, onClose } = props;
+  const { versions, rows, current, earlier, later, setFrom, setTo, before, after, stale, restore, error, disabled } = useComparison(props);
   return <SectionCard title="Version history" description="Restoring publishes a new version and keeps all previous edits.">
     <Stack gap="md">
       <Group justify="space-between">
@@ -89,15 +94,11 @@ export function TemplateHistory({ template, dirty, onRestore, onClose }: Props) 
         {(before.isLoading || after.isLoading) && <SimpleGrid cols={{ base: 1, md: 2 }} aria-busy>
           <FieldPlaceholder height={140} /><FieldPlaceholder height={140} />
         </SimpleGrid>}
-        {ready && <>
-          <Divider />
-          {!changed && <Text size="sm" c="dimmed">Both versions have identical wording.</Text>}
-          <Comparison title="Subject" before={before.data.subject} after={after.data.subject} />
-          <Comparison title="Message body" before={before.data.body} after={after.data.body} />
-          <Divider />
+        {before.data && after.data && <>
+          <VersionComparison before={before.data} after={after.data} />
           <Group justify="space-between">
             <Text size="sm">Restore version {earlier.number} as version {current.number + 1}, replacing the published wording.</Text>
-            <Button loading={restore.isPending} disabled={dirty || stale || versions.isFetching || !!versions.error}
+            <Button loading={restore.isPending} disabled={disabled}
               onClick={() => restore.mutate(earlier)}>Restore version {earlier.number}</Button>
           </Group>
         </>}
@@ -130,9 +131,19 @@ function Passage({ parts, removed }: { parts: Segment[]; removed: boolean }) {
   return <div>
     <Text size="xs" c="dimmed" mb={4}>{removed ? 'Earlier · removals' : 'Later · additions'}</Text>
     <Text component="div" size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-      {parts.map((part, index) => part.changed
-        ? <Tag key={index} style={{ backgroundColor: removed ? 'var(--mantine-color-red-light)' : 'var(--mantine-color-teal-light)' }}>{part.text}</Tag>
+      {parts.map(part => part.changed
+        ? <Tag key={part.start} style={{ backgroundColor: removed ? 'var(--mantine-color-red-light)' : 'var(--mantine-color-teal-light)' }}>{part.text}</Tag>
         : part.text)}
     </Text>
   </div>;
+}
+
+function VersionComparison({ before, after }: { before: Template['defaults']; after: Template['defaults'] }) {
+  return <>
+    <Divider />
+    {before.subject === after.subject && before.body === after.body && <Text size="sm" c="dimmed">Both versions have identical wording.</Text>}
+    <Comparison title="Subject" before={before.subject} after={after.subject} />
+    <Comparison title="Message body" before={before.body} after={after.body} />
+    <Divider />
+  </>;
 }

@@ -6,12 +6,13 @@ import { useState } from 'react';
 import { useParams } from 'react-router';
 import { Icon } from '@/components/Icon';
 import { ConfirmModal } from '@/components/ConfirmModal';
-import { BackLink, DetailHeader, ErrorState, FieldRow, MetaStrip, SectionCard, StatusBadge } from '@/components/primitives';
+import { BackLink, DetailError, DetailHeader, FieldRow, MetaStrip, SectionCard, StatusBadge } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { sessionsRevoke } from '@/lib/generated-permissions';
+import { applicationsRead, sessionsRevoke } from '@/lib/generated-permissions';
 import { hasPermission } from '@/lib/permissions';
 import { formatDateTime, formatRelativeTime } from '@/lib/format';
+import { deriveDevice, revokeMessage, useSessionOwner } from './session-device';
 
 /**
  * Detail view for a single session. Beyond inspecting metadata, it exposes both per-session
@@ -26,6 +27,7 @@ export function SessionDetailPage() {
   const [pendingRevokeAll, setPendingRevokeAll] = useState(false);
 
   const sessionQuery = useQuery({ queryKey: ['session', sessionId], queryFn: () => api.sessions.getSession(sessionId) });
+  const owner = useSessionOwner(sessionQuery.data?.userId);
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['session', sessionId] });
@@ -56,36 +58,44 @@ export function SessionDetailPage() {
     return <DetailPlaceholder title="Session" meta={4} tabs={0} rows={6} />;
   }
   if (sessionQuery.isError || !sessionQuery.data) {
-    return <ErrorState message={getApiErrorMessage(sessionQuery.error)} />;
+    return <DetailError title="Session details" back="Back to sessions" to="/sessions"
+      message={getApiErrorMessage(sessionQuery.error)} onRetry={() => void sessionQuery.refetch()} />;
   }
 
   const session = sessionQuery.data;
+  const applications = hasPermission(auth.permissions, applicationsRead)
+    ? Object.entries(session.applications ?? {}).map(([id, name]) => name && name !== id ? `${name} (${id})` : id).join(', ')
+    : '';
 
   return (
     <div>
       <BackLink label="Back to sessions" to="/sessions" />
       <DetailHeader
         icon="activity"
-        title={session.id}
-        description={`User ${session.userId}`}
+        title={`${deriveDevice(session.userAgent).label} session`}
+        description={owner}
         badge={<StatusBadge status={session.status} />}
         actions={
           canRevoke ? (
             <>
               <Button
                 variant="default"
-                leftSection={<Icon name="users-round" size={16} />}
-                onClick={() => setPendingRevokeAll(true)}
-              >
-                Revoke all user sessions
-              </Button>
-              <Button
-                variant="default"
+                mih={44}
                 leftSection={<Icon name="ban" size={16} />}
                 disabled={session.status !== 'Active'}
                 onClick={() => setPendingRevoke(true)}
               >
                 Revoke session
+              </Button>
+              <Button
+                variant="outline"
+                color="red"
+                ml={{ base: 0, sm: 'sm' }}
+                mih={44}
+                leftSection={<Icon name="users-round" size={16} />}
+                onClick={() => setPendingRevokeAll(true)}
+              >
+                Revoke all user sessions
               </Button>
             </>
           ) : undefined
@@ -94,7 +104,7 @@ export function SessionDetailPage() {
 
       <MetaStrip
         items={[
-          { label: 'Clients', value: session.clientCount },
+          { label: 'Applications', value: session.clientCount },
           { label: 'Last active', value: formatRelativeTime(session.lastActivityAt) },
           { label: 'Expires', value: formatRelativeTime(session.expiresAt) },
         ]}
@@ -102,6 +112,7 @@ export function SessionDetailPage() {
 
       <Stack gap="lg">
         <SectionCard title="Session">
+          <FieldRow label="Applications used in this session" value={applications || (session.clientCount ? 'Names unavailable' : 'None')} />
           <FieldRow label="Session ID" value={session.id} mono />
           <FieldRow label="User ID" value={session.userId} mono />
           <FieldRow label="IP address" value={session.ipAddress} mono />
@@ -116,7 +127,7 @@ export function SessionDetailPage() {
       <ConfirmModal
         opened={pendingRevoke}
         title="Revoke session"
-        message="This signs the session out immediately and forces re-authentication. This cannot be undone."
+        message={revokeMessage(session, owner) + (applications ? ` Applications used in this session include ${applications}.` : '')}
         confirmLabel="Revoke"
         loading={revoke.isPending}
         onConfirm={() => revoke.mutate()}
@@ -125,7 +136,7 @@ export function SessionDetailPage() {
       <ConfirmModal
         opened={pendingRevokeAll}
         title="Revoke all sessions for this user"
-        message="Every active session for this user is signed out immediately, forcing re-authentication on all of their devices."
+        message={`Sign out ${owner} from every active session on all devices? They must sign in again on each device.`}
         confirmLabel="Revoke all"
         loading={revokeAll.isPending}
         onConfirm={() => revokeAll.mutate(session.userId)}

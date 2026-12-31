@@ -19,10 +19,46 @@ beforeEach(() => {
   ]);
 });
 
+it('retains the resource draft until discard is confirmed', async () => {
+  const user = userEvent.setup();
+  renderManagementWeb(<ResourceAccessPanel applicationId="client" clientId="orders-web" canWrite />);
+  await user.click(await screen.findByRole('button', { name: 'Add protected resource' }));
+  const field = screen.getByLabelText(/Permission namespaces/);
+  await user.type(field, 'orders{Enter}billing');
+  await user.keyboard('{Escape}');
+  expect(await screen.findByRole('dialog', { name: 'Discard protected resource draft?' })).toBeVisible();
+  await user.keyboard('{Escape}');
+  expect(field).toHaveValue('orders\nbilling');
+  await user.keyboard('{Escape}');
+  await user.click(await screen.findByRole('button', { name: 'Discard draft' }));
+  expect(screen.queryByRole('dialog', { name: 'Add protected resource' })).toBeNull();
+});
+
+it('preserves the audience, scope and revision when editing a resource mapping', async () => {
+  const user = userEvent.setup();
+  renderManagementWeb(<ResourceAccessPanel applicationId="client" clientId="orders-web" canWrite />);
+  const selector = screen.getByRole('combobox', { name: 'Protected resource' });
+  await waitFor(() => expect(selector).toBeEnabled());
+  await user.click(selector);
+  await user.keyboard('{ArrowDown}{Enter}');
+  await user.click(screen.getByRole('button', { name: 'Edit resource mapping' }));
+  expect(screen.getByLabelText(/Audience URI/)).toHaveAttribute('readonly');
+  expect(screen.getByLabelText(/Resource scope/)).toHaveAttribute('readonly');
+  await user.type(screen.getByLabelText(/Permission namespaces/), '{Enter}billing,orders');
+  await user.click(screen.getByRole('checkbox', { name: 'Enabled' }));
+  await user.click(screen.getByRole('button', { name: 'Save resource' }));
+  await waitFor(() => expect(mockApi.applications.configureProtectedResource).toHaveBeenCalledWith('resource', {
+    displayName: 'Orders API', audience: 'https://orders.example.com', scope: 'orders',
+    permissionNamespaces: ['orders', 'billing'], enabled: false, expectedRevision: 2,
+  }));
+});
+
 it('saves delegated and machine permissions separately with the observed revision', async () => {
   const user = userEvent.setup();
-  mockApi.applications.configureClientResourceGrant.mockResolvedValue({ revision: 4 });
-  renderManagementWeb(<ResourceAccessPanel applicationId="client" canWrite />);
+  mockApi.applications.configureClientResourceGrant.mockResolvedValue({
+    revision: 4, delegatedPermissions: ['orders:invoice:read'], applicationPermissions: ['orders:invoice:write'],
+  });
+  renderManagementWeb(<ResourceAccessPanel applicationId="client" clientId="orders-web" canWrite />);
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Protected resource' })).toBeEnabled());
   await user.click(screen.getByRole('combobox', { name: 'Protected resource' }));
   await user.keyboard('{ArrowDown}{Enter}');
@@ -31,13 +67,36 @@ it('saves delegated and machine permissions separately with the observed revisio
   await waitFor(() => expect(mockApi.applications.configureClientResourceGrant).toHaveBeenCalledWith('client', 'resource', {
     delegatedPermissions: ['orders:invoice:read'], applicationPermissions: ['orders:invoice:write'], expectedRevision: 3,
   }));
+  expect(await screen.findByText('Resource grant saved.')).toBeVisible();
+  await user.clear(screen.getByLabelText('Application permissions'));
+  expect(screen.queryByText('Resource grant saved.')).toBeNull();
+  expect(screen.getByText('Unsaved changes')).toBeVisible();
+});
+
+it('preserves a dirty grant until the operator explicitly discards it', async () => {
+  const user = userEvent.setup();
+  renderManagementWeb(<ResourceAccessPanel applicationId="client" clientId="orders-web" canWrite />);
+  const selector = screen.getByRole('combobox', { name: 'Protected resource' });
+  await waitFor(() => expect(selector).toBeEnabled());
+  await user.click(selector);
+  await user.keyboard('{ArrowDown}{Enter}');
+  await user.clear(screen.getByLabelText('Delegated permission ceiling'));
+  await user.click(selector);
+  await user.click(screen.getByRole('option', { name: /Admin API/ }));
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByLabelText('Delegated permission ceiling')).toHaveValue('');
+  await user.click(selector);
+  await user.click(screen.getByRole('option', { name: /Admin API/ }));
+  await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+  expect(screen.getByText('Administrative access requires its dedicated approval workflow.')).toBeVisible();
+  expect(mockApi.applications.configureClientResourceGrant).not.toHaveBeenCalled();
 });
 
 it('prevents switching resources while a grant save is pending', async () => {
   const user = userEvent.setup();
   let completeSave!: (value: { revision: number }) => void;
   mockApi.applications.configureClientResourceGrant.mockReturnValue(new Promise((resolve) => { completeSave = resolve; }));
-  renderManagementWeb(<ResourceAccessPanel applicationId="client" canWrite />);
+  renderManagementWeb(<ResourceAccessPanel applicationId="client" clientId="orders-web" canWrite />);
   const selector = screen.getByRole('combobox', { name: 'Protected resource' });
   await waitFor(() => expect(selector).toBeEnabled());
   await user.click(selector);
@@ -46,21 +105,24 @@ it('prevents switching resources while a grant save is pending', async () => {
   await user.click(screen.getByRole('button', { name: 'Save resource grant' }));
 
   await waitFor(() => expect(selector).toBeDisabled());
-  completeSave({ revision: 4 });
+  const saved = { revision: 4, delegatedPermissions: ['orders:invoice:read'], applicationPermissions: [] };
+  completeSave(saved);
   await waitFor(() => expect(selector).toBeEnabled());
 });
 
 it('confirms and revokes an existing resource grant at its observed revision', async () => {
   const user = userEvent.setup();
   mockApi.applications.revokeClientResourceGrant.mockResolvedValue(undefined);
-  renderManagementWeb(<ResourceAccessPanel applicationId="client" canWrite />);
+  renderManagementWeb(<ResourceAccessPanel applicationId="client" clientId="orders-web" canWrite />);
   const selector = screen.getByRole('combobox', { name: 'Protected resource' });
   await waitFor(() => expect(selector).toBeEnabled());
   await user.click(selector);
   await user.keyboard('{ArrowDown}{Enter}');
 
   await user.click(screen.getByRole('button', { name: 'Revoke resource grant' }));
-  expect(screen.getByRole('dialog', { name: 'Revoke resource grant' })).toBeInTheDocument();
+  const review = screen.getByRole('dialog', { name: 'Revoke resource grant' });
+  expect(review).toHaveTextContent('Orders API (https://orders.example.com)');
+  expect(review).toHaveTextContent('client orders-web');
   await user.click(screen.getByRole('button', { name: 'Confirm revocation' }));
 
   await waitFor(() => expect(mockApi.applications.revokeClientResourceGrant).toHaveBeenCalledWith('client', 'resource', 3));
@@ -74,7 +136,7 @@ it('disambiguates resources with the same display name by audience and scope', a
     { id: 'orders-read', displayName: 'Orders API', audience: 'https://orders.example.com', scope: 'orders.read', permissionNamespaces: ['orders'], enabled: true, revision: 1, isAdministrative: false },
     { id: 'orders-write', displayName: 'Orders API', audience: 'https://fulfillment.example.com', scope: 'orders.write', permissionNamespaces: ['orders'], enabled: true, revision: 1, isAdministrative: false },
   ]);
-  renderManagementWeb(<ResourceAccessPanel applicationId="client" canWrite />);
+  renderManagementWeb(<ResourceAccessPanel applicationId="client" clientId="orders-web" canWrite />);
   const selector = screen.getByRole('combobox', { name: 'Protected resource' });
   await waitFor(() => expect(selector).toBeEnabled());
 
@@ -94,7 +156,7 @@ it('clears grant editing state while grants for a different application load', a
     const [applicationId, setApplicationId] = useState('client-one');
     return <>
       <button onClick={() => setApplicationId('client-two')}>Switch application</button>
-      <ResourceAccessPanel applicationId={applicationId} canWrite />
+      <ResourceAccessPanel applicationId={applicationId} clientId={applicationId} canWrite />
     </>;
   }
   renderManagementWeb(<SwitchingPanel />);
@@ -121,7 +183,7 @@ it('clears grant editing state while grants for a different application load', a
 
 it('requires the dedicated administrative workflow even for application writers', async () => {
   const user = userEvent.setup();
-  renderManagementWeb(<ResourceAccessPanel applicationId="client" canWrite />);
+  renderManagementWeb(<ResourceAccessPanel applicationId="client" clientId="orders-web" canWrite />);
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Protected resource' })).toBeEnabled());
   await user.click(screen.getByRole('combobox', { name: 'Protected resource' }));
   await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
@@ -130,7 +192,7 @@ it('requires the dedicated administrative workflow even for application writers'
 });
 
 it('hides mutation controls for read-only operators', async () => {
-  renderManagementWeb(<ResourceAccessPanel applicationId="client" canWrite={false} />);
+  renderManagementWeb(<ResourceAccessPanel applicationId="client" clientId="orders-web" canWrite={false} />);
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Protected resource' })).toBeEnabled());
   expect(screen.queryByRole('button', { name: 'Add protected resource' })).not.toBeInTheDocument();
 });

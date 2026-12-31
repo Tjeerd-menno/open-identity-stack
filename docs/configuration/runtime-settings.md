@@ -28,6 +28,14 @@ Use these values to trust specific proxy networks in CIDR format.
 
 Comma-separated list of allowed browser origins for the management web in production. In local development and testing, the API allows dynamic origins for Aspire and test-hosted flows.
 
+## Temporary access
+
+`AccessRequests:RoleDescriptions:<role GUID>`
+
+Set this optional API setting to a short explanation of what the role allows. Anyone eligible to request the role can read this text. Use the role ID in hyphenated GUID format. For example, set `AccessRequests__RoleDescriptions__01791c86-1ff3-4099-9abc-369387163136` to `Review incident reports and coordinate the on-call response.`
+
+When no explanation is configured, the form directs the requester to their administrator. Internal role descriptions stay private. This setting does not affect eligibility or permissions.
+
 ## Certificates and keys
 
 The API and migrator consume certificate and private key file paths for:

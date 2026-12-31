@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using OpenIdentityStack.Api.Common;
+using OpenIdentityStack.Api.Authorization;
 using OpenIdentityStack.Application.ApplicationPermissions;
 using OpenIdentityStack.Application.ApplicationPermissions.Commands;
 using OpenIdentityStack.Api.Admin.Requests.ApplicationPermissions;
@@ -370,6 +371,8 @@ internal static class ApplicationPermissionsApi
 
     private static async Task<IResult> ListApplications(
         [FromServices] IListRegisteredApplicationsQueryHandler handler,
+        [FromServices] AdministrativeRequestAuthorization authorization,
+        ClaimsPrincipal user,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         [FromQuery] string? status = null,
@@ -377,8 +380,11 @@ internal static class ApplicationPermissionsApi
         [FromQuery] string? search = null,
         CancellationToken cancellationToken = default)
     {
+        IReadOnlyList<string> permissions = await authorization.EvaluateAsync(user);
         PagedResult<RegisteredApplicationSummaryDto> result = await handler.HandleAsync(
-            new ListRegisteredApplicationsQuery(page, pageSize, status, owner, search),
+            new ListRegisteredApplicationsQuery(page, pageSize, status, owner, search,
+                IncludeUserNames: permissions.Any(value => Permissions.Matches(value, Permissions.Users.Read)),
+                IncludeGroupNames: permissions.Any(value => Permissions.Matches(value, Permissions.Groups.Read))),
             cancellationToken);
         return TypedResults.Ok(new RegisteredApplicationListResponse(result.Items, result.Page, result.PageSize, result.TotalCount, result.TotalPages));
     }

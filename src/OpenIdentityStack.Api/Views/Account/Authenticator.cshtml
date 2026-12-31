@@ -2,34 +2,56 @@
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["Title"] = "Authenticator";
+    var operation = Model.Enabled ? Context.Request.Query["operation"].ToString() : "enroll";
 }
 <main class="container">
+    <a href="@Url.Action("Home","MyAccount")">My Account</a>
     <h1>Authenticator</h1>
     @if (Model.Enabled)
     {
-        <p>You have @Model.Remaining recovery codes left.</p>
+        <p>You have @Model.Remaining @(Model.Remaining == 1 ? "recovery code" : "recovery codes") left.</p>
     }
     @if (Model.Enabled && !Model.Fresh)
     {
         <p>Sign in again with your passkey or select the authenticator option at sign-in to make changes.</p>
         <a href="@Url.Action("Login", "Account", new { fresh = true, returnUrl = "/Account/Authenticator" })">Confirm your identity</a>
     }
+    else if (operation is not ("enroll" or "codes" or "remove"))
+    {
+        <p>Choose what to change. You’ll review it before continuing.</p>
+        <nav aria-label="Authenticator actions">
+            <a class="btn-secondary btn-external" href="?operation=enroll">Replace authenticator</a>
+            <a class="btn-secondary btn-external" href="?operation=codes">Replace all recovery codes</a>
+            <a class="btn-secondary btn-external" href="?operation=remove">Remove authenticator</a>
+        </nav>
+    }
     else
     {
-        <p>Adding, replacing or removing an authenticator signs you out and invalidates your recovery codes.</p>
+        var (action, effect) = operation switch
+        {
+            "codes" => ("Replace all recovery codes", "Your old recovery codes will stop working immediately. Save the new set before leaving the next page."),
+            "remove" => ("Remove authenticator", "You’ll lose this sign-in method and all recovery codes. You’ll be signed out."),
+            _ when Model.Enabled => ("Replace authenticator", "After you verify the new authenticator, the old one and all recovery codes will stop working. You’ll be signed out."),
+            _ => ("Set up authenticator", "You’ll scan a code and verify it. Sign in again after setup to get recovery codes.")
+        };
+        <h2>@action</h2>
+        <p>@effect</p>
         <form method="post" action="@Url.Action("ManageAuthenticator", "Account")">
             @Html.AntiForgeryToken()
-            <div class="form-group">
-                <label for="password">Current password (skip after a fresh passkey sign-in)</label>
-                <input type="password" id="password" name="password" autocomplete="current-password" />
-            </div>
-            <button type="submit" class="btn-primary" name="operation" value="enroll">@(Model.Enabled ? "Replace authenticator" : "Set up authenticator")</button>
-            @if (Model.Enabled)
+            <input type="hidden" name="operation" value="@operation" />
+            @if (Model.PasswordRequired)
             {
-                <button type="submit" class="btn-secondary" name="operation" value="codes">Replace all recovery codes</button>
-                <button type="submit" class="btn-secondary" name="operation" value="remove">Remove authenticator</button>
+                <div class="form-group">
+                    <label for="password">Current password</label>
+                    <input type="password" id="password" name="password" autocomplete="current-password" required />
+                </div>
             }
+            else
+            {
+                <p>Your recent passkey sign-in confirms your identity.</p>
+            }
+            <button type="submit" class="btn-primary">@action</button>
+            <a class="btn-secondary btn-external" href="@(Model.Enabled ? Url.Action("Authenticator", "Account") : Url.Action("Home", "MyAccount"))">Cancel</a>
         </form>
     }
-    <a href="@Url.Action("Login", "Account")">Back to sign-in</a>
 </main>

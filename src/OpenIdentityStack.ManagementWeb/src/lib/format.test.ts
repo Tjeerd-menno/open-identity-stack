@@ -31,6 +31,12 @@ describe('formatRelativeTime', () => {
 });
 
 describe('formatDateTime', () => {
+  it('identifies deadlines in the same time zone as audit entries', () => {
+    const instant = formatDateTime('2027-01-02T03:04:05+02:00');
+    expect(instant).toBe(formatDateTime('2027-01-02T01:04:05Z'));
+    expect(instant).toMatch(/1:04:05.* UTC$/);
+  });
+
   it('returns an em-dash for empty or invalid values', () => {
     expect(formatDateTime(null)).toBe('—');
     expect(formatDateTime('')).toBe('—');

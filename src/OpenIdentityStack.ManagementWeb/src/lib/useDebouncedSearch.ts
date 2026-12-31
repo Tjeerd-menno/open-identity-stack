@@ -1,5 +1,4 @@
-import { useDebouncedValue } from '@mantine/hooks';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 
 export const SEARCH_DEBOUNCE_MS = 300;
 
@@ -10,28 +9,16 @@ export const SEARCH_DEBOUNCE_MS = 300;
  * (e.g. "Clear all") are still reflected immediately.
  */
 export function useDebouncedSearch(value: string, onChange: (value: string) => void, delay = SEARCH_DEBOUNCE_MS) {
-  const [draft, setDraft] = useState(value);
-  const [debounced] = useDebouncedValue(draft, delay);
-  const emitted = useRef(value);
-  const onChangeRef = useRef(onChange);
+  const [edit, setEdit] = useState<{ base: string; draft: string } | null>(null);
+  if (edit && edit.base !== value) setEdit(null);
+  const draft = edit?.draft ?? value;
+  const publish = useEffectEvent(onChange);
 
   useEffect(() => {
-    onChangeRef.current = onChange;
-  }, [onChange]);
+    if (draft === value) return;
+    const timer = setTimeout(() => publish(draft), delay);
+    return () => clearTimeout(timer);
+  }, [draft, value, delay]);
 
-  useEffect(() => {
-    if (debounced !== emitted.current) {
-      emitted.current = debounced;
-      onChangeRef.current(debounced);
-    }
-  }, [debounced]);
-
-  useEffect(() => {
-    if (value !== emitted.current) {
-      emitted.current = value;
-      setDraft(value);
-    }
-  }, [value]);
-
-  return [draft, setDraft] as const;
+  return [draft, (next: string) => setEdit({ base: value, draft: next })] as const;
 }

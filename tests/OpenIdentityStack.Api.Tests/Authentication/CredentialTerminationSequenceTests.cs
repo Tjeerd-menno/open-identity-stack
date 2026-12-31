@@ -99,6 +99,8 @@ public sealed class CredentialTerminationSequenceTests(AppHostFixture fixture)
             confirmationPage.ShouldContain("name=\"post_logout_redirect_uri\" value=\"" + redirectUri + "\"");
             confirmationPage.ShouldContain("name=\"state\" value=\"protocol-post\"");
             confirmationPage.ShouldContain("name=\"confirm_logout\" value=\"true\"");
+            confirmationPage.ShouldContain("width=device-width");
+            confirmationPage.ShouldContain("href=\"/Account\">Stay signed in");
             confirmationToken = ExtractAntiForgeryToken(confirmationPage);
             using HttpResponseMessage stillActive = await bearer.GetAsync("/connect/userinfo");
             stillActive.StatusCode.ShouldBe(HttpStatusCode.OK);

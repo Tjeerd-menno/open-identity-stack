@@ -355,8 +355,8 @@ internal sealed class BrowserDriver : IAsyncDisposable
             await email.FillAsync(this.options.Username);
             await page.Locator("#Password").FillAsync(this.options.Password);
 
-            ILocator submit = page.Locator("form button[type=submit]");
-            await submit.First.ClickAsync();
+            // The passkey form can appear before the local sign-in form.
+            await page.Locator("form:has(#Email):has(#Password) button[type=submit]").ClickAsync();
 
             // WaitForLoadState(DOMContentLoaded) is useless after a click: the
             // current document already satisfies it, so it returns before the
@@ -385,7 +385,7 @@ internal sealed class BrowserDriver : IAsyncDisposable
         // Clients seeded for certification use implicit consent, so this is
         // normally a no-op — but it costs nothing and makes the runner robust
         // to a client whose ConsentType is changed later.
-        ILocator consent = page.Locator("form button[type=submit]");
+        ILocator consent = page.Locator("button[name=consent_action][value=approve]");
         if (await consent.CountAsync() == 0 || await page.Locator("#Email").CountAsync() > 0)
         {
             return;
@@ -393,7 +393,7 @@ internal sealed class BrowserDriver : IAsyncDisposable
 
         try
         {
-            await consent.First.ClickAsync(new LocatorClickOptions { Timeout = 3000 });
+            await consent.ClickAsync(new LocatorClickOptions { Timeout = 3000 });
             await page.WaitForLoadStateAsync(LoadState.DOMContentLoaded, new PageWaitForLoadStateOptions
             {
                 Timeout = this.options.NavigationTimeoutMs,

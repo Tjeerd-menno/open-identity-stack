@@ -1,10 +1,13 @@
 import { FieldPlaceholder, RowPlaceholders } from '@/components/Loading';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Badge, Button, Divider, Group, Skeleton, Select, SimpleGrid, Stack, Tabs, Text, Textarea, TextInput } from '@mantine/core';
+import { Alert, Badge, Button, Divider, Group, Menu, Skeleton, SimpleGrid, Stack, Tabs, Text, Textarea, TextInput } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { PageHeader, SectionCard } from '@/components/primitives';
+import { ErrorState, PageHeader, SectionCard } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
+import { UnsavedChanges } from '@/components/UnsavedChanges';
+import { ConfirmModal } from '@/components/ConfirmModal';
+import { TestEmailControls } from './TestEmailControls';
 
 // Split TemplateHistory (and templateDiff) into a separate chunk so opening the
 // template editor does not ship the diff engine until Version history is opened.
@@ -29,6 +32,10 @@ export default function MailTemplatesPage() {
   // discarding unsaved edits, re-fetching unchanged previews, or losing in-flight
   // save/test busy state when switching tabs.
   const [draftsByKind, setDraftsByKind] = useState<Partial<Record<Kind, Draft>>>({});
+  const editedKinds = new Set(templates.data?.filter(({ draft }) => {
+    const edited = draftsByKind[draft.kind];
+    return edited && edited.revision === draft.revision && (edited.subject !== draft.subject || edited.body !== draft.body);
+  }).map(({ draft }) => draft.kind));
   const [previewsByKind, setPreviewsByKind] = useState<Partial<Record<Kind, Preview>>>({});
   const [busyByKind, setBusyByKind] = useState<Partial<Record<Kind, 'test' | 'save'>>>({});
   const [feedbackByKind, setFeedbackByKind] = useState<Partial<Record<Kind, { color: string; message: string }>>>({});
@@ -50,6 +57,7 @@ export default function MailTemplatesPage() {
   }, []);
 
   return <Stack gap="lg">
+    {editedKinds.size > 0 && <UnsavedChanges subject="email" />}
     <PageHeader title="Email templates"
       actions={<Group gap="sm">
         <Button component={Link} to="/settings/email" variant="default">Email settings</Button>
@@ -66,11 +74,16 @@ export default function MailTemplatesPage() {
         </Stack>
       </SimpleGrid>
     </Stack>}
-    {templates.error && <Alert color="red">{getApiErrorMessage(templates.error)}</Alert>}
-    {settings.error && <Alert color="red">{getApiErrorMessage(settings.error)}</Alert>}
+    {templates.error && <ErrorState title="Could not load email templates" message={getApiErrorMessage(templates.error)}
+      onRetry={() => void templates.refetch()} />}
+    {settings.error && <ErrorState title="Could not load email settings" message={getApiErrorMessage(settings.error)}
+      onRetry={() => void settings.refetch()} />}
     {templates.data && <Tabs value={active} onChange={value => value && setActive(value)} keepMounted={false}>
       <Tabs.List mb="lg">
-        {templates.data.map(({ draft }) => <Tabs.Tab key={draft.kind} value={draft.kind}>{labels[draft.kind]}</Tabs.Tab>)}
+        {templates.data.map(({ draft: { kind } }) => <Tabs.Tab key={kind} value={kind} mih={44} px="xs" py={4}
+          aria-label={editedKinds.has(kind) ? `${labels[kind]} · Unsaved` : undefined}>
+          {labels[kind]}{editedKinds.has(kind) && <Text component="span" display="block" size="xs" fw={600}>Unsaved</Text>}
+        </Tabs.Tab>)}
       </Tabs.List>
       {templates.data.map(template => {
         const kind = template.draft.kind;
@@ -122,10 +135,12 @@ function Editor({
 }) {
   const cache = useQueryClient();
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   const [recipient, setRecipient] = useState<string | null>(null);
   const subject = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLTextAreaElement>(null);
-  const target = useRef<'subject' | 'body'>('body');
+  const previewArea = useRef<HTMLDivElement>(null);
+  const previewButton = useRef<HTMLButtonElement>(null);
   const previewRef = useRef<Preview | undefined>(preview);
   const recipients = useMemo(() => [...new Set(settings?.administrators ?? [])], [settings?.administrators]);
   const address = recipient && recipients.includes(recipient) ? recipient : recipients[0];
@@ -181,8 +196,7 @@ function Editor({
     onDraftChange(draft.kind, { ...draft, ...changes });
   }
 
-  function insert(field: string) {
-    const name = target.current;
+  function insert(name: 'subject' | 'body', field: string) {
     const input = name === 'body' ? body.current : subject.current;
     if (!input) return;
     const value = draft[name];
@@ -191,6 +205,20 @@ function Editor({
     const token = '{{' + field + '}}';
     edit({ [name]: value.slice(0, start) + token + value.slice(end) });
     requestAnimationFrame(() => { input.focus(); input.setSelectionRange(start + token.length, start + token.length); });
+  }
+
+  function insertMenu(name: 'subject' | 'body') {
+    if (!template.fields.length) return null;
+    return <Menu position="bottom-start" returnFocus={false}>
+      <Menu.Target>
+        <Button variant="light" size="xs" w="fit-content" disabled={!!busy}>Insert field into {name}</Button>
+      </Menu.Target>
+      <Menu.Dropdown>
+        {template.fields.map(field => <Menu.Item key={field} onClick={() => insert(name, field)}>
+          {'{{' + field + '}}'}
+        </Menu.Item>)}
+      </Menu.Dropdown>
+    </Menu>;
   }
 
   function published(saved: Template, restoredFrom?: number) {
@@ -237,18 +265,22 @@ function Editor({
     <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg">
       <SectionCard title={labels[draft.kind]} description={draft.kind === 'submitted' ? 'Sent to each reviewer mailbox.' : 'Sent to the requester after review.'}>
         <Stack>
-          <TextInput label="Subject" ref={subject} value={draft.subject} onFocus={() => { target.current = 'subject'; }}
+          <TextInput label="Subject" ref={subject} value={draft.subject}
             disabled={!!busy} maxLength={200} onChange={e => edit({ subject: e.currentTarget.value })} />
-          <Textarea label="Message body" ref={body} value={draft.body} onFocus={() => { target.current = 'body'; }}
+          {insertMenu('subject')}
+          <Textarea label="Message body" ref={body} value={draft.body}
             autosize minRows={9} maxRows={18} disabled={!!busy} maxLength={8000} onChange={e => edit({ body: e.currentTarget.value })} />
-          <Text size="sm" c="dimmed">Place the cursor in the subject or body, then choose a field to insert.</Text>
-          <Group gap="xs">
-            {template.fields.map(field => <Button variant="light" size="compact-xs" key={field}
-              disabled={!!busy} onClick={() => insert(field)}>{'{{' + field + '}}'}</Button>)}
-          </Group>
+          {insertMenu('body')}
+          <Button ref={previewButton} hiddenFrom="lg" variant="default" mih={44}
+            onClick={() => previewArea.current?.focus()}>Go to preview and test</Button>
           <Divider />
           <Group justify="space-between">
-            <Button variant="subtle" size="xs" disabled={!!busy} onClick={() => edit(template.defaults)}>Restore default</Button>
+            <Button variant="subtle" size="xs" disabled={!!busy}
+              onClick={() => dirty ? setResetOpen(true) : edit(template.defaults)}>Restore default</Button>
+            <ConfirmModal opened={resetOpen} title="Replace your unsaved draft?"
+              message="The default subject and message will replace your edits. The published template will stay the same until you save."
+              confirmLabel="Replace draft" onClose={() => setResetOpen(false)}
+              onConfirm={() => { edit(template.defaults); setResetOpen(false); }} />
             <Group gap="xs">
               <Button variant="default" disabled={!dirty || !!busy} onClick={() => { onFeedbackChange(draft.kind, undefined); onDraftChange(draft.kind, template.draft); }}>Discard edits</Button>
               <Button loading={busy === 'save'} disabled={!dirty || !current?.content || !!busy} onClick={() => void submit('save')}>Save template</Button>
@@ -256,27 +288,16 @@ function Editor({
           </Group>
         </Stack>
       </SectionCard>
-      <Stack>
-        <SectionCard title="Sample preview" description="Example request for 60 minutes. Times are in UTC.">
-          <Stack gap="sm" mih={190}>
-            {dirty && <Badge color="orange">Unsaved draft</Badge>}
-            {!current && <PreviewPlaceholder />}
-            {current?.error && <Alert color="red" title="Check template">{current.error}</Alert>}
-            {current?.content && <>
-              <Text fw={600} style={{ overflowWrap: 'anywhere' }}>{current.content.subject}</Text>
-              <Divider />
-              <Text size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{current.content.body}</Text>
-            </>}
-          </Stack>
-        </SectionCard>
+      <Stack ref={previewArea} tabIndex={-1} role="region" aria-label="Preview and test">
+        <SamplePreview current={current} dirty={dirty} />
         <SectionCard title="Test this draft" description="Send sample data with a [Test] subject prefix without publishing your edits.">
-          {address ? <Group align="end">
-            <Select flex={1} label="Test recipient" data={recipients} value={address} onChange={setRecipient} disabled={!!busy} allowDeselect={false} />
-            <Button variant="light" loading={busy === 'test'} disabled={!current?.content || !!busy}
-              onClick={() => void submit('test')}>Send test email</Button>
-          </Group> : <Text size="sm">Add a reviewer mailbox in <Link to="/settings/email">Email settings</Link> to send a test.</Text>}
+          {address ? <TestEmailControls recipients={recipients} address={address} onChange={setRecipient}
+            sending={busy === 'test'} disabled={!!busy} canSend={!!current?.content} onSend={() => void submit('test')} />
+            : settings && <Text size="sm">Add a reviewer mailbox in <Link to="/settings/email">Email settings</Link> to send a test.</Text>}
         </SectionCard>
         {feedback && <Alert color={feedback.color} role="status">{feedback.message}</Alert>}
+        <Button hiddenFrom="lg" variant="default" mih={44}
+          onClick={() => previewButton.current?.focus()}>Back to editor</Button>
       </Stack>
     </SimpleGrid>
   </Stack>;
@@ -288,4 +309,19 @@ function PreviewPlaceholder() {
     <Divider />
     {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} height={16} width={i === 3 ? '45%' : '95%'} />)}
   </Stack>;
+}
+
+function SamplePreview({ current, dirty }: { current?: Preview; dirty: boolean }) {
+  return <SectionCard title="Sample preview" description="Example request for 60 minutes. Times are in UTC.">
+    <Stack gap="sm" mih={190}>
+      {dirty && <Badge color="orange">Unsaved draft</Badge>}
+      {!current && <PreviewPlaceholder />}
+      {current?.error && <Alert color="red" title="Check template">{current.error}</Alert>}
+      {current?.content && <>
+        <Text fw={600} style={{ overflowWrap: 'anywhere' }}>{current.content.subject}</Text>
+        <Divider />
+        <Text size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{current.content.body}</Text>
+      </>}
+    </Stack>
+  </SectionCard>;
 }

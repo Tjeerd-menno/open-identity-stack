@@ -55,7 +55,7 @@ public sealed class AccessRequestTests(AppHostFixture fixture)
         var admin = new UserId(await fixture.CreateTestUserAsync(reviewer, "Reviewer", password));
         Role elevated = Role.Create($"admin-{Guid.NewGuid():N}", "Admin", null).Value;
         elevated.SetPermissions(["*"]);
-        Role role = Role.Create($"custom-{Guid.NewGuid():N}", "Reports", null).Value;
+        Role role = Role.Create($"custom-{Guid.NewGuid():N}", "Reports", "Internal administration notes").Value;
         role.SetPermissions(["system:metrics"]);
         await fixture.ExecuteDbContextAsync(async db =>
         {
@@ -74,6 +74,22 @@ public sealed class AccessRequestTests(AppHostFixture fixture)
         }));
         signedIn.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         string form = await browser.GetStringAsync(page);
+        string intro = form[..form.IndexOf("id=\"request-access\"", StringComparison.Ordinal)];
+        intro.ShouldContain("Your time starts at approval");
+        intro.ShouldContain("sign in again to use the role");
+        form.ShouldContain("/access-requests.js");
+        form.ShouldContain($"data-name=\"{role.Name}\"");
+        form.ShouldContain("aria-describedby=\"role-name role-purpose\"");
+        form.ShouldContain("Ask your administrator what this role allows");
+        form.ShouldNotContain("Internal administration notes");
+        form.ShouldContain("href=\"/Account\">My Account");
+        form.ShouldContain("<textarea id=\"reason\"");
+        form.ShouldContain("One line, up to 250 characters.");
+        form.IndexOf("id=\"reason-help\"", StringComparison.Ordinal).ShouldBeLessThan(
+            form.IndexOf("<textarea id=\"reason\"", StringComparison.Ordinal));
+        form.ShouldContain("aria-describedby=\"duration-help\"");
+        form.ShouldContain("Show full role names");
+        form.ShouldNotContain("renew access");
         form.ShouldContain(role.Id.Value.ToString());
         form.ShouldNotContain(elevated.Id.Value.ToString());
         var fields = new Dictionary<string, string>
@@ -81,10 +97,23 @@ public sealed class AccessRequestTests(AppHostFixture fixture)
             ["roleId"] = role.Id.Value.ToString(), ["durationMinutes"] = "15", ["justification"] = "   ",
             ["__RequestVerificationToken"] = Token(form), ["userId"] = admin.Value.ToString()
         };
-        (await browser.PostAsync(page, new FormUrlEncodedContent(fields))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using HttpResponseMessage missingReason = await browser.PostAsync(page, new FormUrlEncodedContent(fields));
+        missingReason.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        string retry = await missingReason.Content.ReadAsStringAsync();
+        retry.ShouldContain($"value=\"{role.Id.Value}\" selected");
+        retry.ShouldContain("value=\"15\"");
+        retry.ShouldContain("href=\"#reason\"");
+        retry.ShouldContain("/field-errors.js");
+        retry.ShouldContain("aria-describedby=\"reason-error reason-help\"");
         fields["justification"] = role.Name;
         fields["roleId"] = elevated.Id.Value.ToString();
-        (await browser.PostAsync(page, new FormUrlEncodedContent(fields))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using HttpResponseMessage blocked = await browser.PostAsync(page, new FormUrlEncodedContent(fields));
+        blocked.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        string rejected = await blocked.Content.ReadAsStringAsync();
+        rejected.ShouldNotContain(elevated.Id.Value.ToString());
+        rejected.ShouldContain("href=\"#role\"");
+        rejected.ShouldContain("aria-describedby=\"role-error role-name role-purpose\"");
+        rejected.ShouldContain($">{role.Name}</textarea>");
         await fixture.ExecuteDbContextAsync(async db =>
         {
             (await db.AuditLogEntries.AnyAsync(entry => entry.Action == "AccessRequest.SubmissionBlocked" &&
@@ -111,7 +140,27 @@ public sealed class AccessRequestTests(AppHostFixture fixture)
         client.DefaultRequestHeaders.Add("X-OIS-Administrative-Approval", "acknowledge");
         (await client.PostAsync(path, null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await client.PostAsync(path, null)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        (await browser.GetStringAsync(page)).ShouldContain(decision == "approve" ? "Approved" : "Denied");
+        string history = await browser.GetStringAsync(page);
+        int requests = history.IndexOf("id=\"requests\"", StringComparison.Ordinal);
+        int start = history.IndexOf("<summary>", requests, StringComparison.Ordinal);
+        string summary = history[start..history.IndexOf("</summary>", start, StringComparison.Ordinal)];
+        summary.ShouldContain(decision == "approve" ? "Approved" : "Denied");
+        summary.ShouldContain($"<bdi>Reports ({role.Name})</bdi>");
+        if (decision == "approve")
+        {
+            summary.ShouldContain("Scheduled expiry");
+            string active = history[..history.IndexOf("id=\"request-access\"", StringComparison.Ordinal)];
+            active.ShouldContain($"<bdi>Reports ({role.Name})</bdi>");
+            active.ShouldContain("Expires <time");
+            active.ShouldContain("Sign in again to use this access");
+            active.ShouldContain("/Account/Login?fresh=true", Case.Insensitive);
+            history.ShouldContain("href=\"#requests\"");
+        }
+        else
+        {
+            history.ShouldNotContain("Sign in again to use this access");
+            history.ShouldNotContain("/Account/Login?fresh=true", Case.Insensitive);
+        }
         await fixture.ExecuteDbContextAsync(async db =>
         {
             RoleAccessRequest row = await db.RoleAccessRequests.SingleAsync(item => item.Id == request.Id);
@@ -126,8 +175,17 @@ public sealed class AccessRequestTests(AppHostFixture fixture)
                 (await db.AuditLogEntries.AnyAsync(entry => entry.Action == "User.TemporaryRoleAssigned" &&
                     entry.EntityId == user.Value.ToString() && entry.Details!.Contains(row.Justification))).ShouldBeTrue();
                 (row.GrantedUntil!.Value - row.ReviewedAt!.Value.ToUnixTimeSeconds()).ShouldBeInRange(899L, 900L);
+                db.RoleAssignments.Remove(grant);
+                await db.SaveChangesAsync();
             }
         });
+        if (decision == "approve")
+        {
+            string revoked = await browser.GetStringAsync(page);
+            revoked.ShouldContain("Approved");
+            revoked.ShouldNotContain("Sign in again to use this access");
+            revoked.ShouldNotContain("Your request won’t extend the current grant");
+        }
     }
 
     private static string Token(string html) => WebUtility.HtmlDecode(Regex.Match(html,

@@ -17,7 +17,7 @@ public sealed class ListSessionsQueryHandlerTests
         this.sessionRepository = Substitute.For<ISessionRepository>();
         this.dateTimeProvider = Substitute.For<IDateTimeProvider>();
         this.dateTimeProvider.UtcNow.Returns(this.now);
-        this.handler = new ListSessionsQueryHandler(this.sessionRepository);
+        this.handler = new ListSessionsQueryHandler(this.sessionRepository, Substitute.For<IUserRepository>());
     }
 
     [Fact]

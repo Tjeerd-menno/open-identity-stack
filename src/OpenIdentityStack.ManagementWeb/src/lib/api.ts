@@ -12,7 +12,7 @@ import {
   createSettingsContract,
   createUsersContract,
   formatApiError,
-  type ApiError,
+  type AdminApiClientOptions,
 } from '@openidentitystack/admin-api-client';
 import { getApiBaseUrl } from './runtime-config';
 
@@ -21,9 +21,10 @@ export const getApiErrorMessage = formatApiError;
 
 let accessTokenProvider: (() => Promise<string | null>) | null = null;
 let unauthorizedHandler: (() => void) | null = null;
-let administrativeApprovalHandler: ((error: ApiError) => Promise<boolean>) | null = null;
+type ApprovalHandler = NonNullable<AdminApiClientOptions['onAdministrativeApprovalRequired']>;
+let administrativeApprovalHandler: ApprovalHandler | null = null;
 
-export function setAdministrativeApprovalHandler(handler: ((error: ApiError) => Promise<boolean>) | null): void {
+export function setAdministrativeApprovalHandler(handler: ApprovalHandler | null): void {
   administrativeApprovalHandler = handler;
 }
 
@@ -39,7 +40,7 @@ const client = createAdminApiClient({
   baseUrl: getApiBaseUrl,
   getAccessToken: () => (accessTokenProvider ? accessTokenProvider() : Promise.resolve(null)),
   onUnauthorized: () => unauthorizedHandler?.(),
-  onAdministrativeApprovalRequired: (error) => administrativeApprovalHandler?.(error) ?? Promise.resolve(false),
+  onAdministrativeApprovalRequired: (error, summary) => administrativeApprovalHandler?.(error, summary) ?? Promise.resolve(false),
 });
 
 type DirectoryInventory = {
@@ -66,7 +67,8 @@ export const api = {
     preview: (id: string, localGroupId: string | null) =>
       client.post<MappingPreview>(`/api/admin/provisioning/${id}/preview`, { localGroupId }),
     apply: (id: string, localGroupId: string | null, revision: string) =>
-      client.post<MappingPreview>(`/api/admin/provisioning/${id}/apply`, { localGroupId, revision }),
+      client.post<MappingPreview>(`/api/admin/provisioning/${id}/apply`, { localGroupId, revision }, undefined,
+        { action: 'Apply group mapping', effect: localGroupId ? `Map directory group ${id} to local group ${localGroupId}.` : `Withdraw the mapping for directory group ${id}.` }),
   },
   administrativeAccess: createAdministrativeAccessContract(client),
   users: createUsersContract(client),

@@ -17,7 +17,8 @@ namespace OpenIdentityStack.Api.Authentication;
 
 public sealed record ConnectedIdentity(Guid Provider, string Name, bool Removable, bool Quarantined);
 public sealed record ConnectionPage(ConnectedIdentity[] Items, bool Fresh);
-public sealed record LinkConfirmation(Guid Intent, string Name, string Issuer, string Subject);
+public sealed record LinkConfirmation(Guid Intent, string Name, string Issuer, string Subject,
+    string AccountEmail, string? ProviderEmail = null);
 
 public sealed partial class MyAccountController
 {
@@ -118,7 +119,8 @@ public sealed partial class MyAccountController
         intent.Revision = Guid.NewGuid();
         try { await this.db.SaveChangesAsync(ct); }
         catch (DbUpdateException) { return await this.DeniedAsync(user, "Account.LinkProof"); }
-        return this.View("ConfirmLink", new LinkConfirmation(intent.Revision, provider.DisplayName, issuer, subject));
+        return this.View("ConfirmLink", new LinkConfirmation(intent.Revision, provider.DisplayName, issuer, subject,
+            user.Email, properties.GetString(ExternalIdentityProperties.VerifiedEmail)));
     }
 
     [HttpPost("Connections/Confirm"), EnableRateLimiting("InteractiveLogin")]

@@ -1,11 +1,13 @@
 import { Modal } from '@/components/Modal';
-import { Box, Button, Group, Stack, Text, TextInput, Textarea, ThemeIcon } from '@mantine/core';
+import { useDraftDismissal } from '@/components/useDraftDismissal';
+import { Anchor, Box, Button, Group, Stack, Text, TextInput, Textarea, ThemeIcon } from '@mantine/core';
+import { Link } from 'react-router';
 import { useForm } from '@mantine/form';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useDirectory } from '@/lib/useDirectory';
 import type { GroupListItem } from '@openidentitystack/admin-api-client';
 import { Icon } from '@/components/Icon';
 import { IdentityPlaceholder, type Column } from '@/components/DataTable';
@@ -21,15 +23,12 @@ import { hasPermission } from '@/lib/permissions';
 
 export function GroupsPage() {
   const auth = useAuth();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const canWrite = hasPermission(auth.permissions, groupsWrite);
   // Deletion is authorized with groups:delete, independent of groups:write.
   const canDelete = hasPermission(auth.permissions, groupsDelete);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
-  const changePageSize = (size: number) => { setPageSize(size); setPage(1); };
+  const { search, setSearch, page, setPage, pageSize,
+    changePageSize, focusRowKey, rowLink } = useDirectory();
   const [createOpened, createControls] = useDisclosure(false);
   const [pendingDelete, setPendingDelete] = useState<GroupListItem | null>(null);
 
@@ -70,13 +69,17 @@ export function GroupsPage() {
       key: 'members',
       header: 'Members',
       align: 'right',
-      render: (group) => <Text size="sm">{group.memberCount ?? 0}</Text>,
+      render: (group) => group.memberCount == null
+        ? <Anchor component={Link} {...rowLink(group)} size="sm" py="sm" aria-label={`View members of ${group.name}`}>View members</Anchor>
+        : <Text size="sm">{group.memberCount}</Text>,
     },
     {
       key: 'mappings',
       header: 'Mappings',
       align: 'right',
-      render: (group) => <Text c="dimmed" size="sm">{group.mappingCount ?? 0}</Text>,
+      render: (group) => group.mappingCount == null
+        ? <Anchor component={Link} {...rowLink(group, 'mappings')} size="sm" py="sm" aria-label={`View mappings of ${group.name}`}>View mappings</Anchor>
+        : <Text c="dimmed" size="sm">{group.mappingCount}</Text>,
     },
     {
       key: 'actions',
@@ -85,6 +88,7 @@ export function GroupsPage() {
       width: 48,
       render: (group) => (
         <RowMenu
+          label={`Row actions for ${group.name}`}
           items={[
             { label: 'Delete group', icon: 'trash-2', danger: true, disabled: !canDelete, onClick: () => setPendingDelete(group) },
           ]}
@@ -95,16 +99,7 @@ export function GroupsPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Groups"
-        actions={
-          canWrite ? (
-            <Button leftSection={<Icon name="plus" size={16} />} onClick={createControls.open}>
-              Create group
-            </Button>
-          ) : undefined
-        }
-      />
+      <PageHeader title="Groups" />
 
       <FilterToolbar
         noun="groups"
@@ -114,16 +109,19 @@ export function GroupsPage() {
         onRows={changePageSize}
         count={query.data?.totalCount}
       />
+      {canWrite && <Button mb="md" leftSection={<Icon name="plus" size={16} />} onClick={createControls.open}>
+        Create group
+      </Button>}
 
       <PagedTable
         query={query}
         page={page}
         pageSize={pageSize}
         onPageChange={setPage}
-        onPageSizeChange={changePageSize}
         columns={columns}
         rowLabel={(group) => `Open ${group.name}`}
-        onRowClick={(group) => navigate(`/groups/${group.id}`)}
+        focusRowKey={focusRowKey}
+        rowLink={rowLink}
         emptyIcon="users-round"
         emptyTitle="No groups"
       />
@@ -160,18 +158,20 @@ function CreateGroupModal({ onClose }: { onClose: () => void }) {
     onError: (error) => notifications.show({ message: getApiErrorMessage(error), color: 'red' }),
   });
 
+  const draft = useDraftDismissal(form.isDirty(), onClose, 'Discard group draft?');
   return (
-    <Modal opened onClose={onClose} title="Create group" centered>
+    <Modal opened {...draft.modal} title="Create group" centered>
       <form onSubmit={form.onSubmit((values) => mutation.mutate(values))}>
         <Stack gap="md">
-          <TextInput label="Group name" placeholder="Platform Engineering" required {...form.getInputProps('name')} />
+          <TextInput data-autofocus label="Group name" placeholder="Platform Engineering" required {...form.getInputProps('name')} />
           <Textarea label="Description" placeholder="Engineers who build and operate the platform." autosize minRows={2} {...form.getInputProps('description')} />
           <Group justify="flex-end" gap="sm" mt="xs">
-            <Button variant="default" onClick={onClose}>Cancel</Button>
+            <Button variant="default" onClick={draft.modal.onClose}>Cancel</Button>
             <Button type="submit" loading={mutation.isPending}>Create group</Button>
           </Group>
         </Stack>
       </form>
+      {draft.confirmation}
     </Modal>
   );
 }

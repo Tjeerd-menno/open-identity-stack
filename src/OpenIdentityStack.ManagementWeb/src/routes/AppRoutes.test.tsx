@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { makeAuth, renderManagementWeb } from '@/test/render';
@@ -8,6 +8,9 @@ import { AppRoutes } from './AppRoutes';
 vi.mock('@/lib/api', async () => (await import('@/test/mock-api')).apiWithStringError);
 beforeEach(() => {
   resetApiMocks();
+  mockApi.users.getUserRoles.mockResolvedValue([]);
+  mockApi.users.getAccessRequests.mockResolvedValue([]);
+  mockApi.settings.getIdentityHealth.mockResolvedValue({ checks: [], temporaryRoles: 0 });
   mockApi.users.getUsers.mockResolvedValue(page([]));
   mockApi.applications.getApplications.mockResolvedValue(page([]));
   mockApi.sessions.getSessions.mockResolvedValue(page([]));
@@ -28,6 +31,7 @@ it('saves email recipients without resending the stored password and tests the s
   renderManagementWeb(<AppRoutes />, { auth, initialEntries: ['/settings/email'] });
   expect(await screen.findByLabelText('SMTP password')).toHaveValue('');
   await user.click(screen.getByRole('button', { name: 'Add recipient' }));
+  expect(screen.getByLabelText(/Recipient 2/)).toHaveFocus();
   await user.type(screen.getByLabelText(/Recipient 2/), 'new@example.test');
   await user.click(screen.getByRole('button', { name: 'Remove recipient 1' }));
   expect(screen.getByRole('button', { name: 'Send test email' })).toBeDisabled();
@@ -60,8 +64,50 @@ it('filters history, inspects a delivery error and queues a retry', async () => 
   expect(await screen.findByText(failed.lastError)).toBeInTheDocument();
   expect(screen.getByText('Next automatic retry')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Retry delivery' }));
-  expect(await screen.findByText('No deliveries on this page.')).toBeInTheDocument();
+  expect(await screen.findByText('No failed deliveries.')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Clear filter' }));
+  expect(await screen.findByText('No emails sent yet.')).toBeInTheDocument();
   expect(mockApi.settings.retryMail).toHaveBeenCalledWith('delivery-1', 2);
+});
+
+it('explains unavailable manual retry without hiding the next automatic attempt', async () => {
+  const now = new Date().toISOString();
+  mockApi.settings.getMailHistory.mockResolvedValue({
+    items: [{ id: 'm1', kind: 'Invitation', recipient: 'ada@example.test', status: 'failed',
+      failures: 1, queuedAt: now, lastAttemptAt: now, requestId: null, sentAt: null, nextRetryAt: now,
+      lastError: 'The relay did not respond.', canRetry: false }],
+    total: 1, page: 1, pageSize: 25, enabled: true,
+  });
+  renderManagementWeb(<AppRoutes />, { auth: makeAuth({ permissions: ['system:settings'] }), initialEntries: ['/settings/email/history'] });
+  await userEvent.click(await screen.findByRole('button', { name: /Inspect Invitation/ }));
+  expect(await screen.findByText('Manual retry is unavailable for this delivery.')).toBeVisible();
+  expect(screen.getByText('Next automatic retry')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Check email settings' })).toHaveAttribute('href', '/settings/email');
+  expect(screen.queryByRole('button', { name: 'Retry delivery' })).toBeNull();
+});
+
+it('retains the inspected delivery when refresh moves it and verifies its current status before retry', async () => {
+  const failed = { id: 'm1', kind: 'Invitation', recipient: 'ada@example.test', status: 'failed',
+    failures: 1, queuedAt: new Date().toISOString(), lastAttemptAt: null, requestId: null, sentAt: null,
+    nextRetryAt: null, lastError: null, canRetry: true };
+  const history = { items: [failed], total: 1, page: 1, pageSize: 25, enabled: true };
+  mockApi.settings.getMailHistory.mockResolvedValueOnce(history)
+    .mockResolvedValueOnce({ ...history, items: [] })
+    .mockResolvedValueOnce({ ...history, items: [{ ...failed, canRetry: false }] })
+    .mockResolvedValue({ ...history, items: [{ ...failed, status: 'sent', canRetry: false }] });
+  renderManagementWeb(<AppRoutes />, { auth: makeAuth({ permissions: ['system:settings'] }), initialEntries: ['/settings/email/history'] });
+  const refresh = await screen.findByRole('button', { name: 'Refresh' });
+  await userEvent.click(await screen.findByRole('button', { name: /Inspect Invitation/ }));
+  expect(await screen.findByRole('button', { name: 'Retry delivery' })).toBeEnabled();
+  fireEvent.click(refresh);
+  expect(await screen.findByText('Showing earlier details')).toBeVisible();
+  expect(screen.getByRole('dialog')).toHaveTextContent('m1');
+  expect(screen.queryByRole('button', { name: 'Retry delivery' })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Refresh history' }));
+  expect(await screen.findByText(/No error details.*delivery ID and queued time/)).toBeVisible();
+  fireEvent.click(refresh);
+  expect(await screen.findByText('Delivery changed from failed to sent.')).toBeVisible();
+  expect(mockApi.settings.retryMail).not.toHaveBeenCalled();
 });
 
 it('blocks email history without settings permission', async () => {
@@ -87,7 +133,8 @@ it('previews and tests a draft before saving it', async () => {
   const body = await screen.findByLabelText('Message body');
   await user.clear(body);
   await user.type(body, 'Duration ');
-  await user.click(screen.getByRole('button', { name: '{{duration_minutes}}' }));
+  await user.click(screen.getByRole('button', { name: 'Insert field into body' }));
+  await user.click(await screen.findByRole('menuitem', { name: '{{duration_minutes}}' }));
   expect(await screen.findByText('Duration 60')).toBeInTheDocument();
   const changed = { ...draft, body: 'Duration {{duration_minutes}}' };
   await user.click(screen.getByRole('button', { name: 'Send test email' }));
@@ -182,6 +229,12 @@ it('hides email settings from metrics-only readers', async () => {
   expect(mockApi.settings.getEmailSettings).not.toHaveBeenCalled();
 });
 
+it('moves focus from the sidebar to the destination heading', async () => {
+  renderManagementWeb(<AppRoutes />, { auth: makeAuth(), initialEntries: ['/users'] });
+  await userEvent.click(await screen.findByRole('link', { name: 'Access requests' }));
+  expect(await screen.findByRole('heading', { level: 1, name: 'Access requests' })).toHaveFocus();
+});
+
 it.each(['approve', 'deny'] as const)('can %s a pending request and refresh the queue', async (decision) => {
   const user = userEvent.setup();
   mockApi.users.getAccessRequests.mockResolvedValueOnce([{
@@ -192,15 +245,46 @@ it.each(['approve', 'deny'] as const)('can %s a pending request and refresh the 
   const auth = makeAuth({ permissions: ['users:read', 'roles:read', 'roles:assign'] });
   renderManagementWeb(<AppRoutes />, { auth, initialEntries: ['/access-requests'] });
   expect(await screen.findByText('Incident 421')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: new RegExp(decision, 'i') }));
+  await user.click(screen.getByRole('button', { name: decision === 'approve' ? /^Review approval/ : /^Deny/ }));
   expect(await screen.findByText('No pending requests.')).toBeInTheDocument();
-  expect(mockApi.users.reviewAccessRequest).toHaveBeenCalledWith('request', decision);
+  expect(mockApi.users.reviewAccessRequest).toHaveBeenCalledWith('request', decision,
+    { email: 'user@example.test', roleId: 'ops', role: 'Operations', durationMinutes: 45, justification: 'Incident 421' });
+});
+
+it.each([true, false])('restores focus on return from a requester profile (still pending: %s)', async (pending) => {
+  const user = userEvent.setup();
+  const requester = { id: 'u1', displayName: 'Ada', email: 'ada@example.org', profile: {}, status: 'Active' };
+  const request = { id: 'r1', userId: 'u1', roleId: 'ops', role: 'Operations', email: requester.email, durationMinutes: 45 };
+  mockApi.users.getAccessRequests.mockResolvedValue([request]);
+  mockApi.users.getUser.mockResolvedValue(requester);
+  mockApi.users.getOnboarding.mockResolvedValue({ state: 'Active' });
+  mockApi.users.getUserUpstreamIdentities.mockResolvedValue([]);
+  mockApi.roles.getRole.mockResolvedValue({ permissions: ['groups:read'] });
+  mockApi.roles.getPlatformPermissionCatalog.mockResolvedValue({ items: [] });
+  const auth = makeAuth({ permissions: ['users:read', 'roles:read', 'roles:assign'] });
+  renderManagementWeb(<AppRoutes />, { auth, initialEntries: ['/access-requests'] });
+  await user.click(await screen.findByRole('button', { name: /^Inspect role permissions/ }));
+  expect(await screen.findByText('groups:read')).toBeVisible();
+  await user.click(screen.getByRole('link', { name: requester.email }));
+  const back = await screen.findByRole('link', { name: 'Back to access requests' });
+  if (!pending) mockApi.users.getAccessRequests.mockResolvedValue([]);
+  await user.click(back);
+  if (pending) {
+    expect(await screen.findByText('groups:read')).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('link', { name: requester.email })).toHaveFocus());
+  } else {
+    expect(await screen.findByText('No pending requests.')).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toHaveFocus());
+  }
+  expect(mockApi.users.reviewAccessRequest).not.toHaveBeenCalled();
 });
 
 it('requires all review permissions before loading private requests', async () => {
   const auth = makeAuth({ permissions: ['roles:read', 'roles:assign'] });
   renderManagementWeb(<AppRoutes />, { auth, initialEntries: ['/access-requests'] });
-  expect(await screen.findByText('Access denied')).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Access denied', level: 1 })).toHaveFocus();
+  expect(screen.getByText(/Ask an administrator for/)).toHaveTextContent(/users:read$/);
+  expect(screen.getByText(/Ask an administrator for/)).not.toHaveTextContent('roles:read');
   expect(screen.queryByRole('link', { name: 'Access requests' })).not.toBeInTheDocument();
   expect(mockApi.users.getAccessRequests).not.toHaveBeenCalled();
 });
@@ -213,9 +297,139 @@ it('shows aggregate health to metrics readers and limits remediation links', asy
   });
   renderManagementWeb(<AppRoutes />, { auth: makeAuth({ permissions: ['system:metrics'] }), initialEntries: ['/identity-health'] });
   expect(await screen.findByText('One expires soon.')).toBeInTheDocument();
-  expect(screen.queryByRole('link', { name: 'Review applications' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Browse all applications' })).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Refresh' }));
   expect(mockApi.settings.getIdentityHealth).toHaveBeenCalledTimes(2);
+});
+
+it.each([true, false])('only links to affected health records with the relevant read permissions (%s)', async (allowed) => {
+  const expiresAt = '2030-01-02T00:00:00Z';
+  mockApi.settings.getIdentityHealth.mockResolvedValue({
+    checkedAt: '2030-01-01T00:00:00Z', temporaryRoles: 1,
+    checks: [{ id: 'credentials', title: 'Application credentials', status: 'warning', detail: 'One expires soon.' }],
+    credentialAlerts: [{ applicationId: 'app1', clientId: 'inventory', credentialId: 'credential1', expiresAt }],
+    temporaryGrants: [{ userId: 'u1', roleId: 'r1', role: 'Reviewer', email: 'alex@example.org', expiresAt }],
+  });
+  const permissions = ['system:metrics', 'users:read', ...(allowed ? ['roles:read', 'applications:read'] : [])];
+  renderManagementWeb(<AppRoutes />, { auth: makeAuth({ permissions }), initialEntries: ['/identity-health'] });
+  await screen.findByText('One expires soon.');
+  if (allowed) {
+    await userEvent.click(screen.getByText('Credential alerts (1)'));
+    await userEvent.click(screen.getByText('Temporary grants (1)'));
+    expect(screen.getByRole('link', { name: /inventory/ })).toHaveAttribute('href', '/applications/app1?tab=credentials&credentialId=credential1');
+    expect(screen.getByRole('link', { name: /alex@example.org/ })).toHaveAttribute('href', '/users/u1?tab=roles&roleId=r1&expectedExpiry=2030-01-02T00%3A00%3A00Z');
+  } else {
+    expect(screen.queryByText(/inventory|alex@example.org/)).not.toBeInTheDocument();
+  }
+});
+
+it('opens a filtered credential list across pages and can return to the combined report', async () => {
+  const user = userEvent.setup();
+  mockApi.settings.getIdentityHealth.mockImplementation(async (page, _grantPage, status) => ({
+    checkedAt: '2030-01-01T00:00:00Z', temporaryRoles: 0, credentialCount: 22,
+    expiredCredentialCount: 1, expiringCredentialCount: 21,
+    checks: [{ id: 'credentials', title: 'Application credentials', status: 'warning', detail: 'Rotate credentials.' }],
+    credentialAlerts: [{ applicationId: 'app1', clientId: `${status ?? 'all'}-client-${page}`, credentialId: 'key1',
+      expiresAt: status === 'expiring' ? '2030-01-02T00:00:00Z' : '2029-12-30T00:00:00Z' }],
+  }));
+  renderManagementWeb(<AppRoutes />, { auth: makeAuth(), initialEntries: ['/identity-health'] });
+  await user.click(await screen.findByRole('button', { name: '21 expiring within 30 days' }));
+  expect(await screen.findByRole('link', { name: /expiring-client-1.*Expires/ })).toBeVisible();
+  await user.click(screen.getAllByRole('button', { name: 'Next expiring credentials' })[0]);
+  expect(await screen.findByRole('link', { name: /expiring-client-2/ })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: '1 expired' }));
+  expect(await screen.findByRole('link', { name: /expired-client-1.*Expired/ })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'All credential alerts (22)' }));
+  expect(await screen.findByRole('link', { name: /all-client-1/ })).toBeVisible();
+});
+
+it('pages health credentials and grants independently and adapts to a smaller report', async () => {
+  const user = userEvent.setup();
+  const expiresAt = '2030-01-02T00:00:00Z';
+  let count = 21;
+  mockApi.settings.getIdentityHealth.mockImplementation(async (credentialPage, grantPage) => ({
+    checkedAt: '2030-01-01T00:00:00Z', temporaryRoles: count, credentialCount: count,
+    checks: [{ id: 'credentials', title: 'Application credentials', status: 'warning', detail: 'Expiring soon.' }],
+    credentialAlerts: [{ applicationId: 'app1', clientId: `client-${credentialPage}`, credentialId: 'credential1', expiresAt }],
+    temporaryGrants: [{ userId: 'u1', roleId: 'r1', role: 'Reviewer', email: `user-${grantPage}@example.org`, expiresAt }],
+  }));
+  const permissions = ['system:metrics', 'users:read', 'roles:read', 'applications:read'];
+  renderManagementWeb(<AppRoutes />, { auth: makeAuth({ permissions }), initialEntries: ['/identity-health'] });
+  const credentials = await screen.findByText('Credential alerts (21)');
+  expect(credentials.closest('details')).not.toHaveAttribute('open');
+  await user.click(credentials);
+  await user.click(screen.getByText('Temporary grants (21)'));
+  const next = screen.getAllByRole('button', { name: 'Next credential alerts' });
+  expect(next).toHaveLength(2);
+  await user.click(next[1]);
+  await screen.findByText(/client-2/);
+  expect(credentials).toHaveFocus();
+  expect(screen.getByText('user-1@example.org')).toBeInTheDocument();
+  expect(screen.getByText('21–21 of 21')).toBeInTheDocument();
+  await user.click(screen.getAllByRole('button', { name: 'Next temporary grants' })[0]);
+  await screen.findByText('user-2@example.org');
+  expect(screen.getAllByRole('button', { name: 'Next temporary grants' })[0]).toBeDisabled();
+  await user.click(screen.getAllByRole('button', { name: 'Previous credential alerts' })[0]);
+  await screen.findByText(/client-1/);
+  expect(mockApi.settings.getIdentityHealth).toHaveBeenLastCalledWith(1, 2, undefined);
+  count = 1;
+  await user.click(screen.getByRole('button', { name: 'Refresh' }));
+  await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Next temporary grants' })).toHaveLength(0));
+});
+
+it.each([true, false])('opens the exact credential and returns to the same health alert (still listed: %s)', async (listed) => {
+  const user = userEvent.setup();
+  const expiresAt = '2030-01-02T00:00:00Z';
+  const credentialId = 'alert-12345678';
+  mockApi.settings.getIdentityHealth.mockImplementation(async credentialPage => ({
+    checkedAt: '2030-01-01T00:00:00Z', temporaryRoles: 0, credentialCount: 21, checks: [],
+    credentialAlerts: [{ applicationId: 'app1', clientId: `client-${credentialPage}`, credentialId, expiresAt }],
+  }));
+  mockApi.applications.getApplication.mockResolvedValue({
+    id: 'app1', clientId: 'client-2', displayName: 'Inventory', profile: 'Web', clientType: 'Confidential',
+    status: 'Active', allowedGrantTypes: ['authorization_code'], allowedScopes: [], redirectUris: [], postLogoutRedirectUris: [],
+  });
+  const credential = { type: 'ClientSecret', createdAt: '2021-01-01', expiresAt };
+  mockApi.applications.listApplicationCredentials.mockResolvedValue([
+    { ...credential, id: 'other-12345678', description: 'Other key' },
+    ...(listed ? [{ ...credential, id: credentialId, description: 'Selected key' }] : []),
+  ]);
+  const auth = makeAuth({ permissions: ['system:metrics', 'applications:read'] });
+  renderManagementWeb(<AppRoutes />, { auth, initialEntries: ['/identity-health'] });
+  await user.click(await screen.findByText('Credential alerts (21)'));
+  await user.click(screen.getAllByRole('button', { name: 'Next credential alerts' })[0]);
+  await user.click(await screen.findByRole('link', { name: /client-2/ }));
+  if (listed) {
+    const target = await screen.findByRole('row', { name: /Selected key/ });
+    expect(target).toHaveFocus();
+    expect(target).toHaveAttribute('aria-current', 'true');
+    expect(target).toHaveTextContent('Health alert');
+  } else {
+    expect(await screen.findByText('Credential no longer listed')).toBeVisible();
+    expect(screen.queryByText('Health alert')).toBeNull();
+  }
+  expect(screen.queryByRole('button', { name: /Revoke/ })).toBeNull();
+  await user.click(screen.getByRole('link', { name: 'Back to health report' }));
+  await waitFor(() => expect(screen.getByRole('link', { name: /client-2/ })).toHaveFocus());
+  expect(screen.getByText('21–21 of 21')).toBeVisible();
+});
+
+it('returns from a temporary grant to its health link', async () => {
+  const user = userEvent.setup();
+  const email = 'alex@example.org';
+  mockApi.settings.getIdentityHealth.mockResolvedValue({
+    checkedAt: '2030-01-01T00:00:00Z', temporaryRoles: 1, checks: [],
+    temporaryGrants: [{ userId: 'u1', roleId: 'r1', role: 'Reviewer', email, expiresAt: '2030-01-02T00:00:00Z' }],
+  });
+  mockApi.users.getUser.mockResolvedValue({ id: 'u1', displayName: 'Alex', email, profile: {}, status: 'Active' });
+  mockApi.users.getOnboarding.mockResolvedValue({ state: 'Active' });
+  mockApi.users.getUserUpstreamIdentities.mockResolvedValue([]);
+  const auth = makeAuth({ permissions: ['system:metrics', 'users:read', 'roles:read'] });
+  renderManagementWeb(<AppRoutes />, { auth, initialEntries: ['/identity-health'] });
+  await user.click(await screen.findByText('Temporary grants (1)'));
+  await user.click(screen.getByRole('link', { name: /alex@example\.org.*Reviewer/ }));
+  await user.click(await screen.findByRole('link', { name: 'Back to health report' }));
+  await waitFor(() => expect(screen.getByRole('link', { name: /alex@example\.org.*Reviewer/ })).toHaveFocus());
 });
 
 it('does not request identity health without metrics access', async () => {

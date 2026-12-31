@@ -12,7 +12,7 @@ export function ProviderIdentityInventory({ providerId }: { providerId: string }
     queryFn: () => api.users.getIdentityMigrationInventory({ providerId, page, pageSize: 20 }),
   });
   return (
-    <SectionCard title="Identity migration inventory" description="Quarantined links are retained and cannot sign in. A configured password or another provider is only a candidate for independently tested access; it does not prove account control.">
+    <SectionCard title="Identity migration inventory" description="Quarantined links cannot sign in. Before migration, ask the user to sign in with a password or another provider in a private window. Verify that the same account opens.">
       {inventory.isPending ? <Stack aria-busy>
         <Skeleton height={20} width={125} />
         <Stack gap={4}><Skeleton height={22} width={160} /><Skeleton height={18} width="60%" /><Skeleton height={18} width="85%" /></Stack>
@@ -24,20 +24,20 @@ export function ProviderIdentityInventory({ providerId }: { providerId: string }
               <Link to={`/users/${user.userId}`}>{user.displayName}</Link>
               <Text size="xs">User status: {user.status}</Text>
               <Text size="sm" c={user.migrationBlocked ? 'red' : 'dimmed'}>
-                {user.migrationBlocked ? 'Migration blocked: independent association evidence required' : 'No quarantined association'}
+                {user.migrationBlocked ? 'Migration blocked. Verify the identity link independently.' : 'No quarantined association'}
               </Text>
-              {user.recoveryRequired && <Text size="sm" c="red">No independent login candidate: proof-based recovery must be delivered before migration.</Text>}
-              <Text size="xs">Password credential: {user.hasPasswordCredential ? 'configured; access must be tested independently' : 'none'} · Proven federation candidates: {user.candidateFederationProviderIds.length}</Text>
+              {user.recoveryRequired && <Text size="sm" c="red">Verify the user’s identity and provide account recovery before migration.</Text>}
+              <Text size="sm">{user.hasPasswordCredential ? 'Password configured' : 'No password'} · Providers to test ({user.candidateFederationProviderIds.length})</Text>
               {user.identities.filter((identity) => identity.providerId === providerId).map((identity) => (
                 <Text key={identity.subjectId} size="xs">{identity.isQuarantined ? 'Quarantined' : 'Association evidence recorded'} · Evidence: {identity.associationEvidence}</Text>
               ))}
             </Stack>
           ))}
-          <Group>
+          {(page > 1 || inventory.data.totalCount > 20) && <Group>
             <Button variant="default" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous inventory page</Button>
             <Text size="sm">Page {page}</Text>
             <Button variant="default" disabled={page * 20 >= inventory.data.totalCount} onClick={() => setPage(page + 1)}>Next inventory page</Button>
-          </Group>
+          </Group>}
         </Stack>
       )}
     </SectionCard>

@@ -71,6 +71,19 @@ public sealed class AuditEntriesEndpointWorkflowTests(AppHostFixture fixture) : 
     }
 
     [Fact]
+    public async Task ListAuditActions_ReturnsDistinctRecordedKeys()
+    {
+        string action = $"Example.{Guid.NewGuid():N}";
+        await this.SeedAuditEntryAsync("admin", action, "Application", "one", DateTimeOffset.UtcNow, null, null, null);
+        await this.SeedAuditEntryAsync("admin", action, "Application", "two", DateTimeOffset.UtcNow, null, null, null);
+
+        using HttpResponseMessage response = await this.SendRequestAsync(HttpMethod.Get, "/api/admin/audit-entries/actions");
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        string[] actions = (await response.Content.ReadFromJsonAsync<string[]>())!;
+        actions.Count(key => key == action).ShouldBe(1);
+    }
+
+    [Fact]
     public async Task ListAuditEntries_WithoutAuth_Returns401Unauthorized()
     {
         using HttpClient anonymous = this.Fixture.CreateClient();
@@ -86,8 +99,10 @@ public sealed class AuditEntriesEndpointWorkflowTests(AppHostFixture fixture) : 
         const string clientSecret = "test-secret-123";
         using HttpClient limited = await this.Fixture.CreateAuthenticatedClientAsync(clientId, clientSecret, administrativePermissions: ["users:read"]);
         using HttpResponseMessage response = await limited.GetAsync("/api/admin/audit-entries");
+        using HttpResponseMessage actions = await limited.GetAsync("/api/admin/audit-entries/actions");
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        actions.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
     private async Task<Guid> SeedAuditEntryAsync(

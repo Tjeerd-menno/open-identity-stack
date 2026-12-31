@@ -52,32 +52,35 @@ public sealed class AdministrativeAccessManagementTests(ManagementWebAppHostFixt
         await Page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Resource grant saved." }).WaitForAsync();
         await ScreenshotAsync("resource-access");
 
-        await Page.GetByRole(AriaRole.Tab, new() { Name = "Administrative access", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Tab, new() { Name = "Admin API permissions", Exact = true }).ClickAsync();
         await Page.GetByText("Not approved", new() { Exact = true }).WaitForAsync();
         await Page.GetByLabel("Machine permission ceiling", new() { Exact = true }).FillAsync("users:read");
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Save administrative access", Exact = true }).ClickAsync();
-        ILocator approval = Page.GetByRole(AriaRole.Dialog, new() { Name = "Approve administrative operation" });
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Request administrative approval", Exact = true }).ClickAsync();
+        ILocator approval = Page.GetByRole(AriaRole.Dialog, new() { Name = "Approve administrative access", Exact = true });
         await approval.WaitForAsync();
-        (await approval.GetByRole(AriaRole.Button, new() { Name = "Approve operation", Exact = true }).IsDisabledAsync()).ShouldBeTrue();
+        await approval.GetByText("Machine permissions · users:read").WaitForAsync();
+        (await approval.GetByRole(AriaRole.Button, new() { Name = "Approve administrative access", Exact = true }).IsDisabledAsync()).ShouldBeTrue();
         await ScreenshotAsync("administrative-approval");
         await approval.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true }).ClickAsync();
         JsonNode cancelled = await ApiGetAsync($"/api/admin/applications/{clientId}/administrative-access");
         cancelled["approved"]!.GetValue<bool>().ShouldBeFalse();
 
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Save administrative access", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Request administrative approval", Exact = true }).ClickAsync();
         ILocator acknowledgement = approval.GetByRole(AriaRole.Checkbox, new() { Name = "I acknowledge the effects of this operation.", Exact = true });
         await acknowledgement.ClickAsync();
         (await acknowledgement.IsCheckedAsync()).ShouldBeTrue();
-        await approval.GetByRole(AriaRole.Button, new() { Name = "Approve operation", Exact = true }).ClickAsync();
+        await approval.GetByRole(AriaRole.Button, new() { Name = "Approve administrative access", Exact = true }).ClickAsync();
         await Page.GetByText("Approved", new() { Exact = true }).WaitForAsync();
+        await Page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Machine added · users:read" }).WaitForAsync();
         JsonNode approved = await ApiGetAsync($"/api/admin/applications/{clientId}/administrative-access");
         approved["delegatedPermissions"]!.AsArray().ShouldBeEmpty();
         approved["applicationPermissions"]!.AsArray().Select(item => item!.GetValue<string>()).ShouldBe(["users:read"]);
         await ScreenshotAsync("administrative-approved");
 
         await Page.GetByLabel("Machine permission ceiling", new() { Exact = true }).FillAsync("");
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Save administrative access", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Withdraw administrative access", Exact = true }).ClickAsync();
         await Page.GetByText("Not approved", new() { Exact = true }).WaitForAsync();
+        await Page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Machine removed · users:read" }).WaitForAsync();
         await Assertions.Expect(approval).ToHaveCountAsync(0);
         JsonNode withdrawn = await ApiGetAsync($"/api/admin/applications/{clientId}/administrative-access");
         withdrawn["approved"]!.GetValue<bool>().ShouldBeFalse();

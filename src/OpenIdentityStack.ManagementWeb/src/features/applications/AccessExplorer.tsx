@@ -1,8 +1,8 @@
 import { RowPlaceholders } from '@/components/Loading';
 import { Modal } from '@/components/Modal';
 import { ActionRow } from '@/components/DataTable';
-import { Alert, Button, Group, Select, SimpleGrid, Stack, Table, Text, TextInput } from '@mantine/core';
-import { useDebouncedValue } from '@mantine/hooks';
+import { Alert, Button, Group, Select, Stack, Table, Text, TextInput } from '@mantine/core';
+import { useAccessPicker } from './use-access-picker';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import type { AccessExplanation } from '@openidentitystack/admin-api-client';
@@ -11,37 +11,53 @@ import { api, getApiErrorMessage } from '@/lib/api';
 import styles from './AccessExplorer.module.css';
 import { WhatIfPanel } from './WhatIfPanel';
 
-export function AccessExplorer({ applicationId }: { applicationId: string }) {
-  const [search, setSearch] = useState('');
-  const [term] = useDebouncedValue(search.trim(), 250);
-  const [userId, setUserId] = useState<string | null>(null);
-  const [resourceId, setResourceId] = useState<string | null>(null);
+function useExplorerUsers(enabled: boolean) {
+  const { term, searching, id, input } = useAccessPicker();
   const users = useQuery({
     queryKey: ['explorer-users', term],
     queryFn: () => api.users.getUsers({ page: 1, pageSize: 25, search: term || undefined }),
+    enabled,
   });
+  return {
+    selectedUser: users.data?.items.find(user => user.id === id),
+    error: users.error,
+    input: {
+      ...input,
+      nothingFoundMessage: users.isPending || searching ? 'Searching…' : 'No users found',
+      data: searching ? [] : (users.data?.items ?? []).map(user => ({ value: user.id, label: `${user.displayName} — ${user.email}` })),
+      description: (users.data?.totalCount ?? 0) > 25 ? 'Showing 25 results. Narrow your search to see others.' : undefined,
+    },
+  };
+}
+
+export function AccessExplorer({ applicationId, canWrite, onOpenResources }: {
+  applicationId: string;
+  canWrite: boolean;
+  onOpenResources: () => void;
+}) {
+  const [resourceId, setResourceId] = useState<string | null>(null);
   const resources = useQuery({
     queryKey: ['protected-resources'],
     queryFn: () => api.applications.listProtectedResources(),
   });
-  const error = users.error ?? resources.error;
-  const selectedUser = users.data?.items.find((user) => user.id === userId);
+  const { selectedUser, error, input } = useExplorerUsers(!!resources.data?.length);
+  if (resources.isPending) return <RowPlaceholders rows={2} columns={1} />;
+  if (resources.isError) return <Alert color="red">{getApiErrorMessage(resources.error)}</Alert>;
+  if (!resources.data.length) return <SectionCard title="No protected resources yet">
+    <Text size="sm" mb="md">Inspecting access requires a protected resource. {canWrite
+      ? 'Add one in Resource access to check a user’s permissions.'
+      : 'Ask an application administrator to add one in Resource access.'}</Text>
+    <Button variant="light" onClick={onOpenResources}>Open Resource access</Button>
+  </SectionCard>;
   return <SectionCard title="Access Explorer">
     <Stack>
       <Text size="sm">Check permissions for a new delegated token requesting only the selected resource. This does not issue a token or check an existing session.</Text>
-      <SimpleGrid cols={{ base: 1, sm: 2 }}>
-        <TextInput label="Find a user" placeholder="Search by name or email" value={search}
-          onChange={(event) => { setSearch(event.currentTarget.value); setUserId(null); }} />
-        <Select label="User" placeholder="Choose a user" value={userId} onChange={setUserId}
-          disabled={users.isPending || term !== search.trim()} nothingFoundMessage="No users found"
-          data={(users.data?.items ?? []).map((user) => ({ value: user.id, label: `${user.displayName} — ${user.email}` }))}
-          description={(users.data?.totalCount ?? 0) > 25 ? 'Showing 25 results. Narrow your search to see others.' : undefined} />
-      </SimpleGrid>
+      <Select label="User" placeholder="Search by name or email" {...input} />
       <Select label="Protected resource" searchable placeholder="Choose a resource" value={resourceId} onChange={setResourceId}
-        disabled={resources.isPending} nothingFoundMessage="No resources found"
-        data={(resources.data ?? []).map((resource) => ({ value: resource.id, label: `${resource.displayName} — ${resource.scope} — ${resource.audience}` }))} />
+        nothingFoundMessage="No resources found"
+        data={resources.data.map((resource) => ({ value: resource.id, label: `${resource.displayName} — ${resource.scope} — ${resource.audience}` }))} />
       {error && <Alert color="red">{getApiErrorMessage(error)}</Alert>}
-      {!error && selectedUser && resourceId && <Explanation key={`${userId}/${resourceId}`} applicationId={applicationId}
+      {!error && selectedUser && resourceId && <Explanation key={`${selectedUser.id}/${resourceId}`} applicationId={applicationId}
         userId={selectedUser.id} userName={selectedUser.displayName || selectedUser.email} resourceId={resourceId} />}
     </Stack>
   </SectionCard>;
