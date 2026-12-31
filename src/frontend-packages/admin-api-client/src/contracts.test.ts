@@ -287,6 +287,9 @@ describe('Admin API domain contracts', () => {
     await expect(contract.getUserUpstreamIdentities('user-1')).resolves.toEqual([{ providerId: 'provider-2', subject: 'sub-2' }]);
     expect(contract).not.toHaveProperty('linkUserUpstreamIdentity');
     await contract.unlinkUserUpstreamIdentity('user-1', 'provider-1');
+    await contract.updateInvitation('user-1', 'cancel');
+    await contract.updateInvitation('user-1', 'resend');
+    await contract.requirePasswordChange('user-1');
 
     expectCalls(client.get, [
       ['/api/admin/users', { search: 'ada' }],
@@ -307,6 +310,12 @@ describe('Admin API domain contracts', () => {
         { action: 'Assign permanent role', effect: expect.stringMatching(/role-1.*user-1.*no expiry/) }],
       ['/api/admin/users/user-1/roles/role-2/temporary', { durationMinutes: 30, reason: 'Coverage' }, undefined,
         { action: 'Grant temporary access', effect: expect.stringMatching(/Reviewer.*role-2.*Ada.*ada@example.com.*user-1.*expires 30 minutes/) }],
+      ['/api/admin/users/user-1/invitations/cancel', undefined, undefined,
+        { action: 'Cancel invitation', effect: expect.stringContaining('user-1') }],
+      ['/api/admin/users/user-1/invitations/resend', undefined, undefined,
+        { action: 'Resend invitation', effect: expect.stringContaining('user-1') }],
+      ['/api/admin/users/user-1/require-password-change', undefined, undefined,
+        { action: 'Require password change', effect: expect.stringContaining('user-1') }],
     ]);
     expectCalls(client.put, [['/api/admin/users/user-1', { displayName: 'Ada Lovelace' }]]);
     expectCalls(client.delete, [

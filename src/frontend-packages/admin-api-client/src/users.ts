@@ -207,8 +207,12 @@ export function createUsersContract(client: AdminApiClient): UsersContract {
   return {
     inviteUser: (data) => client.post<OnboardingStatus>('/api/admin/users/invitations', data),
     getOnboarding: (id) => client.get<OnboardingStatus>(`/api/admin/users/${id}/onboarding`),
-    updateInvitation: (id, operation) => client.post<void>(`/api/admin/users/${id}/invitations/${operation}`),
-    requirePasswordChange: (id) => client.post<void>(`/api/admin/users/${id}/require-password-change`),
+    updateInvitation: (id, operation) => client.post<void>(`/api/admin/users/${id}/invitations/${operation}`, undefined, undefined,
+      operation === 'cancel'
+        ? { action: 'Cancel invitation', effect: `Withdraw the pending invitation for user ${id}. Their invitation link will stop working.` }
+        : { action: 'Resend invitation', effect: `Send a new invitation email to user ${id}.` }),
+    requirePasswordChange: (id) => client.post<void>(`/api/admin/users/${id}/require-password-change`, undefined, undefined,
+      { action: 'Require password change', effect: `Sign user ${id} out of all sessions and require a new password at their next sign-in.` }),
     getUsers: (params?: UserListParams) => client.get<PaginatedResponse<UserListItem>>('/api/admin/users', params),
     getUser: (userId) => client.get<User>(`/api/admin/users/${userId}`),
     createUser: (data) => client.post<User>('/api/admin/users', data),
