@@ -14,6 +14,14 @@ internal sealed class MailTemplateRenderException : Exception;
 
 internal static partial class MailTemplates
 {
+    internal static MailContent Health(HealthFinding finding, string notice, string reviewUrl)
+    {
+        var link = new Uri(new Uri(reviewUrl), "/identity-health");
+        string state = notice == "recovered" ? "recovered" : $"{finding.Severity} ({notice})";
+        return new($"Identity health · {finding.Category} {state}",
+            $"Review this finding in Identity Health Center at {link}\n\nReference {finding.Id}");
+    }
+
     private const string summary = "Submitted: {{submitted_at}}\nRequested duration: {{duration_minutes}} minutes";
     private const string footer = "\n\nView your requests: {{account_url}}\n\nReference: {{request_id}}";
     internal static readonly Dictionary<string, MailContent> Defaults = new(StringComparer.Ordinal)

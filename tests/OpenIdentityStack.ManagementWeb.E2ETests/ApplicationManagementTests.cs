@@ -1,6 +1,13 @@
 using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
 using Microsoft.Playwright;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using OpenIdentityStack.Infrastructure.Identity;
+using OpenIdentityStack.Infrastructure.Persistence;
+using SharedKernel;
 using OpenIdentityStack.ManagementWeb.E2ETests.Fixtures;
 
 namespace OpenIdentityStack.ManagementWeb.E2ETests;
@@ -49,6 +56,71 @@ public sealed class ApplicationManagementTests : ManagementWebPageTest
             requireConsent = false,
         });
         return Guid.Parse(app["id"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task OperatorCanAcknowledgeAndResolveHealthAlert()
+    {
+        const string address = "health@example.test";
+        var sender = new HealthSink();
+        var protection = new EphemeralDataProtectionProvider();
+        IOptions<AccessMailOptions> options = Options.Create(new AccessMailOptions
+        {
+            Enabled = true, Administrators = [address], ReviewUrl = "https://admin.example.test/access-requests"
+        });
+        await using ServiceProvider services = new ServiceCollection().BuildServiceProvider();
+        var worker = new AccessMailWorker(services.GetRequiredService<IServiceScopeFactory>(), options, sender,
+            NullLogger<AccessMailWorker>.Instance, protection);
+        async Task Evaluate()
+        {
+            await using OpenIdentityStackDbContext db = await Fixture.OpenStoreAsync();
+            var mail = new AccessMailSettings(db, options, protection, sender);
+            await new HealthFindings(db, new DateTimeProvider(), mail).CredentialsAsync(default);
+            await worker.ProcessAsync(db, default);
+        }
+        await using OpenIdentityStackDbContext store = await Fixture.OpenStoreAsync();
+        var route = new HealthSubscription
+        {
+            Categories = ["credentials"], Severities = ["warning", "critical"], Recipients = [address], Recovery = true
+        };
+        store.HealthSubscriptions.Add(route);
+        await store.SaveChangesAsync();
+        try
+        {
+            JsonNode credential = await ApiPostAsync($"/api/admin/applications/{_appId}/credentials/client-secrets",
+                new { expiresAt = DateTimeOffset.UtcNow.AddDays(12), revokeExisting = false });
+            string id = credential["credentialId"]!.GetValue<string>();
+            await Evaluate();
+            await GotoAsync("/identity-health");
+            await Page.GetByRole(AriaRole.Button, new() { Name = $"Acknowledge {_appId}/{id}" }).ClickAsync();
+            await Page.GetByText("Acknowledged · warning").First.WaitForAsync();
+            await Page.GetByRole(AriaRole.Link, new() { Name = "Open application credential" }).First.ClickAsync();
+            await Page.WaitForURLAsync($"**/applications/{_appId}?tab=credentials&credentialId={id}");
+            await ApiPostAsync($"/api/admin/applications/{_appId}/credentials/client-secrets",
+                new { description = "Replacement", revokeExisting = true });
+            await Evaluate();
+            await GotoAsync("/identity-health");
+            await Page.GetByLabel("Finding status").SelectOptionAsync("Resolved");
+            await Page.GetByText("Delivery recovered · sent · 0 failures").First.WaitForAsync();
+            (await Page.GetByText(id, new() { Exact = false }).First.IsVisibleAsync()).ShouldBeTrue();
+            sender.Subjects.ShouldContain("Identity health · credentials warning (14d)");
+            sender.Subjects.ShouldContain("Identity health · credentials recovered");
+        }
+        finally
+        {
+            store.HealthSubscriptions.Remove(route);
+            await store.SaveChangesAsync();
+        }
+    }
+
+    private sealed class HealthSink : IAccessMailSender
+    {
+        internal List<string> Subjects { get; } = [];
+        public Task SendAsync(AccessMailOptions options, string recipient, string subject, string body, CancellationToken ct)
+        {
+            Subjects.Add(subject);
+            return Task.CompletedTask;
+        }
     }
 
     [Fact]

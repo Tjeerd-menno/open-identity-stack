@@ -23,6 +23,34 @@ export type SetLocalFallbackRequest = {
   enabled: boolean;
 };
 
+export type HealthFinding = {
+  id: string;
+  category: string;
+  target: string;
+  severity: string;
+  threshold: string;
+  firstSeen: string;
+  lastSeen: string;
+  acknowledgedAt: string | null;
+  acknowledgedThreshold: string | null;
+  resolvedAt: string | null;
+  unknown: boolean;
+};
+
+export type HealthHistory = {
+  observations: { category: string; unknown: boolean; lastSuccess: string | null; attemptedAt: string }[];
+  findings: HealthFinding[];
+  deliveries: { findingId: string; status: string; notice: string; failures: number }[];
+};
+
+export type HealthPreferences = {
+  revision: string;
+  categories: string[];
+  severities: string[];
+  recipients: string[];
+  recovery: boolean;
+};
+
 export type IdentityHealthReport = {
   checkedAt: string;
   credentialCount: number;
@@ -77,6 +105,10 @@ export type MailVersionInfo = {
 };
 
 export type SettingsContract = {
+  getHealthAlerts: () => Promise<HealthHistory>;
+  acknowledgeHealthAlert: (id: string) => Promise<void>;
+  getHealthNotifications: () => Promise<HealthPreferences>;
+  saveHealthNotifications: (input: HealthPreferences) => Promise<HealthPreferences>;
   getMailVersions: (kind: MailDraft['kind']) => Promise<MailVersionInfo[]>;
   getMailVersion: (kind: MailDraft['kind'], number: number) => Promise<MailDraft>;
   restoreMailVersion: (kind: MailDraft['kind'], number: number, currentRevision: string) => Promise<MailTemplateView>;
@@ -97,7 +129,15 @@ export type SettingsContract = {
 };
 
 export function createSettingsContract(client: AdminApiClient): SettingsContract {
+  const alerts = '/api/admin/identity-health/alerts';
   return {
+    getHealthAlerts: () => client.get<HealthHistory>(alerts),
+    acknowledgeHealthAlert: id => client.post<void>(`${alerts}/${id}/acknowledge`),
+    getHealthNotifications: () => client.get<HealthPreferences>(`${alerts}/notifications`),
+    saveHealthNotifications: input => client.put<HealthPreferences>(`${alerts}/notifications`, input, {
+      action: 'Save health notifications',
+      effect: `Send selected health notices to ${input.recipients.length} email administrators. Recovery notices will be ${input.recovery ? 'enabled' : 'disabled'}.`,
+    }),
     getMailHistory: (status, page) => client.get<MailHistory>('/api/admin/email-settings/deliveries', { status, page }),
     retryMail: (id, failures) => client.post<void>(`/api/admin/email-settings/deliveries/${id}/retry`, { failures }, undefined,
       { action: 'Retry delivery', effect: `Queue another attempt to deliver email ${id} to its original recipient.` }),

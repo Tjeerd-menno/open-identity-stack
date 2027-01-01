@@ -15,7 +15,8 @@ using static OpenIdentityStack.Api.Provisioning.ScimProtocol;
 
 namespace OpenIdentityStack.Api.Provisioning;
 
-internal sealed record DirectorySource(string Id, Guid? ApplicationId = null, Guid? ProviderId = null, string? Issuer = null, string? GroupClaim = null)
+internal sealed record DirectorySource(string Id, Guid? ApplicationId = null, Guid? ProviderId = null, string? Issuer = null,
+    string? GroupClaim = null, int? ExpectedIntervalMinutes = null)
 {
     internal static DirectorySource[] Read(IConfiguration configuration)
     {
@@ -24,6 +25,7 @@ internal sealed record DirectorySource(string Id, Guid? ApplicationId = null, Gu
         {
             if (string.IsNullOrWhiteSpace(source.Id) || source.Id.Length > 64 || source.Id.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_'))
                 || sources.Count(x => x.Id == source.Id) != 1
+                || source.ExpectedIntervalMinutes is <= 0 or > 525600
                 || source.ApplicationId is not null && (source.GroupClaim is not null || sources.Count(x => x.ApplicationId == source.ApplicationId) != 1)
                 || source.ApplicationId is null && (source.ProviderId is null || string.IsNullOrWhiteSpace(source.GroupClaim)
                     || sources.Count(x => x.ApplicationId is null && x.ProviderId == source.ProviderId) != 1)

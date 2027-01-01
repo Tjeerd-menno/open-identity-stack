@@ -1,6 +1,7 @@
 import type { IdentityHealthReport } from '@openidentitystack/admin-api-client';
 import { Alert, Badge, Button, Group, Skeleton, Stack, Text } from '@mantine/core';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import HealthAlerts from './HealthAlerts';
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { PageHeader, SectionCard } from '@/components/primitives';
@@ -62,6 +63,7 @@ function HealthDetails({ label, count, page, onChange, pending, children, open, 
 }
 
 export default function IdentityHealthPage() {
+  const queries = useQueryClient();
   const { permissions } = useAuth();
   const {
     credentialPage, setCredentialPage, credentialStatus, setCredentialStatus, grantPage, setGrantPage,
@@ -89,11 +91,15 @@ export default function IdentityHealthPage() {
   }
   return <Stack gap="lg">
     <PageHeader title="Identity Health Center"
-      actions={<Button ref={refresh} variant="default" loading={isFetching} onClick={() => void refetch()}>Refresh</Button>} />
+      actions={<Button ref={refresh} variant="default" loading={isFetching} onClick={() => {
+        void refetch();
+        void queries.invalidateQueries({ queryKey: ['health-alerts'] });
+      }}>Refresh</Button>} />
     {error && <Alert color="red" title={data ? 'Refresh failed. Showing the last report.' : 'Health report unavailable'}>
       {getApiErrorMessage(error)}
     </Alert>}
     {!data && isFetching && <LoadingChecks />}
+    <HealthAlerts />
     {data && <>
       <IdentityChecks data={data} isPlaceholderData={isPlaceholderData} showAlerts={showAlerts}
         canReviewCredentials={!!alerts} hasCredentialList={!!listedAlerts} />
