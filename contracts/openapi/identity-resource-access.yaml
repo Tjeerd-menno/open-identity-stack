@@ -8,6 +8,52 @@ servers:
 security:
   - bearerAuth: []
 paths:
+  /resources/{resourceId}/effective-access:
+    get:
+      operationId: ListEffectiveAccess
+      description: List eligibility for a concrete permission in a new token. Omit applicationId to inspect all applications.
+      x-required-permissions: ['applications:read', 'users:read', 'roles:read', 'groups:read', 'application-permissions:read']
+      parameters:
+        - { name: resourceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: permission, in: query, required: true, schema: { type: string, maxLength: 255 } }
+        - { name: applicationId, in: query, schema: { type: string, format: uuid } }
+        - { name: principalType, in: query, schema: { type: string, enum: [user, machine] } }
+        - { name: source, in: query, schema: { type: string, enum: [direct, manual, scim, oidc, application] } }
+        - { name: expiry, in: query, schema: { type: string, enum: [temporary, permanent] } }
+        - { name: revision, in: query, required: false, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000000, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      responses:
+        '200':
+          description: Each principal appears once per application, with all contributing paths.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EffectiveAccessReport' }
+        '400': { description: Invalid permission, filter or pagination. }
+        '403': { description: Missing one or more read permissions. }
+        '409': { description: The selection changed. Refresh the inventory. }
+  /resources/{resourceId}/effective-access/export:
+    post:
+      operationId: ExportEffectiveAccess
+      description: Recheck the filter and revision, audit the export and return every matching principal in one report.
+      x-required-permissions: ['applications:read', 'users:read', 'roles:read', 'groups:read', 'application-permissions:read']
+      parameters:
+        - { name: resourceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: permission, in: query, required: true, schema: { type: string, maxLength: 255 } }
+        - { name: applicationId, in: query, schema: { type: string, format: uuid } }
+        - { name: principalType, in: query, schema: { type: string, enum: [user, machine] } }
+        - { name: source, in: query, schema: { type: string, enum: [direct, manual, scim, oidc, application] } }
+        - { name: expiry, in: query, schema: { type: string, enum: [temporary, permanent] } }
+        - { name: revision, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Each principal appears once per application, with all contributing paths.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EffectiveAccessReport' }
+        '400': { description: Invalid permission, filter or pagination. }
+        '403': { description: Missing one or more read permissions. }
+        '409': { description: The selection changed. Refresh the inventory. }
   /{id}/resources/{resourceId}/access-preview:
     get:
       operationId: PreviewDelegatedAccess
@@ -199,6 +245,43 @@ components:
               detail: { type: string }
               code: { type: string }
   schemas:
+    EffectiveAccessReport:
+      type: object
+      required: [resourceId, permission, evaluatedAt, revision, totalCount, items]
+      properties:
+        resourceId: { type: string, format: uuid }
+        permission: { type: string }
+        evaluatedAt: { type: string, format: date-time }
+        revision: { type: string }
+        blocker: { type: [string, 'null'] }
+        totalCount: { type: integer }
+        items:
+          type: array
+          items:
+            type: object
+            required: [applicationId, clientId, grantId, principalType, principalId, displayName, paths]
+            properties:
+              applicationId: { type: string, format: uuid }
+              clientId: { type: string }
+              grantId: { type: string, format: uuid }
+              principalType: { type: string, enum: [user, machine] }
+              principalId: { type: string, format: uuid }
+              displayName: { type: string }
+              paths:
+                type: array
+                items:
+                  type: object
+                  required: [source]
+                  properties:
+                    source: { type: string, enum: [direct, manual, scim, oidc, application] }
+                    roleId: { type: [string, 'null'], format: uuid }
+                    role: { type: [string, 'null'] }
+                    groupId: { type: [string, 'null'], format: uuid }
+                    group: { type: [string, 'null'] }
+                    mappingId: { type: [string, 'null'], format: uuid }
+                    directory: { type: [string, 'null'] }
+                    directoryGroupId: { type: [string, 'null'], format: uuid }
+                    expiresAt: { type: [string, 'null'], format: date-time }
     ResourceConfiguration:
       type: object
       required: [audience, scope, displayName, permissionNamespaces]

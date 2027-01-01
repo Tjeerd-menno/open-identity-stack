@@ -20,9 +20,15 @@ internal static class ResourceAccessApi
                     extensions: new Dictionary<string, object?> { ["code"] = "Conflict.ResourceAccess.Conflict" });
             }
         });
-        RouteGroupBuilder explorer = group.MapGroup("{id:guid}/resources/{resourceId:guid}")
+        RouteGroupBuilder access = group.MapGroup(string.Empty)
             .RequireAuthorization(Permissions.Applications.Read, Permissions.Users.Read, Permissions.Roles.Read,
                 Permissions.Groups.Read, Permissions.ApplicationPermissions.Read);
+        RouteGroupBuilder inventory = access.MapGroup("resources/{resourceId:guid}/effective-access");
+        inventory.MapGet("", EffectiveAccessApi.ListAsync)
+            .Produces<EffectiveAccessReport>().ProducesProblem(400).ProducesProblem(409).WithName("ListEffectiveAccess");
+        inventory.MapPost("export", EffectiveAccessApi.ExportAsync)
+            .Produces<EffectiveAccessReport>().ProducesProblem(400).ProducesProblem(409).WithName("ExportEffectiveAccess");
+        RouteGroupBuilder explorer = access.MapGroup("{id:guid}/resources/{resourceId:guid}");
         explorer.MapGet("access-preview", async (Guid id, Guid resourceId, [FromQuery] Guid userId,
             [FromQuery] string change, [FromQuery] Guid targetId, AccessPreviewService service, HttpResponse response, CancellationToken ct) =>
         {

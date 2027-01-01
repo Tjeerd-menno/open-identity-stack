@@ -67,6 +67,39 @@ public sealed class ApplicationManagementTests : ManagementWebPageTest
     }
 
     [Fact]
+    public async Task OperatorCanInspectAndExportEffectiveAccess()
+    {
+        await GotoAsync($"/applications/{_appId}?tab=effective");
+        await Page.GetByRole(AriaRole.Combobox, new() { Name = "Protected resource" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Option, new() { NameRegex = new Regex("ois[.]admin") }).ClickAsync();
+        await Page.GetByLabel("Permission key").FillAsync("users:read");
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Find access" }).ClickAsync();
+        await ExpectTextAsync("No active application grant");
+        await Page.GetByLabel("Application scope").SelectOptionAsync(new SelectOptionValue { Label = "All applications" });
+        await Page.GetByLabel("Principal type").SelectOptionAsync("user");
+        ILocator details = Page.GetByRole(AriaRole.Button, new() { Name = "View paths for E2E Admin via management-web-client" });
+        await details.PressAsync("Enter");
+        await Page.GetByRole(AriaRole.Dialog).WaitForAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(details).ToBeFocusedAsync();
+        IDownload download = await Page.RunAndWaitForDownloadAsync(() =>
+            Page.GetByRole(AriaRole.Button, new() { Name = "Export CSV" }).ClickAsync());
+        using StreamReader reader = new(await download.CreateReadStreamAsync());
+        string csv = await reader.ReadToEndAsync();
+        csv.ShouldContain("management-web-client");
+        csv.ShouldContain("users:read");
+        csv.ShouldNotContain(_appId.ToString());
+        await GotoAsync($"/applications/{_appId}?tab=resources");
+        await Page.GetByRole(AriaRole.Combobox, new() { Name = "Protected resource" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Option, new() { NameRegex = new Regex("ois[.]admin") }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "View effective access across applications" }).ClickAsync();
+        await Assertions.Expect(Page.GetByLabel("Application scope")).ToHaveValueAsync("");
+        await Page.GetByLabel("Permission key").FillAsync("users:read");
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Find access" }).ClickAsync();
+        await details.WaitForAsync();
+    }
+
+    [Fact]
     public async Task OperatorCanRegisterAnApplication()
     {
         string display = $"Northwind Service {Unique}";

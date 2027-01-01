@@ -196,6 +196,7 @@ app.UseAuthentication();
 app.Use(AssistedRecovery.AuditDenialsAsync);
 app.Use(OnboardingEndpoints.AuditDeniedAsync);
 app.Use(ProvisioningApi.AuditManagementDenialAsync);
+app.Use(EffectiveAccessApi.AuditExportDenialAsync);
 app.UseAuthorization();
 app.UseMiddleware<AdministrativeApprovalOutcomeMiddleware>();
 

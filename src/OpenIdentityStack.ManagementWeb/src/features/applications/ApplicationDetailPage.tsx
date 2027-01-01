@@ -32,6 +32,7 @@ import { BackLink, DetailError, DetailHeader, ErrorState, FieldRow, SectionCard,
 // Non-default tabs and modals are split into separate chunks so initial detail loads stay lean.
 const EditOAuthModal = lazy(() => import('./EditOAuthModal').then((m) => ({ default: m.EditOAuthModal })));
 const AccessExplorer = lazy(() => import('./AccessExplorer').then((m) => ({ default: m.AccessExplorer })));
+const EffectiveAccess = lazy(() => import('./EffectiveAccess'));
 const ResourceAccessPanel = lazy(() => import('./ResourceAccessPanel').then((m) => ({ default: m.ResourceAccessPanel })));
 const AdministrativeAccessPanel = lazy(() =>
   import('./AdministrativeAccessPanel').then((m) => ({ default: m.AdministrativeAccessPanel }))
@@ -249,7 +250,7 @@ function ApplicationDetailTabs({
   const access = [
     { value: 'resources', label: 'Resource access' },
     { value: 'administrative-access', label: 'Admin API permissions' },
-    ...(canExplore ? [{ value: 'explorer', label: 'Inspect access' }] : []),
+    ...(canExplore ? [{ value: 'explorer', label: 'Inspect access' }, { value: 'effective', label: 'Effective access' }] : []),
   ];
   const sections = [{ group: 'Client setup', items: setup }, { group: 'Access', items: access }];
   const tabs = [...setup, ...access];
@@ -258,6 +259,7 @@ function ApplicationDetailTabs({
   const changeTab = (next: string | null) => {
     if (next && !visited.has(next)) setVisited(new Set(visited).add(next));
     const updated = new URLSearchParams(params);
+    if (next !== 'effective') updated.delete('resource');
     if (next && next !== 'config') updated.set('tab', next);
     else updated.delete('tab');
     setParams(updated, { replace: true, state });
@@ -289,9 +291,16 @@ function ApplicationDetailTabs({
       </Tabs.Panel>)}
       <Tabs.Panel value="resources" keepMounted={visited.has('resources')}>
         <Suspense fallback={<RowPlaceholders rows={4} columns={2} height={36} />}>
-          <ResourceAccessPanel applicationId={applicationId} clientId={app.clientId} canWrite={canWrite} />
+          <ResourceAccessPanel applicationId={applicationId} clientId={app.clientId} canWrite={canWrite}
+            onExplore={canExplore ? resource => setParams({ tab: 'effective', resource }, { state }) : undefined} />
         </Suspense>
       </Tabs.Panel>
+      {canExplore && <Tabs.Panel value="effective">
+        <Suspense fallback={<RowPlaceholders rows={3} columns={1} />}>
+          <EffectiveAccess key={applicationId + params.get('resource')} applicationId={applicationId}
+            clientId={app.clientId} initialResource={params.get('resource')} />
+        </Suspense>
+      </Tabs.Panel>}
       {canExplore && (
         <Tabs.Panel value="explorer">
           <Suspense fallback={<RowPlaceholders rows={4} columns={2} height={36} />}>

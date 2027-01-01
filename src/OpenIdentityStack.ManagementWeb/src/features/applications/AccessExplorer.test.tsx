@@ -326,6 +326,15 @@ it('keeps setup and access in one keyboard sequence', async () => {
   expect(screen.getByLabelText('Application section')).toHaveValue('resources');
 });
 
+it.each(['users:read', 'roles:read', 'groups:read', 'application-permissions:read'])('blocks the effective access route without %s', async missing => {
+  const permissions = ['applications:read', 'users:read', 'roles:read', 'groups:read', 'application-permissions:read'].filter(p => p !== missing);
+  renderManagementWeb(<ApplicationDetailPage />, { auth: makeAuth({ permissions }), initialEntries: ['/?tab=effective'] });
+  await screen.findByRole('tab', { name: 'Resource access' });
+  expect(screen.getByLabelText('Application section')).toHaveValue('config');
+  expect(screen.queryByRole('tab', { name: 'Effective access' })).toBeNull();
+  expect(mockApi.applications.listEffectiveAccess).not.toHaveBeenCalled();
+});
+
 it('keeps the explorer and user lookup hidden with only application read access', async () => {
   renderManagementWeb(<ApplicationDetailPage />, {
     auth: makeAuth({ permissions: ['applications:read'] }), initialEntries: ['/?tab=explorer'],

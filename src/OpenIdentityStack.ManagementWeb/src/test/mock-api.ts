@@ -36,6 +36,8 @@ export const mockApi = {
     unlinkUserUpstreamIdentity: vi.fn(),
   },
   applications: {
+    listEffectiveAccess: vi.fn(),
+    exportEffectiveAccess: vi.fn(),
     previewDelegatedAccess: vi.fn(),
     explainDelegatedAccess: vi.fn(),
     listProtectedResources: vi.fn().mockResolvedValue([]),
