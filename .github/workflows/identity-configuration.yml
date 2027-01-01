@@ -37,6 +37,16 @@ jobs:
       - run: dotnet tool install OpenIdentityStack.Configuration.Cli --version 1.0.0 --source ./artifacts/tools --tool-path ./artifacts/installed
       - shell: pwsh
         run: ./scripts/ci/test-configuration-tool.ps1
+      - name: Show the intentional permission expansion
+        shell: pwsh
+        run: |
+          $report = Get-Content -Raw artifacts/authorization-report.json | ConvertFrom-Json
+          "### Authorization regression example" >> $env:GITHUB_STEP_SUMMARY
+          foreach ($case in $report.cases) {
+            foreach ($check in $case.assertions | Where-Object { $_.actual -ne $_.expected }) {
+              "- $($case.name) — $($check.permission) expected $($check.expected), actual $($check.actual)" >> $env:GITHUB_STEP_SUMMARY
+            }
+          }
       - run: dotnet build tests/OpenIdentityStack.Configuration.Tests
       - run: dotnet tests/OpenIdentityStack.Configuration.Tests/bin/Debug/net11.0/OpenIdentityStack.Configuration.Tests.dll
 
@@ -52,5 +62,5 @@ jobs:
         with:
           dotnet-version: "11.0.x"
       - run: dotnet build tests/OpenIdentityStack.Api.Tests
-      - name: Deploy twice, compare independent exports, detect drift and reconcile
-        run: dotnet tests/OpenIdentityStack.Api.Tests/bin/Debug/net11.0/OpenIdentityStack.Api.Tests.dll -class OpenIdentityStack.Api.Tests.Admin.ConfigurationDeploymentTests -showLiveOutput
+      - name: Compare delegated and machine tokens with predictions and reconcile drift
+        run: dotnet tests/OpenIdentityStack.Api.Tests/bin/Debug/net11.0/OpenIdentityStack.Api.Tests.dll -class OpenIdentityStack.Api.Tests.Admin.ConfigurationDeploymentTests

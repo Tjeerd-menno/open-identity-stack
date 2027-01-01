@@ -1,0 +1,11 @@
+apiVersion: openidentitystack.io/v1
+roles:
+  - name: orders-reader
+    permissions: ["orders:order:read", "orders:order:process"]
+grants:
+  - clientId: orders-spa
+    scope: orders.api
+    delegatedPermissions: ["orders:order:read", "orders:order:process"]
+  - clientId: orders-worker
+    scope: orders.api
+    applicationPermissions: ["orders:order:process", "orders:order:read"]

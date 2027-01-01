@@ -6,6 +6,7 @@ internal static class Program
 {
     private const string help = """
         ois config validate <manifest.yaml|json> [--json]
+        ois config test <manifest> --tests <cases.yaml|json> [--overlay <file>] [--json]
         ois config export --issuer <https-url> --token-env <name>
         ois config diff <manifest> --issuer <https-url> --token-env <name> [--json]
         ois config plan <manifest> --issuer <https-url> --token-env <name> --out <plan.json> [--owner-group <guid>] [--json]
@@ -13,7 +14,7 @@ internal static class Program
 
         Use --overlay <file> with validate, diff, plan or apply. Use --include-metadata with export for groups and providers.
         Only apply can write. Supply a target-local owner group when creating namespaces.
-        Exit codes: 0 success, 1 failure, 2 differences (diff only).
+        Exit codes: 0 success, 1 error, 2 differences (diff) or failed assertions (test).
         """;
 
     public static async Task<int> Main(string[] args)
@@ -36,7 +37,13 @@ internal static class Program
 
             Options options = Parse(args);
             Manifest? desired = options.Operation == "export" ? null
-                : await Document.ReadAsync(args[2], options.Overlay, cancellationToken);
+                : await Document.ReadAsync(args[2], options.Overlay, cancellationToken, forTests: options.Operation == "test");
+            if (options.Operation == "test")
+            {
+                string file = options.Tests!;
+                var suite = AuthorizationSuite.Parse(await File.ReadAllTextAsync(file, cancellationToken), Document.Yaml(file), desired!);
+                return AuthorizationReport.Evaluate(desired!, suite).Write(output, options.Json);
+            }
             if (options.Operation == "validate")
             {
                 output.WriteLine(options.Json ? Document.Json(desired) : "Valid openidentitystack.io/v1 manifest.");
@@ -54,18 +61,19 @@ internal static class Program
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException
             or System.Text.Json.JsonException or OperationCanceledException or ArgumentException or FormatException or InvalidOperationException)
         {
-            error.WriteLine("Command failed. Check files, issuer, credentials and response format. Replan before retrying.");
+            error.WriteLine(args is ["config", "test", ..] ? "Cannot read or evaluate the manifest and test files."
+                : "Command failed. Check files, issuer, credentials and response format. Replan before retrying.");
         }
         return 1;
     }
 
     private sealed record Options(string Operation, bool Json, string? Issuer, string? TokenEnv, string? PlanPath,
-        Guid? OwnerGroup, bool ConfirmReductions, string? Overlay, bool IncludeMetadata);
+        Guid? OwnerGroup, bool ConfirmReductions, string? Overlay, bool IncludeMetadata, string? Tests);
 
     private static Options Parse(string[] args)
     {
         var invalid = new ConfigurationException("Invalid arguments. Run ois config --help.");
-        if (args.Length < 2 || args[0] != "config" || args[1] is not ("validate" or "export" or "diff" or "plan" or "apply"))
+        if (args.Length < 2 || args[0] != "config" || args[1] is not ("validate" or "test" or "export" or "diff" or "plan" or "apply"))
         {
             throw invalid;
         }
@@ -81,7 +89,8 @@ internal static class Program
                 "--json" => true,
                 "--overlay" => operation != "export",
                 "--include-metadata" => operation == "export",
-                "--issuer" or "--token-env" => operation != "validate",
+                "--tests" => operation == "test",
+                "--issuer" or "--token-env" => operation is not ("validate" or "test"),
                 "--owner-group" => operation is "plan" or "apply",
                 "--confirm-reductions" or "--plan" => operation == "apply",
                 "--out" => operation == "plan",
@@ -95,10 +104,12 @@ internal static class Program
 
         string? path = values.GetValueOrDefault(operation == "apply" ? "--plan" : "--out");
         if (operation is "plan" or "apply" && path is null) { throw invalid; }
+        if (operation == "test" && !values.ContainsKey("--tests")) { throw invalid; }
         Guid? owner = values.TryGetValue("--owner-group", out string? id)
             ? Guid.TryParse(id, out Guid group) && group != Guid.Empty ? group : throw invalid : null;
         return new(operation, values.ContainsKey("--json"), values.GetValueOrDefault("--issuer"), values.GetValueOrDefault("--token-env"),
-            path, owner, values.ContainsKey("--confirm-reductions"), values.GetValueOrDefault("--overlay"), values.ContainsKey("--include-metadata"));
+            path, owner, values.ContainsKey("--confirm-reductions"), values.GetValueOrDefault("--overlay"),
+            values.ContainsKey("--include-metadata"), values.GetValueOrDefault("--tests"));
     }
 
     private static HttpClient Connect(Options options)

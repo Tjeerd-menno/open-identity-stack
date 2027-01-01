@@ -6,7 +6,7 @@ namespace OpenIdentityStack.Configuration.Cli;
 
 internal static class Validation
 {
-    internal static Manifest Normalize(Manifest model)
+    internal static Manifest Normalize(Manifest model, bool forTests = false)
     {
         Check(model.ApiVersion == Manifest.Version, "$.apiVersion", "unsupported version.");
         Index(model.Groups ?? [], g => g.Name.ToUpperInvariant(), "$.groups");
@@ -24,7 +24,12 @@ internal static class Validation
         foreach ((int i, Catalog catalog) in model.Namespaces.Index())
         {
             ValidateCatalog(catalog, $"$.namespaces[{i}]");
-            foreach (Permission permission in catalog.Permissions) { permissions.Add($"{catalog.Id}:{permission.Key}"); }
+            foreach (Permission permission in catalog.Permissions)
+            {
+                permissions.Add($"{catalog.Id}:{permission.Key}");
+                // Only offline simulations may model a terminal wildcard over a known catalog resource.
+                if (forTests) { permissions.Add($"{catalog.Id}:{permission.Key.Split(':')[0]}:*"); }
+            }
         }
 
         Dictionary<string, Resource> resources = Index(model.Resources, r => r.Scope, "$.resources");
@@ -154,7 +159,7 @@ internal static class Validation
             path + ".requireConsent", "incompatible consent policy.");
     }
 
-    private static bool Identifier(string text) => text.Length is > 0 and <= 255
+    internal static bool Identifier(string text) => text.Length is > 0 and <= 255
         && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or ':');
 
     private static bool Redirect(string text) => text.Length <= 2048 && Uri.TryCreate(text, UriKind.Absolute, out Uri? uri)
@@ -175,7 +180,7 @@ internal static class Validation
         return index;
     }
 
-    private static void Set(string[] values, string path, Func<string, bool> allowed)
+    internal static void Set(string[] values, string path, Func<string, bool> allowed)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach ((int i, string value) in values.Index())
@@ -185,7 +190,7 @@ internal static class Validation
         Array.Sort(values, StringComparer.Ordinal);
     }
 
-    private static void Check(bool success, string path, string message)
+    internal static void Check(bool success, string path, string message)
     {
         if (!success) { throw new ConfigurationException($"{path} {message}"); }
     }

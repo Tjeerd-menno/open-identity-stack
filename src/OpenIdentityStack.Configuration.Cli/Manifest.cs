@@ -49,14 +49,19 @@ internal static class Document
 
     internal static string Json<T>(T value) => JsonSerializer.Serialize(value, options);
 
-    internal static async Task<Manifest> ReadAsync(string path, string? overlay, CancellationToken token)
+    internal static bool Yaml(string file) => Path.GetExtension(file).ToLowerInvariant() is ".yaml" or ".yml";
+
+    internal static async Task<Manifest> ReadAsync(string path, string? overlay, CancellationToken token, bool forTests = false)
     {
-        static bool Yaml(string file) => Path.GetExtension(file).ToLowerInvariant() is ".yaml" or ".yml";
         string input = await File.ReadAllTextAsync(path, token);
-        return overlay is null ? Parse(input, Yaml(path)) : Parse(input, Yaml(path), await File.ReadAllTextAsync(overlay, token), Yaml(overlay));
+        string? overrides = overlay is null ? null : await File.ReadAllTextAsync(overlay, token);
+        return Parse(input, Yaml(path), overrides, overlay is not null && Yaml(overlay), forTests);
     }
 
-    internal static Manifest Parse(string input, bool yaml, string? overlay = null, bool overlayYaml = false)
+    internal static Manifest Parse(string input, bool yaml, string? overlay = null, bool overlayYaml = false, bool forTests = false)
+        => Validation.Normalize(ParseDocument<Manifest>(input, yaml, overlay, overlayYaml), forTests);
+
+    internal static T ParseDocument<T>(string input, bool yaml, string? overlay = null, bool overlayYaml = false) where T : class
     {
         try
         {
@@ -67,9 +72,8 @@ internal static class Document
                 Merge(resolved, ReadObject(ToJson(overlay, overlayYaml)));
                 json = resolved.ToJsonString();
             }
-            Manifest manifest = JsonSerializer.Deserialize<Manifest>(json, options)
+            return JsonSerializer.Deserialize<T>(json, options)
                 ?? throw new ConfigurationException("$ expected an object.");
-            return Validation.Normalize(manifest);
         }
         catch (JsonException ex)
         {

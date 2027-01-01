@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openidentitystack.io/schemas/authorization-tests-v1.json",
+  "title": "Authorization tests v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "cases"],
+  "properties": {
+    "apiVersion": { "const": "openidentitystack.io/authorization-tests/v1" },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "clientId", "scope", "principal", "roles", "allow", "deny"],
+        "properties": {
+          "name": { "$ref": "#/$defs/identifier" },
+          "clientId": { "$ref": "#/$defs/identifier" },
+          "scope": { "$ref": "#/$defs/identifier" },
+          "principal": { "enum": ["delegated", "machine"] },
+          "roles": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[a-z0-9._:-]{1,100}$" }
+          },
+          "allow": { "$ref": "#/$defs/permissions" },
+          "deny": { "$ref": "#/$defs/permissions" }
+        },
+        "if": { "properties": { "principal": { "const": "machine" } } },
+        "then": { "properties": { "roles": { "maxItems": 0 } } },
+        "else": { "properties": { "roles": { "minItems": 1 } } },
+        "anyOf": [
+          { "properties": { "allow": { "minItems": 1 } } },
+          { "properties": { "deny": { "minItems": 1 } } }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "identifier": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,255}$" },
+    "permissions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{2,62}:[a-z][a-z0-9-]{1,62}:[a-z][a-z0-9-]{1,62}$" }
+    }
+  }
+}
