@@ -5,6 +5,7 @@ import { isApiError, type EffectiveAccessFilter, type EffectiveAccessPath, type 
 import { Modal } from '@/components/Modal';
 import { SectionCard } from '@/components/primitives';
 import { api, getApiErrorMessage } from '@/lib/api';
+import { usersRead } from '@/lib/generated-permissions';
 import { downloadEffectiveAccess, effectiveAccessCsv } from './effective-access-csv';
 
 const sources = { direct: 'Direct role', manual: 'Manual membership', scim: 'SCIM', oidc: 'OIDC', application: 'Application grant' };
@@ -48,7 +49,7 @@ export default function EffectiveAccess({ applicationId, clientId, initialResour
       </Group>
       <form onSubmit={event => { event.preventDefault(); setFilter({ ...filter, permission: permission.trim() }); }}>
         <Group align="end">
-          <TextInput flex={1} required maxLength={255} label="Permission key" placeholder={chosen?.isAdministrative ? 'users:read' : 'orders:invoice:read'}
+          <TextInput flex={1} required maxLength={255} label="Permission key" placeholder={chosen?.isAdministrative ? usersRead : 'orders:invoice:read'}
             description={chosen && 'Namespaces: ' + chosen.permissionNamespaces.join(', ')}
             value={permission} onChange={event => setPermission(event.currentTarget.value)} />
           <Button type="submit" disabled={!chosen || !permission.trim()}>Find access</Button>
