@@ -106,7 +106,7 @@ export type MailVersionInfo = {
 
 export type SettingsContract = {
   getHealthAlerts: () => Promise<HealthHistory>;
-  acknowledgeHealthAlert: (id: string) => Promise<void>;
+  acknowledgeHealthAlert: (id: string, threshold: string) => Promise<void>;
   getHealthNotifications: () => Promise<HealthPreferences>;
   saveHealthNotifications: (input: HealthPreferences) => Promise<HealthPreferences>;
   getMailVersions: (kind: MailDraft['kind']) => Promise<MailVersionInfo[]>;
@@ -132,7 +132,7 @@ export function createSettingsContract(client: AdminApiClient): SettingsContract
   const alerts = '/api/admin/identity-health/alerts';
   return {
     getHealthAlerts: () => client.get<HealthHistory>(alerts),
-    acknowledgeHealthAlert: id => client.post<void>(`${alerts}/${id}/acknowledge`),
+    acknowledgeHealthAlert: (id, threshold) => client.post<void>(`${alerts}/${id}/acknowledge`, { threshold }),
     getHealthNotifications: () => client.get<HealthPreferences>(`${alerts}/notifications`),
     saveHealthNotifications: input => client.put<HealthPreferences>(`${alerts}/notifications`, input, {
       action: 'Save health notifications',

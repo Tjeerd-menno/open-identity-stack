@@ -323,7 +323,7 @@ it('acknowledges by keyboard, retains stale observations and shows resolved find
   ack.focus();
   await user.keyboard('{Enter}');
   await screen.findByText('Acknowledged · critical');
-  expect(mockApi.settings.acknowledgeHealthAlert).toHaveBeenCalledWith('occurrence');
+  expect(mockApi.settings.acknowledgeHealthAlert).toHaveBeenCalledWith('occurrence', '7d');
   const time = screen.getByText(/Last successful observation/).textContent;
   await user.click(screen.getByRole('button', { name: 'Refresh' }));
   await screen.findByText(/Alert refresh failed/);

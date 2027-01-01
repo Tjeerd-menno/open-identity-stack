@@ -111,9 +111,11 @@ public sealed class HealthAlertTests
         (await limited.GetStringAsync(path)).ShouldNotContain(app.Id.Value.ToString());
         (await limited.GetAsync(path + "/notifications")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         string ack = $"{path}/{alert.Id}/acknowledge";
-        (await limited.PostAsync(ack, null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await client.PostAsync(ack, null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        (await client.PostAsync(ack, null)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var current = new { alert.Threshold };
+        (await limited.PostAsJsonAsync(ack, current)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await client.PostAsJsonAsync(ack, new { Threshold = "14d" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await client.PostAsJsonAsync(ack, current)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await client.PostAsJsonAsync(ack, current)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
         var prefs = new HealthPreferences(Guid.Empty, ["credentials"], ["warning"], [], true);
         (await client.PutAsJsonAsync(path + "/notifications", prefs)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         client.DefaultRequestHeaders.Add("X-OIS-Administrative-Approval", "acknowledge");

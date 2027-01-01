@@ -49,8 +49,8 @@ export default function HealthAlerts() {
     enabled: canRead, refetchInterval: 60_000,
   });
   const ack = useMutation({
-    mutationFn: (id: string) => api.settings.acknowledgeHealthAlert(id),
-    onSuccess: () => history.refetch(),
+    mutationFn: ({ id, threshold }: HealthFinding) => api.settings.acknowledgeHealthAlert(id, threshold),
+    onSettled: () => history.refetch(),
   });
   if (!canRead) return null;
   const visible = (category: string) => !!checks[category] && hasEveryPermission(permissions, checks[category].reads);
@@ -91,7 +91,7 @@ export default function HealthAlerts() {
           <Group>
             {path && <Link to={path}>Open {checks[f.category].label.toLowerCase()}</Link>}
             {manage && state(f) === 'Active' && <Button variant="light" disabled={ack.isPending}
-              aria-label={`Acknowledge ${f.target}`} onClick={() => ack.mutate(f.id)}>Acknowledge</Button>}
+              aria-label={`Acknowledge ${f.target}`} onClick={() => ack.mutate(f)}>Acknowledge</Button>}
           </Group>
         </Stack>;
       })}

@@ -12,6 +12,7 @@ namespace OpenIdentityStack.Api.Admin;
 
 public sealed record HealthPreferences(Guid Revision, string[] Categories, string[] Severities, string[] Recipients, bool Recovery);
 public sealed record HealthHistory(HealthObservation[] Observations, HealthFinding[] Findings, HealthDelivery[] Deliveries);
+public sealed record HealthAcknowledgement(string Threshold);
 
 internal static class HealthAlertsApi
 {
@@ -74,14 +75,15 @@ internal static class HealthAlertsApi
         return new(samples, rows, deliveries);
     }
 
-    private static async Task<IResult> AcknowledgeAsync(Guid id, HttpContext context, AdministrativeRequestAuthorization authorization,
+    private static async Task<IResult> AcknowledgeAsync(Guid id, HealthAcknowledgement input, HttpContext context, AdministrativeRequestAuthorization authorization,
         OpenIdentityStackDbContext db, IAdministrativeActorContext actor, IAdministrativeApproval approval, IDateTimeProvider clock, IAuditLog audit, CancellationToken ct)
     {
         await approval.CaptureAuthorityAsync(ct);
         string[] visible = await VisibleAsync(context, authorization);
         HealthFinding? row = await db.HealthFindings.SingleOrDefaultAsync(f => f.Id == id && visible.Contains(f.Category), ct);
         if (row is null) { return Results.StatusCode(403); }
-        if (row.ResolvedAt.HasValue || row.Unknown || row.AcknowledgedThreshold == row.Threshold) { return Results.Conflict(); }
+        if (row.ResolvedAt.HasValue || row.Unknown || input.Threshold != row.Threshold || row.AcknowledgedThreshold == row.Threshold)
+        { return Results.Conflict(); }
         row.AcknowledgedAt = clock.UtcNow;
         row.AcknowledgedBy = actor.AuditActorId;
         row.AcknowledgedThreshold = row.Threshold;
