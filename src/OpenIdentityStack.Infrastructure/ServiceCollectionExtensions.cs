@@ -159,6 +159,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<OpenIdentityStack.Application.Resources.IResourceAccessRepository, Resources.ResourceAccessRepository>();
         services.AddScoped<OpenIdentityStack.Application.Resources.IEffectiveAccessReader, Resources.EffectiveAccessReader>();
+        services.AddScoped<Resources.AccessReviewService>();
         services.AddScopedInternal<Resources.ResourceAccessBootstrapper>();
         services.AddScoped<IApplicationPermissionRegistryRepository, ApplicationPermissionRegistryRepository>();
         services.AddScoped<IPermissionAssignmentStore, RolePermissionAssignmentStore>();

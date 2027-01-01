@@ -102,6 +102,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPermissionPolicies();
 });
 builder.Services.AddScoped<AdministrativeRequestAuthorization>();
+builder.Services.AddScoped<AccessReviewsApi>();
 builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
 builder.Services.AddScoped<IAuthorizationHandler, AdministrativeAccessAuthorizationHandler>();
 builder.Services.AddScoped<IAuthorizationHandler, AdministrativeGrantRevisionHandler>();
@@ -197,6 +198,7 @@ app.Use(AssistedRecovery.AuditDenialsAsync);
 app.Use(OnboardingEndpoints.AuditDeniedAsync);
 app.Use(ProvisioningApi.AuditManagementDenialAsync);
 app.Use(EffectiveAccessApi.AuditExportDenialAsync);
+app.Use(AccessReviewsApi.AuditDenialsAsync);
 app.UseAuthorization();
 app.UseMiddleware<AdministrativeApprovalOutcomeMiddleware>();
 
@@ -215,6 +217,7 @@ app.MapIdentityHealthApi();
 ProvisioningApi.Map(app);
 ProvisioningApi.MapManagement(app);
 app.MapAccessRequestsApi();
+AccessReviewsApi.Map(app);
 app.MapGroupsApi();
 app.MapSessionsApi();
 app.MapPermissionsApi();

@@ -1,6 +1,9 @@
 import { Alert, Button, Group, NativeSelect, Pagination, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router';
+import { useAuth } from '@/lib/auth-context';
+import { coordinatorPermissions, hasEveryPermission } from '@/lib/permissions';
 import { isApiError, type EffectiveAccessFilter, type EffectiveAccessPath, type EffectivePrincipal } from '@openidentitystack/admin-api-client';
 import { Modal } from '@/components/Modal';
 import { SectionCard } from '@/components/primitives';
@@ -13,6 +16,7 @@ const sources = { direct: 'Direct role', manual: 'Manual membership', scim: 'SCI
 type Props = { applicationId: string; clientId: string; initialResource: string | null };
 
 export default function EffectiveAccess({ applicationId, clientId, initialResource }: Props) {
+  const { permissions } = useAuth();
   const resources = useQuery({ queryKey: ['protected-resources'], queryFn: () => api.applications.listProtectedResources() });
   const [resource, setResource] = useState(initialResource);
   const [filter, setFilter] = useState<EffectiveAccessFilter>({ applicationId: initialResource ? undefined : applicationId, permission: '' });
@@ -26,6 +30,9 @@ export default function EffectiveAccess({ applicationId, clientId, initialResour
   return <SectionCard title="Effective access">
     <Stack>
       <Text size="sm">Check who could receive a permission in a new token. Sign-in, consent, existing tokens and the API’s own rules are evaluated separately.</Text>
+      {hasEveryPermission(permissions, coordinatorPermissions) && <Group>
+        <Button component={Link} to={`/access-reviews?applicationId=${applicationId}`} variant="light">Start review for {clientId}</Button>
+      </Group>}
       {resources.isError && <Alert color="red">{getApiErrorMessage(resources.error)}</Alert>}
       <Group grow align="end">
         <Select label="Protected resource" searchable placeholder="Choose a resource" value={resource}

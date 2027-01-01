@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OpenIdentityStack.Infrastructure.Persistence;
+using OpenIdentityStack.Infrastructure.Resources;
 
 namespace OpenIdentityStack.Infrastructure.Identity;
 
@@ -23,6 +24,13 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
         do
         {
+            try
+            {
+                await using AsyncServiceScope reviews = scopes.CreateAsyncScope();
+                await reviews.ServiceProvider.GetRequiredService<AccessReviewService>().TickAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (Exception) { this.QueueUnavailable(); }
             try
             {
                 await using AsyncServiceScope scope = scopes.CreateAsyncScope();
@@ -44,12 +52,12 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
         AccessMailOptions initial = await db.AccessMailSettings.AsNoTracking().SingleOrDefaultAsync(ct) ?? settings.Value;
         List<AccessRequestEmail> batch = await db.AccessRequestEmails.AsNoTracking()
             .Where(item => item.AvailableAt <= now && (item.Status == "pending" || item.Status == "failed") &&
-                (initial.Enabled || (item.RequestId == null && !item.AccountMail)))
+                (initial.Enabled || (item.RequestId == null && !item.AccountMail && item.ReviewId == null)))
             .OrderBy(item => item.AvailableAt).ThenBy(item => item.QueuedAt).Take(50).ToListAsync(ct);
         foreach (AccessRequestEmail email in batch)
         {
             AccessMailOptions options = await db.AccessMailSettings.AsNoTracking().SingleOrDefaultAsync(ct) ?? settings.Value;
-            if (!options.Enabled && (email.RequestId.HasValue || email.AccountMail)) { continue; }
+            if (!options.Enabled && (email.RequestId.HasValue || email.AccountMail || email.ReviewId.HasValue)) { continue; }
             // Compare-and-swap a two-minute lease so a crashed replica cannot strand a message.
             IQueryable<AccessRequestEmail> row = db.AccessRequestEmails.Where(item => item.Id == email.Id);
             long started = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -71,7 +79,7 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
             {
                 int failures = email.Failures + 1;
                 this.DeliveryFailed(email.Id, failures);
-                long retry = (email.RequestId is null && !email.AccountMail) || error is MailTemplateRenderException ? long.MaxValue :
+                long retry = (email.RequestId is null && !email.AccountMail && email.ReviewId is null) || error is MailTemplateRenderException ? long.MaxValue :
                     DateTimeOffset.UtcNow.AddMinutes(1 << Math.Min(6, failures - 1)).ToUnixTimeSeconds();
                 string detail = MailFailure.Describe(error);
                 await owned.ExecuteUpdateAsync(setters => setters.SetProperty(item => item.AvailableAt, retry)
@@ -94,6 +102,16 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
 
     private async Task<bool> DeliverAsync(OpenIdentityStackDbContext db, AccessRequestEmail email, AccessMailOptions options, CancellationToken ct)
     {
+        if (email.ReviewId.HasValue)
+        {
+            await using AsyncServiceScope scope = scopes.CreateAsyncScope();
+            email.Recipient = await scope.ServiceProvider.GetRequiredService<AccessReviewService>().RecipientAsync(email, ct);
+            if (email.Recipient is null) { return false; }
+            var link = new Uri(new Uri(options.ReviewUrl), "/access-reviews");
+            await sender.SendAsync(options, email.Recipient, $"Access review {email.ReviewNotice}",
+                $"Review your outstanding assignments in the reviewer inbox at {link}", ct);
+            return true;
+        }
         if (email.AccountMail)
         {
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();

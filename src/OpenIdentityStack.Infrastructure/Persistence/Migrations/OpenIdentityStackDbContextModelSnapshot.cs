@@ -16,7 +16,7 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228194704_AddDirectoryProvisioning";
+    public override string LastMigrationId => "20270101090427_AddAccessReviews";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1433,6 +1433,15 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("RequestId")
                     .HasColumnType("uuid");
 
+                b.Property<Guid?>("ReviewId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("ReviewNotice")
+                    .HasColumnType("text");
+
+                b.Property<Guid?>("ReviewerId")
+                    .HasColumnType("uuid");
+
                 b.Property<long?>("SentAt")
                     .HasColumnType("bigint");
 
@@ -1454,7 +1463,117 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("Status", "QueuedAt");
 
+                b.HasIndex("ReviewId", "ReviewerId", "ReviewNotice")
+                    .IsUnique();
+
                 b.ToTable("AccessRequestEmails");
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.AccessReview", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<long>("DueAt")
+                    .HasColumnType("bigint");
+
+                b.Property<int>("IntervalDays")
+                    .HasColumnType("integer");
+
+                b.Property<long?>("NextRun")
+                    .HasColumnType("bigint");
+
+                b.Property<long?>("Occurrence")
+                    .HasColumnType("bigint");
+
+                b.Property<long?>("OpenedAt")
+                    .HasColumnType("bigint");
+
+                b.Property<bool>("Paused")
+                    .HasColumnType("boolean");
+
+                b.Property<Guid?>("ReviewerId")
+                    .HasColumnType("uuid");
+
+                b.Property<long>("Revision")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
+
+                b.Property<Guid?>("ScheduleId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Scope")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Target")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<Guid>("TargetId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("NextRun");
+
+                b.HasIndex("ScheduleId", "Occurrence")
+                    .IsUnique();
+
+                b.ToTable("AccessReviews");
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.AccessReviewItem", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<long?>("DecidedAt")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid?>("DecidedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Decision")
+                    .HasColumnType("text");
+
+                b.Property<string>("Outcome")
+                    .HasColumnType("text");
+
+                b.Property<string>("Reason")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("ReviewId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("ReviewerId")
+                    .HasColumnType("uuid");
+
+                b.Property<long>("Revision")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
+
+                b.Property<string>("Snapshot")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ReviewId");
+
+                b.HasIndex("ReviewerId", "ReviewId");
+
+                b.ToTable("AccessReviewItems");
             });
 
         modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.AccountAction", b =>
@@ -2181,6 +2300,15 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.AccessReviewItem", b =>
+            {
+                b.HasOne("OpenIdentityStack.Infrastructure.Persistence.AccessReview", null)
+                    .WithMany("Items")
+                    .HasForeignKey("ReviewId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.AccountAction", b =>
             {
                 b.HasOne("OpenIdentityStack.Domain.Users.User", null)
@@ -2301,6 +2429,11 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("ChildGroups");
 
                 b.Navigation("Memberships");
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.AccessReview", b =>
+            {
+                b.Navigation("Items");
             });
 
         modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.DirectoryGroup", b =>

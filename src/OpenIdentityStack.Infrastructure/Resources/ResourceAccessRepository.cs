@@ -54,7 +54,8 @@ public sealed class ResourceAccessRepository(OpenIdentityStackDbContext db, IOpe
 
     public async Task SaveChangesAsync(string actorId, string action, string entityId, ProtectedResource? projectResource = null, CancellationToken cancellationToken = default)
     {
-        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await using IDbContextTransaction? transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         foreach (Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry entry in db.ChangeTracker.Entries()
             .Where(static entry => entry.Entity is ProtectedResource or ClientResourceGrant))
         {
@@ -93,6 +94,6 @@ public sealed class ResourceAccessRepository(OpenIdentityStackDbContext db, IOpe
             else { await scopeManager.UpdateAsync(existing, descriptor, cancellationToken); }
         }
 
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null) { await transaction.CommitAsync(cancellationToken); }
     }
 }

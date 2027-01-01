@@ -30,6 +30,56 @@ public sealed class RoleManagementTests : ManagementWebPageTest
     }
 
     [Fact]
+    public async Task CoordinatorCanReviewAndExportAnAssignment()
+    {
+        Guid user = await Fixture.SeedUserAsync($"review-{Unique}@example.test", "Review subject", "Test-Review1!Password");
+        await Fixture.AssignRoleAsync(user, _roleId);
+        string target = $"platform-operator-{Unique}";
+        ILocator Button(string name) => Page.GetByRole(AriaRole.Button, new() { Name = name, Exact = true });
+        async Task Pick(string label, string value)
+        {
+            await Page.GetByRole(AriaRole.Combobox, new() { Name = label, Exact = true }).FillAsync(value);
+            await Page.GetByRole(AriaRole.Option, new() { Name = value, Exact = true }).ClickAsync();
+        }
+        await GotoAsync("/access-reviews");
+        await Button("Coordinate reviews").ClickAsync();
+        await Page.GetByLabel("Scope", new() { Exact = true }).SelectOptionAsync("role");
+        await Pick("Target", target);
+        await Pick("Reviewer", ManagementWebAppHostFixture.AdminEmail);
+        await Page.GetByLabel("Due in local time").FillAsync(DateTime.UtcNow.AddDays(3).ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture));
+        await Button("Create draft").ClickAsync();
+        await Button("Launch review").ClickAsync();
+        await Button("Complete review").WaitForAsync();
+        string reviewId = await Page.GetByLabel("All reviews").InputValueAsync();
+        await Button("My inbox").ClickAsync();
+        await Page.GetByLabel("My reviews").SelectOptionAsync(reviewId);
+        ILocator filter = Page.GetByLabel("Item status");
+        await filter.SelectOptionAsync("undecided");
+        ILocator inspect = Button("Inspect Review subject direct");
+        await inspect.PressAsync("Enter");
+        await Page.GetByText("Current access", new() { Exact = true }).WaitForAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(inspect).ToBeFocusedAsync();
+        await Assertions.Expect(filter).ToHaveValueAsync("undecided");
+        await inspect.ClickAsync();
+        await Page.GetByLabel("Decision reason").FillAsync("=retain role for support");
+        await Button("Retain").ClickAsync();
+        await Page.GetByRole(AriaRole.Dialog).WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+        await Button("Coordinate reviews").ClickAsync();
+        await Page.GetByLabel("All reviews").SelectOptionAsync(reviewId);
+        await Button("Complete review").ClickAsync();
+        await Page.GetByText(target + " · completed", new() { Exact = true }).WaitForAsync();
+        IDownload download = await Page.RunAndWaitForDownloadAsync(() => Button("Download evidence").ClickAsync());
+        await using Stream stream = await download.CreateReadStreamAsync();
+        JsonNode report = (await JsonNode.ParseAsync(stream))!;
+        report["review"]!["counts"]!["retained"]!.GetValue<int>().ShouldBe(1);
+        report["items"]![0]!["reason"]!.GetValue<string>().ShouldBe("=retain role for support");
+        long.Parse(report["items"]![0]!["snapshot"]!["stamp"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture)
+            .ShouldBeGreaterThan(0L);
+        report["events"]!.AsArray().Any(e => e!["action"]!.GetValue<string>() == "AccessReview.Decided").ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task OperatorCanBrowseRolesAndOpenDetail()
     {
         await GotoAsync("/roles");
