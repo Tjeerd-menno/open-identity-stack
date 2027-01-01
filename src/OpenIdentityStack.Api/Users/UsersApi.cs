@@ -368,6 +368,7 @@ internal static class UsersApi
             Roles = result.Value.Roles.Select(r => new RoleResponse
             {
                 Id = r.Id,
+                Revision = r.Revision,
                 Name = r.Name,
                 DisplayName = r.DisplayName,
                 Description = r.Description,

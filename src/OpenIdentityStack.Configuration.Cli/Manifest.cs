@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
@@ -13,8 +14,14 @@ internal sealed record Manifest(string ApiVersion)
     public BusinessRole[] Roles { get; init; } = [];
     public Client[] Applications { get; init; } = [];
     public Grant[] Grants { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GroupDefinition[]? Groups { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProviderMetadata[]? Providers { get; init; }
 }
 
+internal sealed record GroupDefinition(string Name, string Description);
+internal sealed record ProviderMetadata(string Name, string DisplayName);
 internal sealed record Catalog(string Id, string DisplayName, string Version, Permission[] Permissions);
 internal sealed record Permission(string Key, string DisplayName);
 internal sealed record Resource(string Audience, string Scope, string DisplayName, string[] PermissionNamespaces, bool Enabled = true);
@@ -42,12 +49,24 @@ internal static class Document
 
     internal static string Json<T>(T value) => JsonSerializer.Serialize(value, options);
 
-    internal static Manifest Parse(string input, bool yaml)
+    internal static async Task<Manifest> ReadAsync(string path, string? overlay, CancellationToken token)
+    {
+        static bool Yaml(string file) => Path.GetExtension(file).ToLowerInvariant() is ".yaml" or ".yml";
+        string input = await File.ReadAllTextAsync(path, token);
+        return overlay is null ? Parse(input, Yaml(path)) : Parse(input, Yaml(path), await File.ReadAllTextAsync(overlay, token), Yaml(overlay));
+    }
+
+    internal static Manifest Parse(string input, bool yaml, string? overlay = null, bool overlayYaml = false)
     {
         try
         {
-            if (System.Text.Encoding.UTF8.GetByteCount(input) > 4_194_304) { throw new ConfigurationException("Manifest exceeds 4 MiB."); }
-            string json = yaml ? ConvertYaml(input) : input;
+            string json = ToJson(input, yaml);
+            if (overlay is not null)
+            {
+                JsonObject resolved = ReadObject(json);
+                Merge(resolved, ReadObject(ToJson(overlay, overlayYaml)));
+                json = resolved.ToJsonString();
+            }
             Manifest manifest = JsonSerializer.Deserialize<Manifest>(json, options)
                 ?? throw new ConfigurationException("$ expected an object.");
             return Validation.Normalize(manifest);
@@ -59,6 +78,63 @@ internal static class Document
         catch (YamlDotNet.Core.YamlException ex)
         {
             throw new ConfigurationException($"Invalid YAML at line {ex.Start.Line}, column {ex.Start.Column}.");
+        }
+    }
+
+    private static string ToJson(string input, bool yaml)
+    {
+        if (System.Text.Encoding.UTF8.GetByteCount(input) > 4_194_304) { throw new ConfigurationException("Manifest exceeds 4 MiB."); }
+        return yaml ? ConvertYaml(input) : input;
+    }
+
+    private static JsonObject ReadObject(string input)
+    {
+        JsonObject root = JsonNode.Parse(input,
+            documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 20 }) as JsonObject
+            ?? throw new ConfigurationException("Expected a manifest object.");
+        if (root.Any(entry => entry.Value is null)) { throw new ConfigurationException("Null collections are unsupported."); }
+        return root;
+    }
+
+    private static void Merge(JsonObject target, JsonObject overlay)
+    {
+        foreach ((string collection, JsonNode? value) in overlay)
+        {
+            if (collection == "apiVersion")
+            {
+                if (!JsonNode.DeepEquals(value, target[collection])) { throw new ConfigurationException("Overlay version mismatch."); }
+                continue;
+            }
+            string key = collection switch
+            {
+                "namespaces" => "id",
+                "resources" => "scope",
+                "applications" or "grants" => "clientId",
+                "roles" or "groups" or "providers" => "name",
+                _ => throw new ConfigurationException("Unsupported overlay collection.")
+            };
+            static string Field(JsonObject item, string field) =>
+                item[field] is JsonValue scalar && scalar.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text)
+                    ? text : throw new ConfigurationException($"Missing stable key {field}.");
+            (string, string) Key(JsonObject item) => (Field(item, key), collection == "grants" ? Field(item, "scope") : "");
+            if (value is not JsonArray changes || (target[collection] is not null and not JsonArray))
+            { throw new ConfigurationException($"Expected an array for {collection}."); }
+            if (target[collection] is null) { target[collection] = new JsonArray(); }
+            JsonArray entries = target[collection]!.AsArray();
+            var existing = new Dictionary<(string, string), JsonObject>();
+            var seen = new HashSet<(string, string)>();
+            foreach (JsonNode? item in entries)
+            {
+                if (item is not JsonObject row || !existing.TryAdd(Key(row), row))
+                { throw new ConfigurationException($"Invalid or duplicate base entry in {collection}."); }
+            }
+            foreach (JsonNode? item in changes)
+            {
+                if (item is not JsonObject row || !seen.Add(Key(row)))
+                { throw new ConfigurationException($"Invalid or duplicate overlay entry in {collection}."); }
+                if (!existing.TryGetValue(Key(row), out JsonObject? original)) { entries.Add(row.DeepClone()); continue; }
+                foreach ((string name, JsonNode? field) in row) { original[name] = field?.DeepClone(); }
+            }
         }
     }
 

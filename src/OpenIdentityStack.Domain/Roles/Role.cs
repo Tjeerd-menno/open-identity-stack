@@ -8,6 +8,8 @@ namespace OpenIdentityStack.Domain.Roles;
 /// </summary>
 public sealed class Role
 {
+    public long Revision { get; private set; }
+
     private readonly List<string> permissions = [];
 
     private Role()

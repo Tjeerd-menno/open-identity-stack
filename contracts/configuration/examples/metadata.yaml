@@ -1,0 +1,7 @@
+apiVersion: openidentitystack.io/v1
+groups:
+  - name: Support
+    description: Customer support team
+providers:
+  - name: workforce
+    displayName: Employee sign-in

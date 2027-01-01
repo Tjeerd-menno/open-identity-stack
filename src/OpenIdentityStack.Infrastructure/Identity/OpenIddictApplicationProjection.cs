@@ -50,7 +50,7 @@ public sealed class OpenIddictApplicationProjection : IApplicationProtocolProjec
                 ct => this.UpsertCoreAsync(application, clientSecret, ct),
                 cancellationToken);
         }
-        catch (OpenIddictExceptions.ConcurrencyException ex)
+        catch (Exception ex) when (ex is OpenIddictExceptions.ConcurrencyException or Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
         {
             Log.ApplicationProjectionFailed(this.logger, ex, application.ClientId);
             return projectionConflict;

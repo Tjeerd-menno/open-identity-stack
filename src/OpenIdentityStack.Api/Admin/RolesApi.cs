@@ -103,6 +103,20 @@ internal static class RolesApi
             .WithName("GetRolePermissions")
             .WithSummary("Gets the permissions for a role");
 
+        group.MapPut("{id:guid}/configuration", async (Guid id, UpdateRoleConfigurationRequest request,
+            ISetRolePermissionsUseCase useCase, CancellationToken ct) =>
+        {
+            if (request.Permissions is null) { return Results.BadRequest(); }
+            var command = new SetRolePermissionsCommand(new RoleId(id), request.Permissions)
+            {
+                Configuration = new(request.Name, request.DisplayName, request.ExpectedRevision)
+            };
+            Result<RoleDto> result = await useCase.ExecuteAsync(command, ct);
+            return result.IsFailure ? ErrorResultMapper.ToErrorResult(result.Error) : TypedResults.Ok(MapToResponse(result.Value));
+        }).RequireAuthorization(Permissions.Roles.Write, Permissions.Roles.Assign)
+            .Produces<RoleResponse>().Produces(400).Produces(403).Produces(404).Produces(409)
+            .WithName("UpdateRoleConfiguration");
+
         group.MapPut("{id:guid}/permissions", SetPermissions)
             .RequireAuthorization(Permissions.Roles.Assign)
             .Produces<RoleResponse>(StatusCodes.Status200OK)
@@ -331,6 +345,7 @@ internal static class RolesApi
         return new RoleResponse
         {
             Id = dto.Id,
+            Revision = dto.Revision,
             Name = dto.Name,
             DisplayName = dto.DisplayName,
             Description = dto.Description,

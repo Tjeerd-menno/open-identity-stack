@@ -31,7 +31,7 @@ internal static class Deployment
         foreach (Step step in plan.Steps)
         {
             if (step.Action == "unchanged") { results.Add(new(step.Key, "skipped")); }
-            else if (stopped) { results.Add(new(step.Key, "pending")); }
+            else if (stopped) { results.Add(new(step.Key, "unattempted")); }
             else
             {
                 Outcome outcome;
@@ -45,20 +45,21 @@ internal static class Deployment
                     // A lost response cannot establish whether the server committed this operation.
                     outcome = new(step.Key, "unknown");
                 }
-                stopped = outcome.Status != "applied";
+                stopped = outcome.Status != "completed";
                 results.Add(outcome);
             }
         }
 
         if (json)
         {
-            output.WriteLine(Document.Json(new { apiVersion = Manifest.Version, results }));
+            output.WriteLine(Document.Json(new { apiVersion = "openidentitystack.io/deployment/v1", results }));
         }
         else
         {
             foreach (Outcome result in results)
             {
-                output.WriteLine($"{result.Status} {result.Key} {result.HttpStatus} {result.CorrelationId}".TrimEnd());
+                string status = result.Status switch { "completed" => "applied", "unattempted" => "pending", _ => result.Status };
+                output.WriteLine($"{status} {result.Key} {result.HttpStatus} {result.CorrelationId}".TrimEnd());
             }
         }
         return stopped ? 1 : 0;
@@ -75,7 +76,7 @@ internal static class Deployment
                 if (id == Guid.Empty) { throw new InvalidOperationException(); }
                 observed.Add(step.Key, new(id, null));
             }
-            return new(step.Key, success ? "applied" : "failed", Inventory.Correlation(result.CorrelationId), (int)result.Status);
+            return new(step.Key, success ? "completed" : "failed", Inventory.Correlation(result.CorrelationId), (int)result.Status);
         }
 
         switch (step.After)
@@ -92,9 +93,23 @@ internal static class Deployment
                 }
                 AdminResult<ProtectedResource> resource = await api.CreateResourceAsync(config, token);
                 return Record(resource, resource.Value?.Id);
+            case GroupDefinition g:
+                return Record(await api.UpdateGroupDescriptionAsync(observed[step.Key].Id, new(g.Name, g.Description, step.ExpectedRevision!.Value), token));
+            case ProviderMetadata p:
+                return Record(await api.UpdateProviderLabelAsync(observed[step.Key].Id, new(p.Name, p.DisplayName, step.ExpectedRevision!.Value), token));
             case BusinessRole r:
+                if (step.Action == "update")
+                {
+                    return Record(await api.UpdateRoleAsync(observed[step.Key].Id, new(step.ExpectedRevision!.Value, r.Name, r.DisplayName, r.Permissions), token));
+                }
                 return Record(await api.CreateRoleAsync(new(r.Name, r.DisplayName, r.Permissions), token));
             case Client c:
+                if (step.Action == "update")
+                {
+                    return Record(await api.UpdateApplicationAsync(observed[step.Key].Id, new(step.ExpectedRevision!.Value,
+                        c.ClientId, c.DisplayName, c.Profile, c.ClientType, c.AllowedGrantTypes, c.AllowedScopes,
+                        c.RedirectUris, c.PostLogoutRedirectUris, c.RequirePkce, c.RequireConsent), token));
+                }
                 AdminResult<ApplicationSummary> app = await api.CreateApplicationAsync(new(c.ClientId, c.DisplayName, c.Profile, c.ClientType,
                     c.AllowedGrantTypes, c.AllowedScopes, c.RedirectUris, c.PostLogoutRedirectUris, c.RequirePkce, c.RequireConsent), token);
                 return Record(app, app.Value?.Id);

@@ -9,4 +9,9 @@ namespace OpenIdentityStack.Application.Roles.Commands;
 public sealed record SetRolePermissionsCommand(
     RoleId RoleId,
     IReadOnlyList<string> Permissions,
-    bool AcknowledgeWildcardGrant = false);
+    bool AcknowledgeWildcardGrant = false)
+{
+    public RoleConfigurationChange? Configuration { get; init; }
+}
+
+public sealed record RoleConfigurationChange(string Name, string DisplayName, long ExpectedRevision);

@@ -9,6 +9,16 @@ internal static class Validation
     internal static Manifest Normalize(Manifest model)
     {
         Check(model.ApiVersion == Manifest.Version, "$.apiVersion", "unsupported version.");
+        Index(model.Groups ?? [], g => g.Name.ToUpperInvariant(), "$.groups");
+        Index(model.Providers ?? [], p => p.Name.ToUpperInvariant(), "$.providers");
+        foreach (GroupDefinition group in model.Groups ?? [])
+        {
+            ValidateGroup(group);
+        }
+        foreach (ProviderMetadata provider in model.Providers ?? [])
+        {
+            ValidateProvider(provider);
+        }
         var permissions = new HashSet<string>(StringComparer.Ordinal);
         Dictionary<string, Catalog> catalogs = Index(model.Namespaces, c => c.Id, "$.namespaces");
         foreach ((int i, Catalog catalog) in model.Namespaces.Index())
@@ -47,12 +57,27 @@ internal static class Validation
 
         return model with
         {
+            Groups = model.Groups?.OrderBy(g => g.Name, StringComparer.Ordinal).ToArray(),
+            Providers = model.Providers?.OrderBy(p => p.Name, StringComparer.Ordinal).ToArray(),
             Namespaces = model.Namespaces.OrderBy(c => c.Id, StringComparer.Ordinal).ToArray(),
             Resources = model.Resources.OrderBy(r => r.Scope, StringComparer.Ordinal).ToArray(),
             Roles = model.Roles.OrderBy(r => r.Name, StringComparer.Ordinal).ToArray(),
             Applications = model.Applications.OrderBy(a => a.ClientId, StringComparer.Ordinal).ToArray(),
             Grants = model.Grants.OrderBy(g => g.ClientId, StringComparer.Ordinal).ThenBy(g => g.Scope, StringComparer.Ordinal).ToArray()
         };
+    }
+
+    internal static void ValidateGroup(GroupDefinition group)
+    {
+        Label(group.Name, "$.groups.name", 128);
+        Check(!group.Name.Contains('/') && group.Description.Length <= 512 && group.Description.Trim() == group.Description &&
+            !group.Description.Any(char.IsControl), "$.groups", "invalid name or description.");
+    }
+
+    internal static void ValidateProvider(ProviderMetadata provider)
+    {
+        Check(Identifier(provider.Name) && provider.Name.Length <= 100, "$.providers.name", "invalid provider key.");
+        Label(provider.DisplayName, "$.providers", 256);
     }
 
     internal static void ValidateCatalog(Catalog catalog, string path)

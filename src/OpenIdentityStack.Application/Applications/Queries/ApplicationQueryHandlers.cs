@@ -46,7 +46,7 @@ public sealed class ListApplicationsQueryHandler : IListApplicationsQueryHandler
                 application.Status,
                 application.RequiresMigrationReview,
                 application.CreatedAt,
-                application.ModifiedAt))
+                application.ModifiedAt) { Revision = application.Revision })
             .ToList();
 
         return PagedResult<ApplicationSummary>.Create(summaries, page, pageSize, totalCount);

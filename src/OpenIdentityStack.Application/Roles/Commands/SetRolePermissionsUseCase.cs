@@ -50,6 +50,25 @@ public sealed class SetRolePermissionsUseCase : ISetRolePermissionsUseCase
             return RoleErrors.NotFound;
         }
 
+        if (command.Configuration is RoleConfigurationChange change)
+        {
+            if (role.Revision != change.ExpectedRevision || role.Name != change.Name)
+            {
+                return DomainError.Conflict("Role.Revision", "Role changed. Review the current configuration.");
+            }
+            if (string.IsNullOrWhiteSpace(change.DisplayName) || change.DisplayName.Length > 100 || change.DisplayName.Any(char.IsControl) ||
+                command.Permissions.Any(string.IsNullOrWhiteSpace) ||
+                command.Permissions.Select(p => p.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != command.Permissions.Count)
+            {
+                return DomainError.Validation("Role.Configuration", "Supply a display name and distinct permission keys.");
+            }
+            if (!role.IsActive || role.IsSystemRole || role.Name is "super-admin" or "user-admin" or "session-admin" or "audit-viewer" or "application-admin" ||
+                role.Permissions.Concat(command.Permissions).Any(p => p.Contains('*') || Permissions.IsPlatformPermission(p.Trim().ToLowerInvariant())))
+            {
+                return DomainError.Forbidden("Role.Protected", "Only active business roles with concrete application permissions can be reconciled.");
+            }
+        }
+
         IReadOnlyList<string> newPermissions = command.Permissions
             .Except(role.Permissions, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -59,7 +78,7 @@ public sealed class SetRolePermissionsUseCase : ISetRolePermissionsUseCase
             if (approvalResult.IsFailure) { return approvalResult.Error; }
         }
         Result validationResult = await this.permissionAssignmentValidator.ValidateAssignableAsync(
-            newPermissions,
+            command.Configuration is null ? newPermissions : command.Permissions,
             command.AcknowledgeWildcardGrant,
             cancellationToken);
         if (validationResult.IsFailure)
@@ -67,6 +86,7 @@ public sealed class SetRolePermissionsUseCase : ISetRolePermissionsUseCase
             return validationResult.Error;
         }
 
+        if (command.Configuration is not null) { role.UpdateDisplayName(command.Configuration.DisplayName); }
         role.SetPermissions(command.Permissions);
         await this.roleRepository.SaveChangesAsync(cancellationToken);
         await this.approval.RecordOutcomeAsync(true, cancellationToken);

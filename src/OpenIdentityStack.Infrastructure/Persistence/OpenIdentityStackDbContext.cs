@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using System;
 using System.Globalization;
@@ -75,6 +76,7 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
         {
             this.UpstreamProviders.Find(providerId)?.LockIdentityConfiguration();
         }
+        this.AdvanceConfigurationRevisions();
         return this.SaveWithAuthorityFence(acceptAllChangesOnSuccess);
     }
 
@@ -82,7 +84,19 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         await this.LockLinkedProvidersAsync(cancellationToken);
+        this.AdvanceConfigurationRevisions();
         return await this.SaveWithAuthorityFenceAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    // Include legacy writers as well as conditional configuration requests.
+    private void AdvanceConfigurationRevisions()
+    {
+        foreach (EntityEntry entry in this.ChangeTracker.Entries())
+        {
+            if (entry.State != EntityState.Modified || entry.Entity is not (DomainApplication or Role or Group or UpstreamProvider)) { continue; }
+            PropertyEntry revision = entry.Property(nameof(DomainApplication.Revision));
+            revision.CurrentValue = checked((long)revision.OriginalValue! + 1);
+        }
     }
 
     public async Task<bool> HasIdentityConflictAsync(
@@ -123,6 +137,10 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<DomainApplication>().Property(a => a.Revision).IsConcurrencyToken();
+        modelBuilder.Entity<Role>().Property(r => r.Revision).IsConcurrencyToken();
+        modelBuilder.Entity<Group>().Property(g => g.Revision).IsConcurrencyToken();
+        modelBuilder.Entity<UpstreamProvider>().Property(p => p.Revision).IsConcurrencyToken();
         modelBuilder.Entity<AccountAction>(action =>
         {
             action.HasKey(a => new { a.UserId, a.Purpose });

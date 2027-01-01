@@ -5,6 +5,8 @@ namespace OpenIdentityStack.Api.Admin.Responses;
 /// </summary>
 public sealed record RoleResponse
 {
+    public long Revision { get; init; }
+
     /// <summary>
     /// Gets or sets the role ID.
     /// </summary>

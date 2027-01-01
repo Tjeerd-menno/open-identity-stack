@@ -199,6 +199,7 @@ app.Use(OnboardingEndpoints.AuditDeniedAsync);
 app.Use(ProvisioningApi.AuditManagementDenialAsync);
 app.Use(EffectiveAccessApi.AuditExportDenialAsync);
 app.Use(AccessReviewsApi.AuditDenialsAsync);
+app.Use(ConfigurationApi.AuditDenialsAsync);
 app.UseAuthorization();
 app.UseMiddleware<AdministrativeApprovalOutcomeMiddleware>();
 
@@ -218,6 +219,7 @@ ProvisioningApi.Map(app);
 ProvisioningApi.MapManagement(app);
 app.MapAccessRequestsApi();
 AccessReviewsApi.Map(app);
+ConfigurationApi.Map(app);
 app.MapGroupsApi();
 app.MapSessionsApi();
 app.MapPermissionsApi();

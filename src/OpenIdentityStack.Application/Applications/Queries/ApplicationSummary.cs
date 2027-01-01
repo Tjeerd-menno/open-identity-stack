@@ -12,4 +12,7 @@ public sealed record ApplicationSummary(
     ApplicationStatus Status,
     bool RequiresMigrationReview,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? ModifiedAt);
+    DateTimeOffset? ModifiedAt)
+{
+    public long Revision { get; init; }
+}

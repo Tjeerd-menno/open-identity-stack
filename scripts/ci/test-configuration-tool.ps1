@@ -13,6 +13,15 @@ foreach ($format in 'yaml', 'json') {
     if (-not (Test-Json -Json $text -SchemaFile $schema)) { throw "Schema rejected $format." }
 }
 
+foreach ($overlay in 'staging.yaml', 'production.json') {
+    $resolved = (& $tool config validate contracts/configuration/examples/identity.yaml --overlay "contracts/configuration/examples/$overlay" --json) -join "`n"
+    $environment = [System.IO.Path]::GetFileNameWithoutExtension($overlay)
+    if ($LASTEXITCODE -ne 0 -or !(Test-Json -Json $resolved -SchemaFile $schema)) { throw "Invalid overlay $overlay." }
+    if (($resolved | ConvertFrom-Json).applications[0].redirectUris[0] -ne "https://$environment.example.test/callback") { throw "Wrong target for $overlay." }
+}
+$metadata = (& $tool config validate contracts/configuration/examples/metadata.yaml --json) -join "`n"
+if ($LASTEXITCODE -ne 0 -or !(Test-Json -Json $metadata -SchemaFile $schema)) { throw 'Metadata validation failed.' }
+
 $path = Join-Path $PWD 'artifacts/rejected.json'
 $cases = @(
     $sample.Replace('openidentitystack.io/v1', 'openidentitystack.io/v2')

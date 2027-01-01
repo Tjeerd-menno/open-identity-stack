@@ -11,6 +11,7 @@ internal static class Program
         ois config plan <manifest> --issuer <https-url> --token-env <name> --out <plan.json> [--owner-group <guid>] [--json]
         ois config apply <manifest> --issuer <https-url> --token-env <name> --plan <plan.json> [--owner-group <guid>] [--confirm-reductions] [--json]
 
+        Use --overlay <file> with validate, diff, plan or apply. Use --include-metadata with export for groups and providers.
         Only apply can write. Supply a target-local owner group when creating namespaces.
         Exit codes: 0 success, 1 failure, 2 differences (diff only).
         """;
@@ -35,8 +36,7 @@ internal static class Program
 
             Options options = Parse(args);
             Manifest? desired = options.Operation == "export" ? null
-                : Document.Parse(await File.ReadAllTextAsync(args[2], cancellationToken),
-                    Path.GetExtension(args[2]).ToLowerInvariant() is ".yaml" or ".yml");
+                : await Document.ReadAsync(args[2], options.Overlay, cancellationToken);
             if (options.Operation == "validate")
             {
                 output.WriteLine(options.Json ? Document.Json(desired) : "Valid openidentitystack.io/v1 manifest.");
@@ -60,7 +60,7 @@ internal static class Program
     }
 
     private sealed record Options(string Operation, bool Json, string? Issuer, string? TokenEnv, string? PlanPath,
-        Guid? OwnerGroup, bool ConfirmReductions);
+        Guid? OwnerGroup, bool ConfirmReductions, string? Overlay, bool IncludeMetadata);
 
     private static Options Parse(string[] args)
     {
@@ -75,10 +75,12 @@ internal static class Program
         for (int i = operation == "export" ? 2 : 3; i < args.Length; i++)
         {
             string key = args[i];
-            bool flag = key is "--json" or "--confirm-reductions";
+            bool flag = key is "--json" or "--confirm-reductions" or "--include-metadata";
             bool allowed = key switch
             {
                 "--json" => true,
+                "--overlay" => operation != "export",
+                "--include-metadata" => operation == "export",
                 "--issuer" or "--token-env" => operation != "validate",
                 "--owner-group" => operation is "plan" or "apply",
                 "--confirm-reductions" or "--plan" => operation == "apply",
@@ -96,7 +98,7 @@ internal static class Program
         Guid? owner = values.TryGetValue("--owner-group", out string? id)
             ? Guid.TryParse(id, out Guid group) && group != Guid.Empty ? group : throw invalid : null;
         return new(operation, values.ContainsKey("--json"), values.GetValueOrDefault("--issuer"), values.GetValueOrDefault("--token-env"),
-            path, owner, values.ContainsKey("--confirm-reductions"));
+            path, owner, values.ContainsKey("--confirm-reductions"), values.GetValueOrDefault("--overlay"), values.ContainsKey("--include-metadata"));
     }
 
     private static HttpClient Connect(Options options)
@@ -120,7 +122,8 @@ internal static class Program
     private static async Task<int> ExecuteAsync(Options options, Manifest? desired, HttpClient http, TextWriter output,
         TextWriter error, CancellationToken cancellationToken)
     {
-        Snapshot live = await Inventory.ReadAsync(http, cancellationToken);
+        Snapshot live = await Inventory.ReadAsync(http, cancellationToken, options.IncludeMetadata || desired?.Groups is { Length: > 0 },
+            options.IncludeMetadata || desired?.Providers is { Length: > 0 });
         if (live.Excluded.Count != 0)
         {
             foreach (IGrouping<string, string> group in live.Excluded.GroupBy(key => key.Split('/')[0]))
@@ -134,11 +137,12 @@ internal static class Program
             return 0;
         }
 
-        Plan plan = Planning.Review(http.BaseAddress!.AbsoluteUri, desired!, live, options.OwnerGroup);
+        var api = new OpenIdentityStack.Admin.Client.AdminClient(http);
+        Plan plan = await Planning.ReviewAsync(api, http.BaseAddress!.AbsoluteUri, desired!, live, options.OwnerGroup, cancellationToken);
         if (options.Operation == "apply")
         {
             string reviewed = await File.ReadAllTextAsync(options.PlanPath!, cancellationToken);
-            return await Deployment.ApplyAsync(new(http), live, plan, reviewed, options.ConfirmReductions, options.Json, output, cancellationToken);
+            return await Deployment.ApplyAsync(api, live, plan, reviewed, options.ConfirmReductions, options.Json, output, cancellationToken);
         }
 
         bool diff = options.Operation == "diff";

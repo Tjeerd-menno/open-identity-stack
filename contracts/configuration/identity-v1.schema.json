@@ -43,6 +43,32 @@
       "uniqueItems": true,
       "minItems": 0
     },
+    "groups": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "description"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[^/]+$" },
+          "description": { "type": "string", "maxLength": 512 }
+        }
+      }
+    },
+    "providers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "displayName"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[A-Za-z0-9._:-]+$" },
+          "displayName": { "type": "string", "minLength": 1, "maxLength": 256 }
+        }
+      }
+    },
     "grants": {
       "type": "array",
       "items": {

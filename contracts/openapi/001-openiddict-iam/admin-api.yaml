@@ -2234,6 +2234,10 @@ components:
           type: [string, 'null']
           format: date-time
           description: Expiry of a temporary role assignment, if applicable.
+        revision:
+          type: integer
+          format: int64
+          description: Current role revision for conditional configuration updates.
         permissions:
           type: array
           items:

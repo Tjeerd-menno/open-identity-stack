@@ -57,6 +57,13 @@ internal static class ApplicationsApi
             .WithName("UpdateApplicationMetadata")
             .WithSummary("Updates application metadata");
 
+        group.MapPut("{id:guid}/configuration", UpdateConfiguration)
+            .RequireAuthorization(Permissions.Applications.Write)
+            .Produces<ApplicationResponse>().Produces(400).Produces(404)
+            .Produces<AdministrativeApprovalProblemDetails>(403, "application/problem+json")
+            .Produces<ErrorResponse>(409, "application/json")
+            .WithName("UpdateApplicationConfiguration");
+
         group.MapPut("{id:guid}/oauth", ConfigureApplicationOAuth)
             .RequireAuthorization(Permissions.Applications.Write)
             .Produces<ApplicationResponse>(StatusCodes.Status200OK)
@@ -210,7 +217,7 @@ internal static class ApplicationsApi
             AllowedGrantTypes: [],
             CredentialCount: 0,
             summary.CreatedAt,
-            summary.ModifiedAt)).ToList();
+            summary.ModifiedAt) { Revision = summary.Revision }).ToList();
 
         return TypedResults.Ok(new ListApplicationsResponse(
             items,
@@ -285,6 +292,28 @@ internal static class ApplicationsApi
         }
 
         return TypedResults.Ok(MapToResponse(result.Value));
+    }
+
+    private static async Task<IResult> UpdateConfiguration(
+        [FromServices] IApplicationsAdminWorkflow applicationsAdminWorkflow,
+        Guid id, [FromBody] UpdateApplicationConfigurationRequest request,
+        [FromHeader(Name = "X-OIS-Administrative-Approval")] string? administrativeApproval,
+        CancellationToken cancellationToken)
+    {
+        if (!Enum.IsDefined(request.Profile) || !Enum.IsDefined(request.ClientType) ||
+            request.AllowedGrantTypes is null || request.AllowedScopes is null ||
+            request.RedirectUris is null || request.PostLogoutRedirectUris is null ||
+            request.AllowedGrantTypes.Concat(request.AllowedScopes).Concat(request.RedirectUris)
+                .Concat(request.PostLogoutRedirectUris).Any(string.IsNullOrWhiteSpace))
+        { return TypedResults.BadRequest(); }
+        var command = new ConfigureApplicationOAuthAdminWorkflowRequest(new DomainApplicationId(id),
+            request.Profile, request.ClientType, request.AllowedGrantTypes, request.AllowedScopes,
+            request.RedirectUris, request.PostLogoutRedirectUris, request.RequirePkce, request.RequireConsent)
+        {
+            Registration = new(request.ExpectedRevision, request.ClientId, request.DisplayName)
+        };
+        Result<ApplicationDetails> result = await applicationsAdminWorkflow.ConfigureOAuthAsync(command, cancellationToken);
+        return result.IsFailure ? ErrorResultMapper.ToErrorResult(result.Error) : TypedResults.Ok(MapToResponse(result.Value));
     }
 
     private static async Task<IResult> ConfigureApplicationOAuth(
@@ -466,7 +495,7 @@ internal static class ApplicationsApi
             details.RequiresMigrationReview,
             details.MigrationSource,
             details.CreatedAt,
-            details.ModifiedAt);
+            details.ModifiedAt) { Revision = details.Revision };
 
     private static ApplicationCredentialResponse MapCredential(ApplicationCredentialDetails credential) =>
         new(

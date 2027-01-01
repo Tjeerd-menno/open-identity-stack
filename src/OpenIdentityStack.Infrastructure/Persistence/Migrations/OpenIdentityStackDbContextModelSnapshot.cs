@@ -16,7 +16,7 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270101090427_AddAccessReviews";
+    public override string LastMigrationId => "20270101095752_AddConfigurationRevisions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -520,6 +520,10 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("RequiresMigrationReview")
                     .HasColumnType("boolean");
 
+                b.Property<long>("Revision")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
+
                 b.Property<int>("Status")
                     .HasColumnType("integer");
 
@@ -681,6 +685,10 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(100)")
                     .HasColumnName("name");
 
+                b.Property<long>("Revision")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
+
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(20)
@@ -731,6 +739,10 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid?>("ParentGroupId")
                     .HasColumnType("uuid");
+
+                b.Property<long>("Revision")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
 
                 b.HasKey("Id");
 
@@ -894,6 +906,10 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("jsonb")
                     .HasColumnName("Permissions");
+
+                b.Property<long>("Revision")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
 
                 b.HasKey("Id");
 

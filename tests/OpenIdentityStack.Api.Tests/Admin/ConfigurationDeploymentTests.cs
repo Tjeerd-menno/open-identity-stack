@@ -1,9 +1,13 @@
 using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
 using OpenIdentityStack.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using OpenIdentityStack.Admin.Client;
+using OpenIdentityStack.Api.Admin.Responses;
 using OpenIdentityStack.Api.Tests.Fixtures;
 using OpenIdentityStack.Domain.Groups;
+using OpenIdentityStack.Domain.Federation;
 using OpenIdentityStack.Domain.Roles;
 using SharedKernel;
 using Cli = OpenIdentityStack.Configuration.Cli;
@@ -16,7 +20,8 @@ public sealed class ConfigurationDeploymentTests(ITestOutputHelper log)
     private static readonly string[] rights =
     [
         "applications:read", "applications:write", "application-permissions:read",
-        "application-permissions:write", "roles:read", "roles:write"
+        "application-permissions:write", "roles:read", "roles:write", "roles:assign", "groups:read", "users:read",
+        "groups:write", "providers:read", "providers:write"
     ];
 
     [Fact]
@@ -150,7 +155,92 @@ public sealed class ConfigurationDeploymentTests(ITestOutputHelper log)
             await RunAsync(0, "apply", file, "--plan", review, "--confirm-reductions");
             (await api.ListGrantsAsync(worker)).RequireValue().ShouldBeEmpty();
             await RunAsync(0, "diff", file);
-            return exported;
+
+            Group support = Group.Create("Support", "Old", clock).Value;
+            support.AddMapping(MappingType.Role, "orders-reader", null, TokenTarget.AccessToken, clock).IsSuccess.ShouldBeTrue();
+            var member = new UserId(await fixture.CreateTestUserAsync($"member-{Guid.NewGuid():N}@example.test", "Group member", password));
+            support.AddMember(member, user, clock).IsSuccess.ShouldBeTrue();
+            Role alternate = Role.Create("alternate-reader", "Alternate reader", null).Value;
+            alternate.SetPermissions(["orders:order:read"]);
+            UpstreamProvider provider = UpstreamProvider.Create("workforce", "Old", "https://issuer.example.test", "internal-provider-client").Value;
+            provider.SetClientSecret("private-test-value");
+            await fixture.ExecuteDbContextAsync(async db =>
+            {
+                db.AddRange(support, provider, alternate, RoleAssignment.ForUser(member, alternate.Id).Value);
+                await db.SaveChangesAsync();
+            });
+            string metadata = RepositoryFiles.PathTo("contracts", "configuration", "examples", "metadata.yaml");
+            string labels = Path.Combine(temp.FullName, "labels.json");
+            await RunAsync(0, "plan", metadata, "--out", labels);
+            await RunAsync(0, "apply", metadata, "--plan", labels);
+            await RunAsync(0, "diff", metadata);
+            (await api.UpdateProviderLabelAsync(provider.Id.Value, new(provider.Name, "Stale", 0))).Status.ShouldBe(HttpStatusCode.Conflict);
+            (await api.UpdateGroupDescriptionAsync(support.Id.Value, new(support.Name, "Stale", 0))).Status.ShouldBe(HttpStatusCode.Conflict);
+            (await client.PutAsJsonAsync($"/api/admin/providers/{provider.Id.Value}/configuration", new
+            {
+                name = provider.Name, displayName = "Bypass", expectedRevision = 1, trustEmailVerification = true
+            })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            string portable = await RunAsync(0, "export", "--include-metadata");
+            portable.ShouldContain("Employee sign-in");
+            portable.ShouldContain("Customer support team");
+            portable.ShouldNotContain("private-test-value");
+            portable.ShouldNotContain("internal-provider-client");
+            portable.ShouldNotContain("issuer.example.test");
+            portable.ShouldNotContain(email);
+
+            OpenIdentityStack.Admin.Client.Role reader = (await api.ListRolesAsync()).RequireValue().Items.Single(r => r.Name == "orders-reader");
+            long revision = reader.Revision!.Value;
+            var invalid = new UpdateRole(revision, reader.Name, "Must roll back", ["orders:order:read", "orders:order:missing"]);
+            (await api.UpdateRoleAsync(reader.Id, invalid)).Status.ShouldBe(HttpStatusCode.BadRequest);
+            (await api.UpdateRoleAsync(reader.Id, invalid with { Permissions = ["*"] })).Status.ShouldBe(HttpStatusCode.Forbidden);
+            await fixture.ExecuteDbContextAsync(async db =>
+            {
+                Role current = await db.Roles.SingleAsync(r => r.Name == reader.Name);
+                current.DisplayName.ShouldBe(reader.DisplayName);
+                current.Revision.ShouldBe(revision);
+                (await db.AuditLogEntries.AnyAsync(e => e.Action == "Configuration.Denied" && e.EntityId == reader.Id.ToString())).ShouldBeTrue();
+                db.RoleAssignments.Add(RoleAssignment.ForUser(user, current.Id).Value);
+                await db.SaveChangesAsync();
+            });
+            string overlay = Path.Combine(temp.FullName, "overlay.yaml");
+            string environment = interrupt ? "production" : "staging";
+            await File.WriteAllTextAsync(overlay, $"""
+                roles:
+                  - name: orders-reader
+                    displayName: Reviewed role
+                    permissions: []
+                applications:
+                  - clientId: orders-spa
+                    redirectUris: ["https://{environment}.example.test/callback"]
+                """);
+            string staged = Path.Combine(temp.FullName, "staged.json");
+            string preview = await RunAsync(0, "plan", manifest, "--overlay", overlay, "--out", staged);
+            preview.ShouldContain("changed principals 1, retained 1");
+            preview.ShouldContain("orders-spa/orders.api");
+            await RunAsync(1, "apply", manifest, "--overlay", overlay, "--plan", staged);
+            (await client.PostAsJsonAsync($"/api/admin/roles/{reader.Id}/permissions", new { permission = "orders:order:process" })).EnsureSuccessStatusCode();
+            (await api.UpdateRoleAsync(reader.Id, invalid with { Permissions = [] })).Status.ShouldBe(HttpStatusCode.Conflict);
+            await RunAsync(1, "apply", manifest, "--overlay", overlay, "--plan", staged, "--confirm-reductions");
+            Guid spa = (await api.ListApplicationsAsync()).RequireValue().Items.Single(a => a.ClientId == "orders-spa").Id;
+            (await api.GetApplicationAsync(spa)).RequireValue().RedirectUris.Single().ShouldBe("https://portal.example.test/callback");
+            string fresh = Path.Combine(temp.FullName, "fresh.json");
+            await RunAsync(0, "plan", manifest, "--overlay", overlay, "--out", fresh);
+            await RunAsync(0, "apply", manifest, "--overlay", overlay, "--plan", fresh, "--confirm-reductions");
+            await RunAsync(0, "diff", manifest, "--overlay", overlay);
+            (await api.GetApplicationAsync(spa)).RequireValue().RedirectUris.Single().ShouldBe($"https://{environment}.example.test/callback");
+            UserRolesResponse? assigned = await client.GetFromJsonAsync<UserRolesResponse>($"/api/admin/users/{user.Value}/roles");
+            long assignedRevision = assigned!.Roles.Single(r => r.Id == reader.Id).Revision;
+            assignedRevision.ShouldBeGreaterThan(revision);
+            await fixture.ExecuteDbContextAsync(async db =>
+            {
+                Role current = await db.Roles.SingleAsync(r => r.Name == reader.Name);
+                current.Revision.ShouldBe(assignedRevision);
+                (await db.Groups.Include(g => g.Mappings).SingleAsync(g => g.Id == support.Id)).Mappings.Single().Target.ShouldBe(reader.Name);
+                current.Permissions.ShouldBeEmpty();
+                current.DisplayName.ShouldBe("Reviewed role");
+                (await db.RoleAssignments.AnyAsync(a => a.RoleId == current.Id && a.UserId == user)).ShouldBeTrue();
+            });
+            return portable;
         }
         finally
         {

@@ -19,6 +19,8 @@ public sealed class Application : AggregateRoot<ApplicationId>
     private readonly List<string> postLogoutRedirectUris = [];
     private readonly List<ApplicationCredential> credentials = [];
 
+    public long Revision { get; private set; }
+
     public string ClientId { get; private set; } = string.Empty;
 
     public string DisplayName { get; private set; } = string.Empty;

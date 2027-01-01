@@ -1,0 +1,4 @@
+apiVersion: openidentitystack.io/v1
+applications:
+  - clientId: orders-spa
+    redirectUris: ["https://staging.example.test/callback"]

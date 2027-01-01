@@ -1,6 +1,12 @@
 # Identity configuration as code
 
-Use `ois` to validate portable identity configuration in a pull request, compare a target with that configuration, and apply a reviewed plan. Only `apply` changes the installation. The v1 tool uses the 1.x Admin API and its existing audit, authorization and concurrency checks. It requires no database migration or server setting changes.
+Use `ois` to validate portable identity configuration in a pull request, compare an installation with that configuration, and apply a reviewed plan. Only `apply` changes the installation.
+
+## Upgrade to conditional writes
+
+Back up the database and run the existing migrator through `20270101095752_AddConfigurationRevisions`. The migration initializes a revision on each application, role, group and upstream provider. It leaves credentials, assignments and settings intact. Upgrade all API instances before enabling conditional deployments. An older API instance cannot advance these revisions. Regenerate plans after upgrading or restoring a backup.
+
+Existing clients can continue to use their original 1.x requests. The application detail and list responses and the role responses now include a numeric `revision`. Send that value as `expectedRevision` to the new `PUT /api/admin/applications/{id}/configuration` or `PUT /api/admin/roles/{id}/configuration` operation. Use the registration ID returned by this issuer. A concurrent change returns HTTP 409. Reread the object before trying again. A missing revision blocks a managed update on an older issuer. The CLI never falls back to unconditional updates.
 
 ## Install from a trusted local build
 
@@ -34,10 +40,39 @@ Use `apiVersion: openidentitystack.io/v1`. Future optional fields may be introdu
 | `roles` | Lowercase `name` | Display name and concrete fully qualified permissions such as `orders:order:read` |
 | `applications` | `clientId` | Display name, profile, client type, grants, scopes, redirects, PKCE and consent |
 | `grants` | `clientId` and `scope` | Separate delegated and application permission ceilings, plus optional `revoke` (defaults to false) |
+| `groups` | Exact local `name` | Description only, with an empty string to clear it |
+| `providers` | Provider `name` | Display name only |
 
 Omitting a top-level collection or setting it to `[]` leaves those objects unmanaged. Each entry must declare its required sets, even when empty. Include referenced objects in the same document. For a managed grant, an empty permission list clears that ceiling. To revoke the association itself, set `revoke: true` with both permission lists empty. Omitting an association leaves it alone. The CLI never deletes a role, application, namespace or resource.
 
 V1 supports Web, SinglePage, Native and MachineToMachine profiles with HTTPS or loopback HTTP callbacks without credentials, queries or fragments. Use protocol scopes and declared resource scopes. Administrative access, wildcard grants, migration profiles, users, memberships, owners, credentials, operational state and approval evidence are outside this format. Keep all labels and URIs free of sensitive information. Provision worker credentials through the separate credential workflow after deployment.
+
+## Resolve environment overlays
+
+Use one explicit `--overlay` with `validate`, `diff`, `plan` or `apply`. The base and overlay can each be JSON or YAML. The base supplies the API version. If supplied, the overlay version must match. These two examples share roles and select different redirect URIs.
+
+```sh
+ois config validate contracts/configuration/examples/identity.yaml --overlay contracts/configuration/examples/staging.yaml --json
+ois config validate contracts/configuration/examples/identity.json --overlay contracts/configuration/examples/production.json --json
+```
+
+Collections merge by the stable keys above. Fields supplied for a matching object replace the base values. A list replaces the entire previous list. For example, `permissions: []` removes every managed role permission and requires explicit reduction confirmation. A new key requires a complete entry. Duplicate keys, forbidden fields and unresolved references fail before contacting the issuer. Omitting a collection from the overlay or supplying an empty top-level array preserves the base objects. Anything omitted from both files remains unmanaged. The CLI never rewrites either file.
+
+Use the same inputs for each operation. Review the resolved values and their impact before the last command.
+
+```sh
+ois config plan contracts/configuration/examples/identity.yaml --overlay contracts/configuration/examples/staging.yaml --issuer https://issuer.example.test/ --token-env OIS_ADMIN_TOKEN --out staging-plan.json
+ois config apply contracts/configuration/examples/identity.yaml --overlay contracts/configuration/examples/staging.yaml --issuer https://issuer.example.test/ --token-env OIS_ADMIN_TOKEN --plan staging-plan.json
+ois config diff contracts/configuration/examples/identity.yaml --overlay contracts/configuration/examples/staging.yaml --issuer https://issuer.example.test/ --token-env OIS_ADMIN_TOKEN
+```
+
+## Manage existing registrations and metadata
+
+The application operation updates the display name and OAuth settings together. Client ID, profile and client type must match. It preserves description, credentials, certificates and other unmanaged fields. It rejects inactive registrations and those needing migration review. The business role operation validates the complete set of concrete application permissions and updates it with the display name. Assignments survive. System roles, platform grants and wildcards require separate administration.
+
+Use `ois config export --include-metadata --issuer https://issuer.example.test/ --token-env OIS_ADMIN_TOKEN` to include groups and providers. The default export keeps the original read permissions. See `contracts/configuration/examples/metadata.yaml`. Provision the named groups and providers first. Resolve missing or case-ambiguous names on the target. An unsupported metadata read stops the deployment before writes.
+
+The narrow reads are `GET /api/admin/groups/configuration` and `GET /api/admin/providers/configuration`. Use `PUT /api/admin/groups/{id}/configuration` with `name`, `description` and `expectedRevision`, or `PUT /api/admin/providers/{id}/configuration` with `name`, `displayName` and `expectedRevision`. Both return HTTP 204 on success. A stale revision or name returns HTTP 409. Directory-linked groups and groups with registry management authority are protected. Keep names and descriptions free of confidential information. Memberships, mappings, issuer URLs, credentials, trust and provisioning settings never belong in the manifest.
 
 ## Authorize a deployment
 
@@ -49,7 +84,11 @@ Select a trusted HTTPS issuer and have a secret manager inject a short-lived acc
 | Export, diff, plan and apply preflight | `applications:read`, `application-permissions:read`, `roles:read` |
 | Create a namespace | Also `application-permissions:write` and an authorized delegated registry actor |
 | Create a role | Also `roles:write` |
-| Create an application or change a business resource or grant | Also `applications:write` |
+| Create or update an application or change a business resource or grant | Also `applications:write` |
+| Replace a business role's display name and permissions | Also `roles:write` and `roles:assign` |
+| Read per-permission impact | Also `users:read` and `groups:read` |
+| Read or update group metadata | Also `groups:read` and, for changes, `groups:write` |
+| Read or update provider metadata | Also `providers:read` and, for changes, `providers:write` |
 
 For a new namespace, supply a real target-local owning group GUID with `--owner-group` on both plan and apply. Verify that group separately. The group is recorded in the plan and omitted from export. A machine token alone cannot supply the delegated registry actor. For unattended deployments, arrange for an authorized human to provision namespaces first, then replan and grant the deployment identity only the remaining rights.
 
@@ -75,14 +114,20 @@ ois config apply contracts/configuration/examples/identity.yaml --issuer https:/
 
 The first apply creates seven objects or associations on a clean installation. The next plan reports unchanged entries and the next apply skips every write. Apply always rereads live state and recomputes the plan. A changed issuer, edited plan, stale revision, replaced object or changed manifest requires a new review. Add `--confirm-reductions` only after explicitly reviewing reduced access, disabled resources or grant revocations.
 
+For each business role permission change, inspect the observed delegated client ceilings and the estimated number of principals affected. These are individual previews against the current installation. Counts can overlap. A retained count shows how many people keep the permission through another path. Missing evidence is reported as unknown or JSON null. Inspect protected or excluded clients separately. A display-only edit has no permission delta.
+
 ## Drift and recovery
 
 Exit code **0** means success, **1** means failure and **2** means managed drift from `diff`. Use `--json` for machine-readable output. Review unmanaged entries separately. A plan with conflicts or protected actions is reviewable but cannot execute.
 
 - If a read fails, check all three read permissions and the issuer. Never infer absence from an incomplete export.
 - For a revision conflict, export again, reconcile the source and create a fresh plan. Never force a stale write.
-- Changes to existing applications and roles lack a conditional write in 1.x. Make reviewed changes in administration and replan. Profile or audience changes require a separate migration. Review permission changes and assignment impact in the registry. Remove references to a namespace before detaching it from a resource.
+- Profile or audience changes require a separate migration. Review permission changes and assignment impact in the registry. Remove references to a namespace before detaching it from a resource.
 - Protected actions stop the entire plan before mutation. Complete any privileged approval separately through the existing administrative workflow with human authentication no older than five minutes. The CLI never supplies approval evidence or refreshes it for an operator.
 - Apply stops at the first failure. Check the reported HTTP status and correlation ID. Earlier successful operations remain committed. An unknown outcome means a response was lost or unreadable. Check live state and audit records before replanning. Resolve the cause and apply only a newly reviewed plan. Unchanged entries are skipped.
 
-The [example workflow](https://github.com/Tjeerd-menno/open-identity-stack/blob/main/.github/workflows/identity-configuration.yml) installs the local package on Windows and Linux and checks offline success, rejection and redaction. Its integration job runs the same command handler against two in-process issuers with independent disposable SQLite databases. It checks matching exports, durable denial audit, partial failure and recovery, a no-op repeat, and a deliberate worker permission change that must produce exit 2 before reconciliation. No production issuer, publishing credential or deployment token is configured.
+For an apply that reaches execution, `--json` emits `openidentitystack.io/deployment/v1` with one result per stable key. The statuses are `completed` (console `applied`), `skipped`, `failed`, `unknown` and `unattempted` (console `pending`). HTTP statuses and safe correlation identifiers are included when available. Preflight errors exit before execution.
+
+After an interruption, save the report. Compare `export` and `diff` with the same target and resolved input, including any overlay. Correlate unknown outcomes with the audit trail before retrying. Address conflicts, produce a new plan under a fresh filename and check that previously completed entries are skipped. Apply that reviewed plan and verify that `diff` exits with 0.
+
+The [example workflow](https://github.com/Tjeerd-menno/open-identity-stack/blob/main/.github/workflows/identity-configuration.yml) installs the package on Windows and Linux and validates the environment overlays and metadata sample. Its integration job exercises the same command handler against two disposable issuers. It checks matching exports, denial audit, concurrent edits, partial failure and recovery. No production issuer, publishing credential or deployment token is configured.

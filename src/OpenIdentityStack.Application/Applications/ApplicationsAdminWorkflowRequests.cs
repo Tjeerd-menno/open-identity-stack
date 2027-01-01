@@ -41,7 +41,12 @@ public sealed record ConfigureApplicationOAuthAdminWorkflowRequest(
     IReadOnlyList<string> RedirectUris,
     IReadOnlyList<string> PostLogoutRedirectUris,
     bool RequirePkce,
-    bool RequireConsent);
+    bool RequireConsent)
+{
+    public RegistrationChange? Registration { get; init; }
+}
+
+public sealed record RegistrationChange(long ExpectedRevision, string ClientId, string DisplayName);
 
 public sealed record EnableApplicationAdminWorkflowRequest(DomainApplicationId ApplicationId);
 
