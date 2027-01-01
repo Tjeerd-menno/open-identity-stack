@@ -20,6 +20,17 @@ public sealed class AdminApiRouteMappingTests
     private static readonly Assembly ApiAssembly = typeof(PermissionRequirement).Assembly;
 
     [Fact]
+    public void ConditionalRoleWrite_RequiresBothRolePermissions()
+    {
+        using WebApplication app = CreateApplication();
+        InvokeMapMethod("OpenIdentityStack.Api.Admin.RolesApi", "MapRolesApi", app);
+        Endpoint endpoint = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
+            .Single(item => item.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "UpdateRoleConfiguration");
+        endpoint.Metadata.OfType<IAuthorizeData>().Select(item => item.Policy).ShouldBe(
+            [Permissions.Roles.Write, Permissions.Roles.Assign], ignoreOrder: true);
+    }
+
+    [Fact]
     public void ChangeImpact_RequiresAllReadPermissions()
     {
         using WebApplication app = CreateApplication();
@@ -254,6 +265,7 @@ public sealed class AdminApiRouteMappingTests
                 new("GetRole", "api/admin/roles/{id:guid}", "GET", Permissions.Roles.Read),
                 new("CreateRole", "api/admin/roles", "POST", Permissions.Roles.Write),
                 new("UpdateRole", "api/admin/roles/{id:guid}", "PUT", Permissions.Roles.Write),
+                new("UpdateRoleConfiguration", "api/admin/roles/{id:guid}/configuration", "PUT", Permissions.Roles.Write),
                 new("DeleteRole", "api/admin/roles/{id:guid}", "DELETE", Permissions.Roles.Delete),
                 new("DisableRole", "api/admin/roles/{id:guid}/disable", "POST", Permissions.Roles.Write),
                 new("EnableRole", "api/admin/roles/{id:guid}/enable", "POST", Permissions.Roles.Write),

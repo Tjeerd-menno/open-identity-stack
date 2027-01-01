@@ -89,7 +89,7 @@ public sealed class ApplicationsAdminWorkflow : IApplicationsAdminWorkflow
                 request.RedirectUris,
                 request.PostLogoutRedirectUris,
                 request.RequirePkce,
-                request.RequireConsent),
+                request.RequireConsent) { Registration = request.Registration },
             cancellationToken);
         if (result.IsFailure)
         {

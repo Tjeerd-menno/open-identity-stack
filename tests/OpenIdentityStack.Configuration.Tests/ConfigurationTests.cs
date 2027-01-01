@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using OpenIdentityStack.Admin.Client;
 using OpenIdentityStack.Configuration.Cli;
 using OpenIdentityStack.TestSupport;
@@ -13,6 +14,100 @@ public sealed class ConfigurationTests
     private static Manifest Desired => Document.Parse(Sample, false);
     private static Snapshot Empty => new(new(Manifest.Version), [], []);
     private const string issuer = "https://issuer.example.test/";
+
+    [Fact]
+    public void Overlay_ReplacesOnlySpecifiedSetsAndBindsTheResolvedInput()
+    {
+        string yaml = RepositoryFiles.ReadAllText("contracts", "configuration", "examples", "staging.yaml");
+        string json = RepositoryFiles.ReadAllText("contracts", "configuration", "examples", "production.json");
+        Manifest staging = Document.Parse(Sample, false, yaml, true);
+        Manifest production = Document.Parse(Sample, false, json);
+        staging.Applications[0].RedirectUris.ShouldBe(["https://staging.example.test/callback"]);
+        production.Applications[0].RedirectUris.ShouldBe(["https://production.example.test/callback"]);
+        Desired.Applications[0].RedirectUris.ShouldBe(["https://portal.example.test/callback"]);
+        Document.Json(staging.Roles).ShouldBe(Document.Json(production.Roles));
+        Planning.Review(issuer, staging, Empty, null).ManifestDigest.ShouldNotBe(Planning.Review(issuer, production, Empty, null).ManifestDigest);
+        Manifest reduced = Document.Parse(Sample, false, """{"roles":[{"name":"orders-reader","permissions":[]}]}""");
+        reduced.Roles.Single().Permissions.ShouldBeEmpty();
+        Manifest same = Document.Parse(Sample, false, """{"roles":[]}""");
+        Document.Json(same).ShouldBe(Document.Json(Desired));
+    }
+
+    [Theory]
+    [InlineData("""{"roles":[{"name":"orders-reader"},{"name":"orders-reader"}]}""")]
+    [InlineData("""{"roles":[{"name":"orders-reader","permissions":["absent:order:write"]}]}""")]
+    [InlineData("""{"applications":[{"clientId":"orders-spa","clientSecret":"seeded-secret"}]}""")]
+    [InlineData("""{"providers":[{"name":"workforce","displayName":"Staff","authority":"seeded-secret"}]}""")]
+    [InlineData("""{"providers":[{"name":"workforce","displayName":"Staff","trustEmailVerification":true}]}""")]
+    [InlineData("""{"roles":[],"roles":[]}""")]
+    public void Overlay_RejectsAmbiguousProtectedAndUnresolvedValues(string overlay)
+    {
+        Should.Throw<ConfigurationException>(() => Document.Parse(Sample, false, overlay)).Message.ShouldNotContain("seeded-secret");
+    }
+
+    [Fact]
+    public async Task UnsupportedMetadataAndAmbiguousNamesStopAtTheRead()
+    {
+        foreach (bool missing in new[] { true, false })
+        {
+            using var handler = new FixtureHandler(request =>
+            {
+                request.Method.ShouldBe(HttpMethod.Get);
+                return missing ? Response(HttpStatusCode.NotFound, new { detail = "seeded-secret" })
+                    : Response(HttpStatusCode.OK, new[] { new GroupConfiguration(Guid.NewGuid(), "Support", "", 0, false),
+                        new GroupConfiguration(Guid.NewGuid(), "support", "", 0, false) });
+            });
+            using var http = new HttpClient(handler) { BaseAddress = new Uri(issuer) };
+            ConfigurationException failure = await Should.ThrowAsync<ConfigurationException>(() =>
+                Inventory.ReadAsync(http, TestContext.Current.CancellationToken, groups: true));
+            failure.Message.ShouldContain(missing ? "does not support" : "ambiguous");
+            failure.Message.ShouldNotContain("seeded-secret");
+            handler.Calls.ShouldBe(1);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InterruptedDeployment_ReportsOutcomesAndRecoversFromFreshState(bool loseResponse)
+    {
+        string[] names = ["alpha", "beta", "gamma"];
+        Dictionary<string, Guid> ids = names.ToDictionary(n => n, _ => Guid.NewGuid());
+        var committed = new HashSet<string>();
+        Manifest desired = new(Manifest.Version) { Groups = names.Select(n => new GroupDefinition(n, "new")).ToArray() };
+        Snapshot Live() => new(new(Manifest.Version)
+        {
+            Groups = names.Select(n => new GroupDefinition(n, committed.Contains(n) ? "new" : "old")).ToArray()
+        }, names.ToDictionary(n => "group/" + n, n => new Observation(ids[n], committed.Contains(n) ? 1 : 0)), []);
+        int writes = 0;
+        using var handler = new FixtureHandler(request =>
+        {
+            request.Method.ShouldBe(HttpMethod.Put);
+            request.Headers.Contains("X-OIS-Administrative-Approval").ShouldBeFalse();
+            string name = names.Single(n => request.RequestUri!.AbsolutePath.Contains(ids[n].ToString(), StringComparison.Ordinal));
+            if (++writes == 2 && !loseResponse) { return Response(HttpStatusCode.Conflict, new { detail = "seeded-secret" }); }
+            committed.Add(name).ShouldBeTrue();
+            if (writes == 2) { throw new HttpRequestException("seeded-secret"); }
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri(issuer) };
+        var api = new AdminClient(http);
+        using var output = new StringWriter(CultureInfo.InvariantCulture);
+        Plan original = Planning.Review(issuer, desired, Live(), null);
+        (await Deployment.ApplyAsync(api, Live(), original, Document.Json(original), false, true, output, TestContext.Current.CancellationToken)).ShouldBe(1);
+        output.ToString().ShouldNotContain("seeded-secret");
+        JsonNode report = JsonNode.Parse(output.ToString())!;
+        report["apiVersion"]!.GetValue<string>().ShouldBe("openidentitystack.io/deployment/v1");
+        report["results"]!.AsArray().Select(r => r!["status"]!.GetValue<string>()).ShouldBe(
+            ["completed", loseResponse ? "unknown" : "failed", "unattempted"]);
+        Plan retry = Planning.Review(issuer, desired, Live(), null);
+        await Should.ThrowAsync<ConfigurationException>(() => Deployment.ApplyAsync(api, Live(), retry, Document.Json(original),
+            false, true, output, TestContext.Current.CancellationToken));
+        writes.ShouldBe(2);
+        (await Deployment.ApplyAsync(api, Live(), retry, Document.Json(retry), false, false, TextWriter.Null,
+            TestContext.Current.CancellationToken)).ShouldBe(0);
+        Planning.Review(issuer, desired, Live(), null).Steps.ShouldAllBe(s => s.Action == "unchanged");
+    }
 
     [Theory]
     [InlineData("com.example.app:/callback", "https://example.test/logout")]
@@ -224,6 +319,37 @@ public sealed class ConfigurationTests
         Step removal = plan.Steps.Single(s => s.Action == "revoke");
         removal.ReducesAccess.ShouldBeTrue();
         removal.Removed.ShouldBe(["delegated orders:order:read"]);
+    }
+
+    [Fact]
+    public async Task Plan_BlocksOlderIssuersAndKeepsMissingImpactUnknown()
+    {
+        Manifest target = Desired;
+        target.Roles[0] = target.Roles[0] with { Permissions = [] };
+        target.Applications[0] = target.Applications[0] with { DisplayName = "Changed" };
+        Snapshot live = new(Desired, new()
+        {
+            ["role/orders-reader"] = new(Guid.NewGuid(), null),
+            ["application/orders-spa"] = new(Guid.NewGuid(), null)
+        }, []);
+        using var handler = new FixtureHandler(request =>
+        {
+            request.Method.ShouldBe(HttpMethod.Get);
+            return Response(HttpStatusCode.Forbidden, new { detail = "seeded-secret" });
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri(issuer) };
+        var api = new AdminClient(http);
+        Plan blocked = Planning.Review(issuer, target, live, null);
+        blocked.Steps.Count(s => s.Action == "conflict").ShouldBe(2);
+        await Should.ThrowAsync<ConfigurationException>(() => Deployment.ApplyAsync(api, live, blocked, Document.Json(blocked),
+            true, false, TextWriter.Null, TestContext.Current.CancellationToken));
+        handler.Calls.ShouldBe(0);
+        live.Observed["role/orders-reader"] = new(Guid.NewGuid(), 1);
+        Plan preview = await Planning.ReviewAsync(api, issuer, target, live, null, TestContext.Current.CancellationToken);
+        using var output = new StringWriter(CultureInfo.InvariantCulture);
+        Planning.Display(preview, output, true);
+        output.ToString().ShouldContain("changed principals unknown, retained unknown");
+        output.ToString().ShouldNotContain("seeded-secret");
     }
 
     [Fact]

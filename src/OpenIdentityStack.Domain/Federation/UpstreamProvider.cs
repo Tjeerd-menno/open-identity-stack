@@ -25,6 +25,8 @@ public readonly record struct UpstreamProviderId(Guid Value)
 /// </summary>
 public sealed class UpstreamProvider
 {
+    public long Revision { get; private set; }
+
     private readonly List<ClaimMapping> claimMappings = [];
 
     private UpstreamProvider(

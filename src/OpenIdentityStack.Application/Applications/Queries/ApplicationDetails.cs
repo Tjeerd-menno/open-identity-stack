@@ -23,6 +23,8 @@ public sealed record ApplicationDetails(
     DateTimeOffset CreatedAt,
     DateTimeOffset? ModifiedAt)
 {
+    public long Revision { get; init; }
+
     internal static ApplicationDetails From(DomainApplication application) =>
         new(
             application.Id,
@@ -41,5 +43,5 @@ public sealed record ApplicationDetails(
             application.RequiresMigrationReview,
             application.MigrationSource,
             application.CreatedAt,
-            application.ModifiedAt);
+            application.ModifiedAt) { Revision = application.Revision };
 }

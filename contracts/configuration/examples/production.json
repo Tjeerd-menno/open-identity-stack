@@ -1,0 +1,6 @@
+{
+  "apiVersion": "openidentitystack.io/v1",
+  "applications": [
+    { "clientId": "orders-spa", "redirectUris": ["https://production.example.test/callback"] }
+  ]
+}

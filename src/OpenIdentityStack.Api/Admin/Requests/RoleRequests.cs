@@ -1,7 +1,13 @@
 
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace OpenIdentityStack.Api.Admin.Requests;
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record UpdateRoleConfigurationRequest([property: JsonRequired] long ExpectedRevision,
+    string Name, string DisplayName, string[] Permissions);
+
 /// <summary>
 /// Request to create a new role.
 /// </summary>

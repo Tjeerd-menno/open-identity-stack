@@ -19,5 +19,6 @@ public sealed record RoleDto(
     bool IsActive,
     IReadOnlyList<string> Permissions)
 {
+    public long Revision { get; init; }
     public DateTimeOffset? AssignedUntil { get; init; }
 }

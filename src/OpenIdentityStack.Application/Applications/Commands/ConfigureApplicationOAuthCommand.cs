@@ -12,4 +12,7 @@ public sealed record ConfigureApplicationOAuthCommand(
     IReadOnlyList<string> RedirectUris,
     IReadOnlyList<string> PostLogoutRedirectUris,
     bool RequirePkce,
-    bool RequireConsent);
+    bool RequireConsent)
+{
+    public RegistrationChange? Registration { get; init; }
+}

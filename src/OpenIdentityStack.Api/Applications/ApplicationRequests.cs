@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using OpenIdentityStack.Domain.Applications;
 
 namespace OpenIdentityStack.Api.Applications;
@@ -34,6 +35,20 @@ public sealed record ConfigureApplicationOAuthRequest(
     IReadOnlyList<string> PostLogoutRedirectUris,
     bool RequirePkce,
     bool RequireConsent);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record UpdateApplicationConfigurationRequest(
+    [property: JsonRequired] long ExpectedRevision,
+    string ClientId,
+    string DisplayName,
+    [property: JsonRequired] ApplicationProfile Profile,
+    [property: JsonRequired] OAuthClientType ClientType,
+    IReadOnlyList<string> AllowedGrantTypes,
+    IReadOnlyList<string> AllowedScopes,
+    IReadOnlyList<string> RedirectUris,
+    IReadOnlyList<string> PostLogoutRedirectUris,
+    [property: JsonRequired] bool RequirePkce,
+    [property: JsonRequired] bool RequireConsent);
 
 public sealed record AddApplicationSecretRequest(
     string? Description,
@@ -89,7 +104,10 @@ public sealed record ApplicationResponse(
     bool RequiresMigrationReview,
     string? MigrationSource,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? ModifiedAt);
+    DateTimeOffset? ModifiedAt)
+{
+    public long Revision { get; init; }
+}
 
 public sealed record ApplicationListItemResponse(
     Guid Id,
@@ -101,7 +119,10 @@ public sealed record ApplicationListItemResponse(
     IReadOnlyList<string> AllowedGrantTypes,
     int CredentialCount,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? ModifiedAt);
+    DateTimeOffset? ModifiedAt)
+{
+    public long Revision { get; init; }
+}
 
 public sealed record ListApplicationsResponse(
     IReadOnlyList<ApplicationListItemResponse> Items,

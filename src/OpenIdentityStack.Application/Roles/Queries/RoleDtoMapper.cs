@@ -14,5 +14,5 @@ internal static class RoleDtoMapper
         role.Description,
         role.IsSystemRole,
         role.IsActive,
-        role.Permissions);
+        role.Permissions) { Revision = role.Revision };
 }

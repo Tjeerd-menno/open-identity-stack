@@ -121,6 +121,7 @@ internal sealed class ChangeImpactReader(OpenIdentityStackDbContext db) : IChang
             .Select(user => new { user.Id, user.DisplayName, user.Email }).ToListAsync(cancellationToken);
         var results = new List<ImpactedUser>();
         int count = 0;
+        int retained = 0;
         foreach (var batch in users.Chunk(400))
         {
             UserId[] ids = batch.Select(user => user.Id).ToArray();
@@ -148,6 +149,7 @@ internal sealed class ChangeImpactReader(OpenIdentityStackDbContext db) : IChang
                 cancellationToken.ThrowIfCancellationRequested();
                 PermissionGrantIndex before = Effective(user.Id, false);
                 PermissionGrantIndex after = Effective(user.Id, true);
+                if (!mappingChange && !adding && before.Covers(target) && after.Covers(target)) { retained++; }
                 string[] delta = candidates.Where(key => before.Covers(key) != after.Covers(key)).ToArray();
                 if (delta.Length == 0) { continue; }
                 if (count / pageSize == page - 1) { results.Add(new(user.Id.Value, user.DisplayName, user.Email, delta)); }
@@ -155,6 +157,6 @@ internal sealed class ChangeImpactReader(OpenIdentityStackDbContext db) : IChang
             }
         }
 
-        return new(null, count, results);
+        return new(null, count, results) { RetainedCount = mappingChange || adding ? null : retained };
     }
 }

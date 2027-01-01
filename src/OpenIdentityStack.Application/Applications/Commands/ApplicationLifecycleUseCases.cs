@@ -180,6 +180,21 @@ public sealed class ApplicationLifecycleUseCases
         Result administrativeApproval = await this.administrativeGuard.RequireAsync(application.Id, "AdministrativeClient.ConfigureOAuth", cancellationToken);
         if (administrativeApproval.IsFailure) { return administrativeApproval.Error; }
 
+        if (command.Registration is RegistrationChange change)
+        {
+            if (application.Revision != change.ExpectedRevision)
+            {
+                return DomainError.Conflict("Application.Revision", "Application changed. Reload and review the current configuration.");
+            }
+            if (application.ClientId != change.ClientId || application.Profile != command.Profile || application.ClientType != command.ClientType ||
+                application.RequiresMigrationReview || application.Status != ApplicationStatus.Active)
+            {
+                return DomainError.Validation("Application.Immutable", "An active registration with the same client ID, profile and client type is required.");
+            }
+            Result metadata = application.UpdateMetadata(change.DisplayName, application.Description, this.dateTimeProvider);
+            if (metadata.IsFailure) { return metadata.Error; }
+        }
+
         Result configureResult = application.ConfigureOAuth(
             command.Profile,
             command.ClientType,
@@ -201,7 +216,7 @@ public sealed class ApplicationLifecycleUseCases
             return error;
         }
         await this.administrativeGuard.RecordOutcomeAsync(cancellationToken);
-        await this.AuditAsync("Application.OAuthConfigured", application, cancellationToken);
+        await this.AuditAsync(command.Registration is null ? "Application.OAuthConfigured" : "Application.ConfigurationUpdated", application, cancellationToken);
 
         return ToCommandResult(application);
     }

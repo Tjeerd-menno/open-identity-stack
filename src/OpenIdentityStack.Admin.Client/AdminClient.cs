@@ -5,10 +5,19 @@ using System.Text.Json;
 namespace OpenIdentityStack.Admin.Client;
 
 public sealed record PagedResult<T>(T[] Items, int PageSize, int Page, int TotalCount, int TotalPages);
-public sealed record ApplicationSummary(Guid Id, string ClientId, string DisplayName, string Profile, string ClientType, string Status);
+public sealed record ApplicationSummary(Guid Id, string ClientId, string DisplayName, string Profile, string ClientType, string Status)
+{
+    public long? Revision { get; init; }
+}
 public sealed record ApplicationDetails(Guid Id, string ClientId, string DisplayName, string Profile, string ClientType, string Status,
     string[] AllowedGrantTypes, string[] AllowedScopes, string[] RedirectUris, string[] PostLogoutRedirectUris,
-    bool RequirePkce, bool RequireConsent, bool RequiresMigrationReview);
+    bool RequirePkce, bool RequireConsent, bool RequiresMigrationReview)
+{
+    public long? Revision { get; init; }
+}
+public sealed record UpdateApplication(long ExpectedRevision, string ClientId, string DisplayName, string Profile, string ClientType,
+    string[] AllowedGrantTypes, string[] AllowedScopes, string[] RedirectUris, string[] PostLogoutRedirectUris,
+    bool RequirePkce, bool RequireConsent);
 public sealed record RegistrationDetails(Guid Id, string ApplicationIdentifier, string DisplayName, string ManifestVersion,
     string Status, uint ConcurrencyToken, RegisteredPermissionDetails[] Permissions);
 public sealed record RegisteredPermissionDetails(string PermissionKey, string DisplayName);
@@ -26,9 +35,19 @@ public sealed record ManifestApplication(string Id, string DisplayName, string V
 public sealed record PermissionDefinition(string Key, string DisplayName);
 public sealed record PermissionManifest(ManifestApplication Application, PermissionDefinition[] Permissions, string SchemaVersion = "1.0.0");
 public sealed record RegisterPermissions(PermissionManifest Manifest, string OwnerId, string OwnerType);
-public sealed record Role(Guid Id, string Name, string DisplayName, string[] Permissions, bool IsActive, bool IsSystemRole = false);
+public sealed record Role(Guid Id, string Name, string DisplayName, string[] Permissions, bool IsActive, bool IsSystemRole = false)
+{
+    public long? Revision { get; init; }
+}
+public sealed record UpdateRole(long ExpectedRevision, string Name, string DisplayName, string[] Permissions);
+public sealed record RoleImpact(string? Notice, int TotalCount, int? RetainedCount = null);
 public sealed record CreateRole(string Name, string DisplayName, string[] Permissions, string? Description = null,
     bool AcknowledgeWildcardGrant = false);
+
+public sealed record GroupConfiguration(Guid Id, string Name, string Description, long Revision, bool Protected);
+public sealed record ProviderConfiguration(Guid Id, string Name, string DisplayName, long Revision);
+public sealed record UpdateGroupDescription(string Name, string Description, long ExpectedRevision);
+public sealed record UpdateProviderLabel(string Name, string DisplayName, long ExpectedRevision);
 
 public enum AdminFailure { Validation, Unauthorized, Forbidden, Conflict, Unsupported, Other }
 public sealed record AdminProblem(AdminFailure Failure, string? Code, Dictionary<string, string[]>? Errors);
@@ -67,6 +86,9 @@ public sealed class AdminClient
     public Task<AdminResult<ApplicationDetails>> GetApplicationAsync(Guid id, CancellationToken cancellationToken = default)
         => SendAsync<ApplicationDetails>(HttpMethod.Get, $"{applications}/{id}", null, cancellationToken);
 
+    public Task<AdminResult<ApplicationDetails>> UpdateApplicationAsync(Guid id, UpdateApplication configuration, CancellationToken cancellationToken = default)
+        => SendAsync<ApplicationDetails>(HttpMethod.Put, $"{applications}/{id}/configuration", configuration, cancellationToken);
+
     public Task<AdminResult<RegistrationDetails>> GetRegistrationAsync(Guid id, CancellationToken cancellationToken = default)
         => SendAsync<RegistrationDetails>(HttpMethod.Get, $"{registry}/{id}", null, cancellationToken);
 
@@ -104,6 +126,25 @@ public sealed class AdminClient
     public Task<AdminResult<PagedResult<Role>>> ListRolesIncludingInactiveAsync(int page = 1, int pageSize = 25,
         CancellationToken cancellationToken = default)
         => SendAsync<PagedResult<Role>>(HttpMethod.Get, $"{roles}?page={page}&pageSize={pageSize}&includeInactive=true", null, cancellationToken);
+
+    public Task<AdminResult<GroupConfiguration[]>> ListGroupConfigurationAsync(CancellationToken cancellationToken = default)
+        => SendAsync<GroupConfiguration[]>(HttpMethod.Get, "api/admin/groups/configuration", null, cancellationToken);
+
+    public Task<AdminResult<ProviderConfiguration[]>> ListProviderConfigurationAsync(CancellationToken cancellationToken = default)
+        => SendAsync<ProviderConfiguration[]>(HttpMethod.Get, "api/admin/providers/configuration", null, cancellationToken);
+
+    public Task<AdminResult<bool>> UpdateGroupDescriptionAsync(Guid id, UpdateGroupDescription configuration, CancellationToken cancellationToken = default)
+        => SendAsync<bool>(HttpMethod.Put, $"api/admin/groups/{id}/configuration", configuration, cancellationToken);
+
+    public Task<AdminResult<bool>> UpdateProviderLabelAsync(Guid id, UpdateProviderLabel configuration, CancellationToken cancellationToken = default)
+        => SendAsync<bool>(HttpMethod.Put, $"api/admin/providers/{id}/configuration", configuration, cancellationToken);
+
+    public Task<AdminResult<Role>> UpdateRoleAsync(Guid id, UpdateRole configuration, CancellationToken cancellationToken = default)
+        => SendAsync<Role>(HttpMethod.Put, $"{roles}/{id}/configuration", configuration, cancellationToken);
+
+    public Task<AdminResult<RoleImpact>> GetRoleImpactAsync(Guid id, string permission, bool adding, CancellationToken cancellationToken = default)
+        => SendAsync<RoleImpact>(HttpMethod.Get,
+            $"{roles}/{id}/change-impact?change={(adding ? "add" : "remove")}-permission&target={Uri.EscapeDataString(permission)}&page=1", null, cancellationToken);
 
     public Task<AdminResult<Role>> CreateRoleAsync(CreateRole configuration, CancellationToken cancellationToken = default)
         => SendAsync<Role>(HttpMethod.Post, roles, configuration, cancellationToken);

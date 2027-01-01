@@ -15,7 +15,7 @@ public sealed record DirectoryAccess(string? Fingerprint, string[] Permissions, 
 
     // Application ownership and delegation convey authority outside the role catalog.
     // Parse principals the same way as ApplicationPermissionAuthorizationService.
-    internal static async Task<HashSet<GroupId>> ManagementGroupsAsync(OpenIdentityStackDbContext db, CancellationToken ct)
+    public static async Task<HashSet<GroupId>> ManagementGroupsAsync(OpenIdentityStackDbContext db, CancellationToken ct)
     {
         List<string> principals = await db.RegisteredApplications.Where(a => a.OwnerType == OwnerType.Group)
             .Select(a => a.OwnerId).Concat(db.DelegatedMaintainers.Where(m => m.PrincipalType == OwnerType.Group)

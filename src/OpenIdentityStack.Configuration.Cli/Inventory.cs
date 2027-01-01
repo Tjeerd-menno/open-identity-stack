@@ -4,7 +4,7 @@ namespace OpenIdentityStack.Configuration.Cli;
 
 internal static class Inventory
 {
-    internal static async Task<Snapshot> ReadAsync(HttpClient http, CancellationToken token)
+    internal static async Task<Snapshot> ReadAsync(HttpClient http, CancellationToken token, bool groups = false, bool providers = false)
     {
         var api = new AdminClient(http);
         var observed = new Dictionary<string, Observation>(StringComparer.Ordinal);
@@ -16,6 +16,26 @@ internal static class Inventory
         var grants = new List<Grant>();
         var dependencies = new HashSet<(string Scope, string Namespace)>();
         var excludedAudiences = new HashSet<string>(StringComparer.Ordinal);
+        GroupDefinition[]? definitions = null;
+        ProviderMetadata[]? metadata = null;
+        if (groups)
+        {
+            GroupConfiguration[] rows = ReadMetadata(await api.ListGroupConfigurationAsync(token), "groups");
+            CheckNames(rows.Select(g => g.Name), "groups");
+            foreach (GroupConfiguration row in rows)
+            {
+                if (row.Protected) { excluded.Add($"group/{row.Name}"); }
+                else { observed.Add($"group/{row.Name}", new(row.Id, row.Revision)); }
+            }
+            definitions = rows.Where(g => !g.Protected).Select(g => new GroupDefinition(g.Name, g.Description)).ToArray();
+        }
+        if (providers)
+        {
+            ProviderConfiguration[] rows = ReadMetadata(await api.ListProviderConfigurationAsync(token), "providers");
+            CheckNames(rows.Select(p => p.Name), "providers");
+            foreach (ProviderConfiguration row in rows) { observed.Add($"provider/{row.Name}", new(row.Id, row.Revision)); }
+            metadata = rows.Select(p => new ProviderMetadata(p.Name, p.DisplayName)).ToArray();
+        }
 
         foreach (RegisteredApplication row in await PagesAsync("namespaces", api.ListRegistrationsAsync, token))
         {
@@ -63,7 +83,7 @@ internal static class Inventory
                 excluded.Add(key);
                 continue;
             }
-            observed.Add(key, new(role.Id, null));
+            observed.Add(key, new(role.Id, role.Revision));
             roles.Add(candidate);
         }
 
@@ -99,7 +119,7 @@ internal static class Inventory
                 }
                 continue;
             }
-            observed.Add(key, new(row.Id, null));
+            observed.Add(key, new(row.Id, app.Revision));
             applications.Add(candidate);
             foreach (ResourceGrant grant in ceilings)
             {
@@ -120,10 +140,22 @@ internal static class Inventory
         Manifest manifest = Validation.Normalize(new(Manifest.Version)
         {
             Namespaces = catalogs.ToArray(), Resources = resources.ToArray(), Roles = roles.ToArray(),
-            Applications = applications.ToArray(), Grants = grants.ToArray()
+            Applications = applications.ToArray(), Grants = grants.ToArray(), Groups = definitions, Providers = metadata
         });
         return new(manifest, observed, excluded) { GrantDependencies = dependencies, ExcludedAudiences = excludedAudiences };
     }
+
+    private static void CheckNames(IEnumerable<string> names, string section)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (names.Any(name => string.IsNullOrWhiteSpace(name) || !seen.Add(name)))
+        { throw new ConfigurationException($"Conflict in {section}. Resolve missing or ambiguous names on the issuer before planning."); }
+    }
+
+    private static T ReadMetadata<T>(AdminResult<T> result, string section) =>
+        result.Status is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.MethodNotAllowed or System.Net.HttpStatusCode.NotImplemented
+            ? throw new ConfigurationException($"Issuer does not support conditional {section} configuration. Upgrade the issuer before applying.")
+            : Read(result, section);
 
     // Only portable-format validation failures can exclude individual entries.
     // HTTP errors, inconsistent pages and malformed responses still abort the entire read.

@@ -4,6 +4,8 @@ namespace OpenIdentityStack.Domain.Groups;
 
 public sealed class Group : AggregateRoot<GroupId>
 {
+    public long Revision { get; private set; }
+
     private readonly List<GroupMembership> memberships = [];
     private readonly List<GroupMapping> mappings = [];
     private readonly List<Group> childGroups = [];
