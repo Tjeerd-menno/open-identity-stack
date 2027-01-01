@@ -76,7 +76,7 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(TimeSpan.FromSeconds(30));
                 bool? result = await this.DeliverAsync(db, email, options, timeout.Token);
-                if (result is null) { continue; } // The finding became unknown after selection. Retry when the lease expires.
+                if (result is null) { continue; } // Retry deferred notices when the lease expires.
                 accepted = result.Value;
             }
             catch (Exception error) when (!ct.IsCancellationRequested)
@@ -124,8 +124,16 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
             HealthSubscription? route = await db.HealthSubscriptions.AsNoTracking().SingleOrDefaultAsync(ct);
             HealthFinding? finding = await db.HealthFindings.AsNoTracking().SingleOrDefaultAsync(f => f.Id == findingId, ct);
             if (finding is { Unknown: true }) { return null; }
-            if (finding is null || !HealthFindings.Eligible(route, options.Enabled, options.Administrators, finding, email.Administrator, email.HealthNotice!))
+            if (finding is null || !HealthFindings.Eligible(route, options.Administrators, finding, email.Administrator, email.HealthNotice!))
             { return false; }
+            if (email.HealthNotice == "recovered")
+            {
+                // Resolution can race the SMTP handoff. Wait for in-flight notices before deciding who received one.
+                List<string> prior = await db.AccessRequestEmails.Where(e => e.FindingId == findingId &&
+                    e.Administrator == email.Administrator && e.Id != email.Id).Select(e => e.Status).ToListAsync(ct);
+                if (prior.Contains("pending")) { return null; }
+                if (!prior.Contains("sent")) { return false; }
+            }
             MailContent alert = MailTemplates.Health(finding, email.HealthNotice!, options.ReviewUrl);
             await sender.SendAsync(options, email.Administrator, alert.Subject, alert.Body, ct);
             return true;

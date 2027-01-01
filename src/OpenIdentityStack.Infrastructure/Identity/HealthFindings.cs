@@ -128,7 +128,6 @@ public sealed class HealthFindings(OpenIdentityStackDbContext db, IDateTimeProvi
         HealthSubscription? route = await db.HealthSubscriptions.AsNoTracking().SingleOrDefaultAsync(ct);
         if (route is null || route.Recipients.Length == 0) { return; }
         MailConfiguration options = await settings.ReadAsync(ct);
-        if (!options.Enabled) { return; }
         Guid[] ids = changes.Select(f => f.Id).ToArray();
         var prior = await db.AccessRequestEmails.AsNoTracking().Where(e => e.FindingId != null && ids.Contains(e.FindingId.Value))
             .Select(e => new { e.FindingId, e.Administrator, e.HealthNotice, e.Status }).ToListAsync(ct);
@@ -137,10 +136,10 @@ public sealed class HealthFindings(OpenIdentityStackDbContext db, IDateTimeProvi
             foreach (string recipient in route.Recipients)
             {
                 string notice = finding.ResolvedAt.HasValue ? "recovered" : finding.Threshold;
-                if (!Eligible(route, options.Enabled, options.Administrators, finding, recipient, notice)) { continue; }
+                if (!Eligible(route, options.Administrators, finding, recipient, notice)) { continue; }
                 var existing = prior.Where(e => e.FindingId == finding.Id && e.Administrator == recipient);
                 if (existing.Any(e => e.HealthNotice == notice) ||
-                    (finding.ResolvedAt.HasValue && !existing.Any(e => e.Status == "sent"))) { continue; }
+                    (finding.ResolvedAt.HasValue && !existing.Any(e => e.Status is "sent" or "pending" or "failed"))) { continue; }
                 db.AccessRequestEmails.Add(new AccessRequestEmail
                 {
                     FindingId = finding.Id, Administrator = recipient, HealthNotice = notice
@@ -149,8 +148,8 @@ public sealed class HealthFindings(OpenIdentityStackDbContext db, IDateTimeProvi
         }
     }
 
-    internal static bool Eligible(HealthSubscription? route, bool enabled, IEnumerable<string> administrators, HealthFinding finding, string recipient, string notice) =>
-        enabled && administrators.Contains(recipient, StringComparer.OrdinalIgnoreCase) &&
+    internal static bool Eligible(HealthSubscription? route, IEnumerable<string> administrators, HealthFinding finding, string recipient, string notice) =>
+        administrators.Contains(recipient, StringComparer.OrdinalIgnoreCase) &&
         route is not null && route.Recipients.Contains(recipient, StringComparer.OrdinalIgnoreCase) &&
         route.Categories.Contains(finding.Category) && finding.Category != "mail" && !finding.Unknown &&
         (finding.ResolvedAt.HasValue ? notice == "recovered" && route.Recovery :

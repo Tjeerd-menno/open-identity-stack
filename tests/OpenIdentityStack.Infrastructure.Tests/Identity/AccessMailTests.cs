@@ -502,6 +502,63 @@ public sealed class AccessMailTests(SqliteTestFixture fixture) : IClassFixture<S
         await tx.RollbackAsync();
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task RecoveryRequiresSuccessfulDeliveryEvenWhenResolutionOverlapsMail(bool paused, bool fail)
+    {
+        await using var db = new OpenIdentityStackDbContext(new DbContextOptionsBuilder<OpenIdentityStackDbContext>()
+            .UseSqlite("Data Source=:memory:").Options);
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        db.HealthSubscriptions.Add(new HealthSubscription
+        {
+            Categories = ["providers"], Severities = ["critical"], Recipients = ["review@example.test"], Recovery = true
+        });
+        await db.SaveChangesAsync();
+        var sender = new RecordingSender { FailOnce = fail };
+        AccessMailWorker mail = this.Worker(sender);
+        IDateTimeProvider clock = Substitute.For<IDateTimeProvider>();
+        clock.UtcNow.Returns(DateTimeOffset.UtcNow);
+        var findings = new HealthFindings(db, clock, new AccessMailSettings(db, this.settings, this.testKeys, sender));
+        Task Resolve() => findings.EvaluateAsync("providers", (_, _) => Task.FromResult<List<HealthSignal>>([]), default);
+
+        this.settings.Value.Enabled = !paused;
+        await findings.EvaluateAsync("providers", (_, _) => Task.FromResult<List<HealthSignal>>(
+            [new("default", "critical", "unavailable")]), default);
+        if (paused)
+        {
+            await mail.ProcessAsync(db, default);
+            sender.Messages.ShouldBeEmpty();
+            this.settings.Value.Enabled = true;
+        }
+        else
+        {
+            sender.DuringDelivery = async () =>
+            {
+                await Resolve();
+                await mail.ProcessAsync(db, default);
+                sender.Messages.ShouldBeEmpty();
+            };
+        }
+        await mail.ProcessAsync(db, default);
+        sender.Messages.Count.ShouldBe(fail ? 0 : 1);
+        if (paused)
+        {
+            this.settings.Value.Enabled = false;
+            await Resolve();
+            this.settings.Value.Enabled = true;
+        }
+        // Expire the lease taken by the overlapping worker.
+        await db.AccessRequestEmails.Where(e => e.HealthNotice == "recovered")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(e => e.AvailableAt, 0L));
+        await mail.ProcessAsync(db, default);
+        await mail.ProcessAsync(db, default);
+        sender.Messages.Count.ShouldBe(fail ? 0 : 2);
+        if (!fail) { sender.Messages.Last().Subject.ShouldContain("recovered"); }
+    }
+
     [Fact]
     public async Task HealthFindings_SerializeWorkersPreserveHistoryAndRecheckDelivery()
     {
