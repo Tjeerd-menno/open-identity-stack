@@ -48,7 +48,7 @@ public sealed class ConfigurationTests
     [Fact]
     public async Task Inventory_ExcludesNonportableGroupsWithoutBlockingOtherDescriptionChanges()
     {
-        Guid support = Guid.NewGuid();
+        var support = Guid.NewGuid();
         using var handler = new FixtureHandler(request => request.RequestUri!.AbsolutePath switch
         {
             "/api/admin/groups/configuration" => Response(HttpStatusCode.OK, new GroupConfiguration[]
