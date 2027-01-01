@@ -64,6 +64,7 @@ nav:
       - Applications: admin-applications.md
       - Identity configuration as code: administration/identity-configuration.md
       - Users and roles: administration/users-and-roles.md
+      - Access reviews: administration/access-reviews.md
       - Groups and delegation: administration/groups-and-delegation.md
       - Client applications: administration/clients.md
       - Service accounts: administration/service-accounts.md

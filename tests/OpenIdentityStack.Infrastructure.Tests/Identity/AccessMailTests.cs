@@ -5,6 +5,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using OpenIdentityStack.Application.Roles.Queries;
+using OpenIdentityStack.Application.Users.Queries;
+using OpenIdentityStack.Infrastructure.Resources;
 using OpenIdentityStack.Domain.Roles;
 using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Infrastructure.Identity;
@@ -255,6 +258,114 @@ public sealed class AccessMailTests(SqliteTestFixture fixture) : IClassFixture<S
         (await db.AccessRequestEmails.CountAsync()).ShouldBe(2);
         await transaction.RollbackAsync();
         (await db.AccessRequestEmails.CountAsync()).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task ConcurrentWorkers_TakeOneFreshSnapshotForTheSameOccurrence()
+    {
+        DbContextOptions<OpenIdentityStackDbContext> options = new DbContextOptionsBuilder<OpenIdentityStackDbContext>()
+            .UseSqlite($"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared;Pooling=False").Options;
+        await using var db = new OpenIdentityStackDbContext(options);
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        IDateTimeProvider clock = Substitute.For<IDateTimeProvider>();
+        clock.UtcNow.Returns(now);
+        Role role = Role.Create("scheduled", null).Value;
+        var schedule = new AccessReview
+        {
+            Scope = "role", TargetId = role.Id.Value, Target = role.Name, State = "open", IntervalDays = 1,
+            OpenedAt = now.AddDays(-1).ToUnixTimeSeconds(), DueAt = now.AddHours(-12).ToUnixTimeSeconds(),
+            NextRun = now.ToUnixTimeSeconds()
+        };
+        User user = User.CreateFederated("member@example.test", "Member", clock).Value;
+        db.AddRange(schedule, role, user, RoleAssignment.ForUser(user.Id, role.Id).Value);
+        await db.SaveChangesAsync();
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task PollAsync()
+        {
+            await using var workerDb = new OpenIdentityStackDbContext(options);
+            var service = new AccessReviewService(workerDb, Substitute.For<IGetUserEffectiveRolesQueryHandler>(), clock);
+            await ready.Task;
+            await service.TickAsync(default);
+        }
+        var both = Task.WhenAll(PollAsync(), PollAsync());
+        ready.SetResult();
+        await both;
+        AccessReview next = await db.AccessReviews.AsNoTracking().Include(r => r.Items).SingleAsync(r => r.ScheduleId == schedule.Id);
+        next.Occurrence.ShouldBe(now.ToUnixTimeSeconds());
+        next.Items.Count.ShouldBe(1);
+        schedule.Items.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ReviewSchedule_CoalescesMissedCyclesAndChecksRecipientsBeforeDispatch()
+    {
+        await fixture.ClearAllDataAsync();
+        await using OpenIdentityStackDbContext db = fixture.CreateDbContext();
+        DateTimeOffset start = DateTimeOffset.UtcNow.AddDays(-12);
+        IDateTimeProvider clock = Substitute.For<IDateTimeProvider>();
+        clock.UtcNow.Returns(start);
+        User reviewer = User.CreateLocal("owner@example.test", "Owner", Guid.NewGuid().ToString(), clock).Value;
+        reviewer.VerifyEmail(clock).IsSuccess.ShouldBeTrue();
+        Role role = Role.Create("support", null).Value;
+        role.SetPermissions(["users:read"]);
+        db.AddRange(reviewer, role, RoleAssignment.ForUser(reviewer.Id, role.Id).Value);
+        var review = new AccessReview
+        {
+            Scope = "role", TargetId = role.Id.Value, Target = role.Name, ReviewerId = reviewer.Id.Value,
+            DueAt = start.AddDays(2).ToUnixTimeSeconds(), IntervalDays = 3
+        };
+        db.AccessReviews.Add(review);
+        await db.SaveChangesAsync();
+        IGetUserEffectiveRolesQueryHandler roles = Substitute.For<IGetUserEffectiveRolesQueryHandler>();
+        Result<IReadOnlyList<RoleDto>> effective = new List<RoleDto> { new(role.Id.Value, "admin", "Admin", null, false, true, ["*"]) };
+        roles.HandleAsync(reviewer.Id, Arg.Any<CancellationToken>()).Returns(effective);
+        var services = new ServiceCollection();
+        services.AddSingleton(db);
+        services.AddSingleton(roles);
+        services.AddSingleton(clock);
+        services.AddScoped<AccessReviewService>();
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        var sender = new RecordingSender();
+        var worker = new AccessMailWorker(provider.GetRequiredService<IServiceScopeFactory>(), this.settings,
+            sender, NullLogger<AccessMailWorker>.Instance, this.testKeys);
+        var service = new AccessReviewService(db, roles, clock);
+        await service.OpenAsync(review, "test", default);
+        await db.SaveChangesAsync();
+        await worker.ProcessAsync(db, default);
+        sender.Messages.Single().Address.ShouldBe(reviewer.Email);
+        sender.Messages.Single().Body.ShouldContain("https://admin.example.test/access-reviews");
+        clock.UtcNow.Returns(start.AddDays(1));
+        await service.TickAsync(default);
+        await service.TickAsync(default);
+        (await db.AccessRequestEmails.CountAsync(e => e.ReviewNotice == "due")).ShouldBe(1);
+        review.Items.Single().ReviewerId = null;
+        await db.SaveChangesAsync();
+        await worker.ProcessAsync(db, default);
+        sender.Messages.Count.ShouldBe(1);
+        review.Items.Single().ReviewerId = reviewer.Id.Value;
+        review.Paused = true;
+        db.RoleAssignments.Remove(await db.RoleAssignments.SingleAsync());
+        await db.SaveChangesAsync();
+        clock.UtcNow.Returns(start.AddDays(10));
+        await service.TickAsync(default);
+        (await db.AccessReviews.CountAsync()).ShouldBe(1);
+        review.Paused = false;
+        await db.SaveChangesAsync();
+        await service.TickAsync(default);
+        await service.TickAsync(default);
+        (await db.AccessRequestEmails.CountAsync(e => e.ReviewNotice == "overdue")).ShouldBe(1);
+        AccessReview next = await db.AccessReviews.Include(r => r.Items).SingleAsync(r => r.ScheduleId == review.Id);
+        next.Occurrence.ShouldBe(start.AddDays(9).ToUnixTimeSeconds());
+        next.DueAt.ShouldBe(start.AddDays(12).ToUnixTimeSeconds());
+        next.Items.ShouldBeEmpty();
+        review.Items.Count.ShouldBe(1);
+        review.NextRun.ShouldBe(start.AddDays(12).ToUnixTimeSeconds());
+        review.State = "cancelled";
+        await db.SaveChangesAsync();
+        await worker.ProcessAsync(db, default);
+        sender.Messages.Count.ShouldBe(1);
     }
 
     [Fact]

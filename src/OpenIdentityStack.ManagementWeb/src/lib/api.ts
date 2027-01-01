@@ -15,6 +15,7 @@ import {
   type AdminApiClientOptions,
 } from '@openidentitystack/admin-api-client';
 import { getApiBaseUrl } from './runtime-config';
+import { accessReviews } from './access-reviews';
 
 export type { ApiError, PaginatedResponse } from '@openidentitystack/admin-api-client';
 export const getApiErrorMessage = formatApiError;
@@ -61,6 +62,7 @@ type MappingPreview = {
 
 /** Typed access to every Admin API domain, backed by the shared client. */
 export const api = {
+  reviews: accessReviews(client),
   provisioning: {
     inventory: () => client.get<DirectoryInventory>('/api/admin/provisioning'),
     history: (source: string, correlation: string) => client.get<DirectoryHistory>('/api/admin/provisioning/history', { source, correlation }),

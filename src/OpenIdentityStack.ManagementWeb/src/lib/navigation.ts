@@ -1,6 +1,6 @@
 import type { IconName } from '@/components/Icon';
 import { crudRoutePolicies } from './generated-crud-route-policies';
-import { provisioningPermissions, accessRequestPermissions, hasAnyPermission, hasEveryPermission } from './permissions';
+import { provisioningPermissions, accessRequestPermissions, reviewPermissions, hasAnyPermission, hasEveryPermission } from './permissions';
 
 export type NavItem = {
   label: string;
@@ -17,6 +17,7 @@ export const NAV: Record<string, NavItem[]> = {
   'People and access': [
     { label: 'Users', to: '/users', icon: 'users', permissions: [crudRoutePolicies.users] },
     { label: 'Access requests', to: '/access-requests', icon: 'list-checks', permissions: accessRequestPermissions, requireAll: true },
+    { label: 'Access reviews', to: '/access-reviews', icon: 'list-checks', permissions: reviewPermissions, requireAll: true },
     { label: 'Groups', to: '/groups', icon: 'users-round', permissions: [crudRoutePolicies.groups] },
     { label: 'Roles', to: '/roles', icon: 'shield', permissions: [crudRoutePolicies.roles] },
   ],

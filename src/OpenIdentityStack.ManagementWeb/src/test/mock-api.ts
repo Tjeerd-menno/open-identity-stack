@@ -10,6 +10,7 @@ import { vi } from 'vitest';
  *   });
  */
 export const mockApi = {
+  reviews: { list: vi.fn(), page: vi.fn(), create: vi.fn(), transition: vi.fn(), assign: vi.fn(), preview: vi.fn(), decide: vi.fn(), apply: vi.fn(), export: vi.fn() },
   provisioning: { inventory: vi.fn(), history: vi.fn(), preview: vi.fn(), apply: vi.fn() },
   users: {
     getUsers: vi.fn(),

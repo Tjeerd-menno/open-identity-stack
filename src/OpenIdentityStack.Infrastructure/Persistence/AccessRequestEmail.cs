@@ -5,6 +5,9 @@ internal sealed class AccessRequestEmail
 {
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid? RequestId { get; init; }
+    public Guid? ReviewId { get; init; }
+    public Guid? ReviewerId { get; init; }
+    public string? ReviewNotice { get; init; }
     public required string Administrator { get; init; }
     public long AvailableAt { get; set; }
     public int Failures { get; set; }

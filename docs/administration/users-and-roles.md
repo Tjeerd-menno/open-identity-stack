@@ -8,6 +8,7 @@ OpenIdentityStack separates identity records from administrative permissions so 
 - reset a password
 - assign roles
 - review effective permissions
+- [review existing assignments and verify removals](access-reviews.md)
 
 ## Request temporary access
 

@@ -15,6 +15,7 @@ This section covers the tasks administrators perform inside OpenIdentityStack af
 ## Start here
 
 - [Users and roles](users-and-roles.md)
+- [Access reviews](access-reviews.md)
 - [Groups and delegation](groups-and-delegation.md)
 - [Client applications](clients.md)
 - [Service accounts](service-accounts.md)

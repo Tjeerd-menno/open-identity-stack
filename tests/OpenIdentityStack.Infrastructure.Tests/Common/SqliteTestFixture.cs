@@ -52,6 +52,9 @@ public sealed class SqliteTestFixture : IAsyncLifetime
         await using OpenIdentityStackDbContext context = new(this.Options);
 
         // Delete in correct order to respect foreign key constraints
+        context.AccessRequestEmails.RemoveRange(await context.AccessRequestEmails.Where(m => m.ReviewId != null).ToListAsync());
+        context.AccessReviewItems.RemoveRange(await context.AccessReviewItems.ToListAsync());
+        context.AccessReviews.RemoveRange(await context.AccessReviews.ToListAsync());
         context.DirectoryGroups.RemoveRange(await context.DirectoryGroups.ToListAsync());
         context.DirectoryUsers.RemoveRange(await context.DirectoryUsers.ToListAsync());
         context.ProvisioningEvents.RemoveRange(await context.ProvisioningEvents.ToListAsync());

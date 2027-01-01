@@ -119,9 +119,11 @@ internal sealed class EffectiveAccessReader(OpenIdentityStackDbContext db) : IEf
         (filter.Source is null || filter.Source == path.Source) &&
         (filter.Expiry is null || (filter.Expiry == "temporary") == path.ExpiresAt.HasValue);
 
-    private async Task<List<Subject>> UsersAsync(EffectiveAccessFilter filter, DateTimeOffset now, CancellationToken ct)
+    internal sealed record Assignment(EffectiveAccessPath Path, long Stamp);
+
+    internal static async Task<Dictionary<UserId, List<Assignment>>> AssignmentsAsync(OpenIdentityStackDbContext db,
+        List<Role> roles, string? permission, DateTimeOffset now, CancellationToken ct)
     {
-        List<Role> roles = await db.Roles.AsNoTracking().ToListAsync(ct);
         var byName = roles.ToDictionary(r => r.Name, StringComparer.OrdinalIgnoreCase);
         var byId = roles.ToDictionary(r => r.Id);
         Role? Resolve(GroupMapping mapping)
@@ -131,14 +133,14 @@ internal sealed class EffectiveAccessReader(OpenIdentityStackDbContext db) : IEf
                 (Guid.TryParse(key, out Guid id) ? byId.GetValueOrDefault(new RoleId(id)) : null);
         }
 
-        RoleId[] matching = roles.Where(r => r.IsActive && PermissionGrantIndex.Create(r.Permissions).Covers(filter.Permission))
+        RoleId[] matching = roles.Where(r => r.IsActive && (permission is null || PermissionGrantIndex.Create(r.Permissions).Covers(permission)))
             .Select(r => r.Id).ToArray();
         if (matching.Length == 0) { return []; }
-        var paths = new Dictionary<UserId, List<EffectiveAccessPath>>();
-        void Add(UserId user, EffectiveAccessPath path)
+        var paths = new Dictionary<UserId, List<Assignment>>();
+        void Add(UserId user, EffectiveAccessPath path, long stamp)
         {
-            if (!paths.TryGetValue(user, out List<EffectiveAccessPath>? list)) { paths[user] = list = []; }
-            list.Add(path);
+            if (!paths.TryGetValue(user, out List<Assignment>? list)) { paths[user] = list = []; }
+            list.Add(new(path, stamp));
         }
 
         // Pin expiry to the report time instead of sampling the query filter's clock again.
@@ -149,7 +151,7 @@ internal sealed class EffectiveAccessReader(OpenIdentityStackDbContext db) : IEf
         foreach (RoleAssignment assignment in direct)
         {
             Add(assignment.UserId, new("direct", assignment.RoleId.Value, byId[assignment.RoleId].Name,
-                ExpiresAt: assignment.ExpiresAtUnixSeconds is long end ? DateTimeOffset.FromUnixTimeSeconds(end) : null));
+                ExpiresAt: assignment.ExpiresAtUnixSeconds is long end ? DateTimeOffset.FromUnixTimeSeconds(end) : null), assignment.AssignedAt.UtcTicks);
         }
 
         HashSet<GroupId> management = await DirectoryAccess.ManagementGroupsAsync(db, ct);
@@ -172,34 +174,41 @@ internal sealed class EffectiveAccessReader(OpenIdentityStackDbContext db) : IEf
 
         GroupId[] groups = mapped.Keys.ToArray();
         var manual = await db.Set<GroupMembership>().Where(m => groups.Contains(m.GroupId))
-            .Select(m => new { m.UserId, m.GroupId }).ToListAsync(ct);
+            .Select(m => new { m.UserId, m.GroupId, m.AssignedAt }).ToListAsync(ct);
         foreach (var m in manual)
         {
-            foreach (EffectiveAccessPath path in mapped[m.GroupId]) { Add(m.UserId, path); }
+            foreach (EffectiveAccessPath path in mapped[m.GroupId]) { Add(m.UserId, path, m.AssignedAt.UtcTicks); }
         }
         var contributions = await (from directory in db.DirectoryGroups
                                    from c in directory.Contributions
                                    where groups.Contains(c.GroupId) && c.GroupId == directory.LocalId &&
                                        directory.Members.Any(m => m.UserId == c.UserId)
-                                   select new { c.UserId, c.GroupId, directory.ApprovedAccess, directory.Id, directory.Source, directory.FromLogin })
+                                   select new { c.UserId, c.GroupId, directory.ApprovedAccess, directory.Id, directory.Source, directory.FromLogin, directory.Revision })
             .ToListAsync(ct);
         foreach (var c in contributions)
         {
             if (!approvals.TryGetValue(c.GroupId, out string? approved) || approved != c.ApprovedAccess) { continue; }
             foreach (EffectiveAccessPath path in mapped[c.GroupId])
             {
-                Add(c.UserId, path with { Source = c.FromLogin ? "oidc" : "scim", Directory = c.Source, DirectoryGroupId = c.Id });
+                Add(c.UserId, path with { Source = c.FromLogin ? "oidc" : "scim", Directory = c.Source, DirectoryGroupId = c.Id }, c.Revision);
             }
         }
 
+        return paths;
+    }
+
+    private async Task<List<Subject>> UsersAsync(EffectiveAccessFilter filter, DateTimeOffset now, CancellationToken ct)
+    {
+        List<Role> roles = await db.Roles.AsNoTracking().ToListAsync(ct);
+        Dictionary<UserId, List<Assignment>> paths = await AssignmentsAsync(db, roles, filter.Permission, now, ct);
         // A source filter selects principals. Retain every path so the removal preview remains accurate.
-        UserId[] ids = paths.Where(pair => pair.Value.Any(p => Matches(filter, p))).Select(pair => pair.Key).ToArray();
+        UserId[] ids = paths.Where(pair => pair.Value.Any(p => Matches(filter, p.Path))).Select(pair => pair.Key).ToArray();
         List<Subject> users = [];
         foreach (UserId[] batch in ids.Chunk(400))
         {
             var active = await db.Users.Where(u => u.Status == UserStatus.Active && batch.Contains(u.Id))
                 .Select(u => new { u.Id, u.DisplayName }).ToListAsync(ct);
-            users.AddRange(active.Select(u => new Subject(u.Id.Value, u.DisplayName, paths[u.Id]
+            users.AddRange(active.Select(u => new Subject(u.Id.Value, u.DisplayName, paths[u.Id].Select(a => a.Path)
                 .OrderBy(p => p.Source, StringComparer.Ordinal).ThenBy(p => p.DirectoryGroupId).ThenBy(p => p.GroupId)
                 .ThenBy(p => p.MappingId).ThenBy(p => p.RoleId).ToArray())));
         }
