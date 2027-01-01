@@ -39,7 +39,19 @@ try {
     npm --prefix $spa ci @flags
     npm --cache "$feed/npm" --prefix $spa install --no-save @flags "$feed/openidentitystack-client-1.0.0.tgz" "$feed/openidentitystack-react-1.0.0.tgz"
     npm --prefix $spa run build
-    dotnet "$consumer/bin/Debug/net11.0/Consumer.dll" check
+    # Compare this packaged client with this checkout's API, not a release baseline.
+    $previousOutput = $env:OIS_ADMIN_OPENAPI_OUTPUT
+    try {
+        $env:OIS_ADMIN_OPENAPI_OUTPUT = Join-Path $cache 'admin-api.json'
+        dotnet build tests/OpenIdentityStack.Api.Tests -m:1 -p:UseSharedCompilation=false @restore
+        dotnet test --test-modules "tests/OpenIdentityStack.Api.Tests/bin/Debug/net11.0/OpenIdentityStack.Api.Tests.dll" --no-build --no-restore -- --filter-class OpenIdentityStack.Api.Tests.Admin.AdminOpenApiExportTests
+        if (!(Test-Path -LiteralPath $env:OIS_ADMIN_OPENAPI_OUTPUT -PathType Leaf)) {
+            throw 'The current Admin API contract was not exported.'
+        }
+        dotnet "$consumer/bin/Debug/net11.0/Consumer.dll" check
+    } finally {
+        $env:OIS_ADMIN_OPENAPI_OUTPUT = $previousOutput
+    }
 } finally {
     Pop-Location
 }
