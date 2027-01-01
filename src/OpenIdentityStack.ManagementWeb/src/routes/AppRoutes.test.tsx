@@ -11,6 +11,7 @@ beforeEach(() => {
   mockApi.users.getUserRoles.mockResolvedValue([]);
   mockApi.users.getAccessRequests.mockResolvedValue([]);
   mockApi.settings.getIdentityHealth.mockResolvedValue({ checks: [], temporaryRoles: 0 });
+  mockApi.settings.getHealthAlerts.mockResolvedValue({ observations: [], findings: [], deliveries: [] });
   mockApi.users.getUsers.mockResolvedValue(page([]));
   mockApi.applications.getApplications.mockResolvedValue(page([]));
   mockApi.sessions.getSessions.mockResolvedValue(page([]));
@@ -287,6 +288,50 @@ it('requires all review permissions before loading private requests', async () =
   expect(screen.getByText(/Ask an administrator for/)).not.toHaveTextContent('roles:read');
   expect(screen.queryByRole('link', { name: 'Access requests' })).not.toBeInTheDocument();
   expect(mockApi.users.getAccessRequests).not.toHaveBeenCalled();
+});
+
+const observed = '2030-01-02T00:00:00Z';
+const finding = {
+  id: 'occurrence', category: 'credentials', target: 'application/credential', threshold: '7d',
+  severity: 'critical', firstSeen: observed, lastSeen: observed, resolvedAt: null, acknowledgedAt: null,
+};
+const history = {
+  observations: [{ category: 'credentials', lastSuccess: observed, unknown: false }], findings: [finding],
+  deliveries: [{ findingId: 'occurrence', status: 'failed', failures: 3, notice: '7d' }],
+};
+
+it('keeps acknowledgement, notification settings and restricted data away from metrics readers', async () => {
+  mockApi.settings.getHealthAlerts.mockResolvedValue(history);
+  renderManagementWeb(<AppRoutes />, { auth: makeAuth({ permissions: ['system:metrics'] }), initialEntries: ['/identity-health'] });
+  await screen.findByText('No findings match these filters.');
+  expect(screen.queryByText(/application\/credential|Notification preferences|Delivery 7d/)).not.toBeInTheDocument();
+  expect(mockApi.settings.getHealthNotifications).not.toHaveBeenCalled();
+});
+
+it('acknowledges by keyboard, retains stale observations and shows resolved findings', async () => {
+  const user = userEvent.setup();
+  mockApi.settings.getHealthAlerts.mockResolvedValueOnce(history).mockResolvedValueOnce({
+    ...history, findings: [{ ...finding, acknowledgedThreshold: '7d', acknowledgedAt: observed }],
+  }).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({
+    ...history, findings: [{ ...finding, resolvedAt: observed }],
+  });
+  mockApi.settings.acknowledgeHealthAlert.mockResolvedValue(undefined);
+  renderManagementWeb(<AppRoutes />, { auth: makeAuth(), initialEntries: ['/identity-health'] });
+  const ack = await screen.findByRole('button', { name: 'Acknowledge application/credential' });
+  expect(screen.getByText(/Delivery 7d · failed/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Open application credential' })).toHaveAttribute('href', '/applications/application?tab=credentials&credentialId=credential');
+  ack.focus();
+  await user.keyboard('{Enter}');
+  await screen.findByText('Acknowledged · critical');
+  expect(mockApi.settings.acknowledgeHealthAlert).toHaveBeenCalledWith('occurrence', '7d');
+  const time = screen.getByText(/Last successful observation/).textContent;
+  await user.click(screen.getByRole('button', { name: 'Refresh' }));
+  await screen.findByText(/Alert refresh failed/);
+  expect(screen.getByText(/Last successful observation/).textContent).toBe(time);
+  await user.click(screen.getByRole('button', { name: 'Refresh' }));
+  await user.selectOptions(screen.getByLabelText('Finding status'), 'Resolved');
+  await screen.findByText('Resolved · critical');
+  expect(screen.queryByRole('button', { name: /Acknowledge application/ })).not.toBeInTheDocument();
 });
 
 it('shows aggregate health to metrics readers and limits remediation links', async () => {

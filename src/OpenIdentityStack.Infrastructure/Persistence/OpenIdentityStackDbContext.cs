@@ -137,6 +137,7 @@ public partial class OpenIdentityStackDbContext : DbContext, IDataProtectionKeyC
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        ConfigureHealth(modelBuilder);
         modelBuilder.Entity<DomainApplication>().Property(a => a.Revision).IsConcurrencyToken();
         modelBuilder.Entity<Role>().Property(r => r.Revision).IsConcurrencyToken();
         modelBuilder.Entity<Group>().Property(g => g.Revision).IsConcurrencyToken();

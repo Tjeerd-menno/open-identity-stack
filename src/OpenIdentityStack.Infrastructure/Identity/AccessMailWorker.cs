@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Resources;
+using OpenIdentityStack.Infrastructure.Audit;
 
 namespace OpenIdentityStack.Infrastructure.Identity;
 
@@ -52,12 +53,13 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
         AccessMailOptions initial = await db.AccessMailSettings.AsNoTracking().SingleOrDefaultAsync(ct) ?? settings.Value;
         List<AccessRequestEmail> batch = await db.AccessRequestEmails.AsNoTracking()
             .Where(item => item.AvailableAt <= now && (item.Status == "pending" || item.Status == "failed") &&
-                (initial.Enabled || (item.RequestId == null && !item.AccountMail && item.ReviewId == null)))
+                (item.FindingId == null || !db.HealthFindings.Any(f => f.Id == item.FindingId && f.Unknown)) &&
+                (initial.Enabled || (item.RequestId == null && !item.AccountMail && item.ReviewId == null && item.FindingId == null)))
             .OrderBy(item => item.AvailableAt).ThenBy(item => item.QueuedAt).Take(50).ToListAsync(ct);
         foreach (AccessRequestEmail email in batch)
         {
             AccessMailOptions options = await db.AccessMailSettings.AsNoTracking().SingleOrDefaultAsync(ct) ?? settings.Value;
-            if (!options.Enabled && (email.RequestId.HasValue || email.AccountMail || email.ReviewId.HasValue)) { continue; }
+            if (!options.Enabled && (email.RequestId.HasValue || email.AccountMail || email.ReviewId.HasValue || email.FindingId.HasValue)) { continue; }
             // Compare-and-swap a two-minute lease so a crashed replica cannot strand a message.
             IQueryable<AccessRequestEmail> row = db.AccessRequestEmails.Where(item => item.Id == email.Id);
             long started = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -73,19 +75,22 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(TimeSpan.FromSeconds(30));
-                accepted = await this.DeliverAsync(db, email, options, timeout.Token);
+                bool? result = await this.DeliverAsync(db, email, options, timeout.Token);
+                if (result is null) { continue; } // Retry deferred notices when the lease expires.
+                accepted = result.Value;
             }
             catch (Exception error) when (!ct.IsCancellationRequested)
             {
                 int failures = email.Failures + 1;
                 this.DeliveryFailed(email.Id, failures);
-                long retry = (email.RequestId is null && !email.AccountMail && email.ReviewId is null) || error is MailTemplateRenderException ? long.MaxValue :
+                long retry = (email.RequestId is null && !email.AccountMail && email.ReviewId is null && email.FindingId is null) || error is MailTemplateRenderException ? long.MaxValue :
                     DateTimeOffset.UtcNow.AddMinutes(1 << Math.Min(6, failures - 1)).ToUnixTimeSeconds();
                 string detail = MailFailure.Describe(error);
                 await owned.ExecuteUpdateAsync(setters => setters.SetProperty(item => item.AvailableAt, retry)
                     .SetProperty(item => item.Status, "failed").SetProperty(item => item.Recipient, email.Recipient)
                     .SetProperty(item => item.LastError, detail)
                     .SetProperty(item => item.Failures, failures), ct);
+                await AuditHealthAsync(db, email, "Failed", ct);
                 continue;
             }
 
@@ -97,11 +102,42 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
                 .SetProperty(item => item.Status, accepted ? "sent" : "skipped")
                 .SetProperty(item => item.Recipient, email.Recipient).SetProperty(item => item.SentAt, sent)
                 .SetProperty(item => item.LastError, reason), ct);
+            await AuditHealthAsync(db, email, accepted ? "Sent" : "Skipped", ct);
         }
     }
 
-    private async Task<bool> DeliverAsync(OpenIdentityStackDbContext db, AccessRequestEmail email, AccessMailOptions options, CancellationToken ct)
+    private static async Task AuditHealthAsync(OpenIdentityStackDbContext db, AccessRequestEmail email, string outcome, CancellationToken ct)
     {
+        if (email.FindingId is null) { return; }
+        db.AuditLogEntries.Add(new AuditLogEntry
+        {
+            UserId = "system", Action = $"HealthDelivery.{outcome}", EntityType = "HealthFinding",
+            EntityId = email.FindingId.Value.ToString(), Details = email.Id.ToString(), Timestamp = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task<bool?> DeliverAsync(OpenIdentityStackDbContext db, AccessRequestEmail email, AccessMailOptions options, CancellationToken ct)
+    {
+        if (email.FindingId is Guid findingId)
+        {
+            HealthSubscription? route = await db.HealthSubscriptions.AsNoTracking().SingleOrDefaultAsync(ct);
+            HealthFinding? finding = await db.HealthFindings.AsNoTracking().SingleOrDefaultAsync(f => f.Id == findingId, ct);
+            if (finding is { Unknown: true }) { return null; }
+            if (finding is null || !HealthFindings.Eligible(route, options.Administrators, finding, email.Administrator, email.HealthNotice!))
+            { return false; }
+            if (email.HealthNotice == "recovered")
+            {
+                // Resolution can race the SMTP handoff. Wait for in-flight notices before deciding who received one.
+                List<string> prior = await db.AccessRequestEmails.Where(e => e.FindingId == findingId &&
+                    e.Administrator == email.Administrator && e.Id != email.Id).Select(e => e.Status).ToListAsync(ct);
+                if (prior.Contains("pending")) { return null; }
+                if (!prior.Contains("sent")) { return false; }
+            }
+            MailContent alert = MailTemplates.Health(finding, email.HealthNotice!, options.ReviewUrl);
+            await sender.SendAsync(options, email.Administrator, alert.Subject, alert.Body, ct);
+            return true;
+        }
         if (email.ReviewId.HasValue)
         {
             await using AsyncServiceScope scope = scopes.CreateAsyncScope();

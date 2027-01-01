@@ -16,7 +16,7 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270101095752_AddConfigurationRevisions";
+    public override string LastMigrationId => "20270101125925_AddHealthFindings";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1428,6 +1428,12 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("Failures")
                     .HasColumnType("integer");
 
+                b.Property<Guid?>("FindingId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("HealthNotice")
+                    .HasColumnType("text");
+
                 b.Property<long?>("LastAttemptAt")
                     .HasColumnType("bigint");
 
@@ -1478,6 +1484,9 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.HasIndex("Status", "QueuedAt");
+
+                b.HasIndex("FindingId", "Administrator", "HealthNotice")
+                    .IsUnique();
 
                 b.HasIndex("ReviewId", "ReviewerId", "ReviewNotice")
                     .IsUnique();
@@ -1783,6 +1792,113 @@ partial class OpenIdentityStackDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UserId");
 
                 b.ToTable("FactorRecoveryCodes");
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.HealthFinding", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("AcknowledgedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("AcknowledgedBy")
+                    .HasColumnType("text");
+
+                b.Property<string>("AcknowledgedThreshold")
+                    .HasColumnType("text");
+
+                b.Property<string>("Category")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("FirstSeen")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("LastSeen")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("ResolvedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("Revision")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
+
+                b.Property<string>("Severity")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Target")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Threshold")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("Unknown")
+                    .HasColumnType("boolean");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Category", "Target")
+                    .IsUnique()
+                    .HasFilter("\"ResolvedAt\" IS NULL");
+
+                b.ToTable("HealthFindings");
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.HealthObservation", b =>
+            {
+                b.Property<string>("Category")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("AttemptedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("LastSuccess")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<bool>("Unknown")
+                    .HasColumnType("boolean");
+
+                b.HasKey("Category");
+
+                b.ToTable("HealthObservations");
+            });
+
+        modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.HealthSubscription", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.PrimitiveCollection<string[]>("Categories")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
+                b.PrimitiveCollection<string[]>("Recipients")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
+                b.Property<bool>("Recovery")
+                    .HasColumnType("boolean");
+
+                b.Property<Guid>("Revision")
+                    .IsConcurrencyToken()
+                    .HasColumnType("uuid");
+
+                b.PrimitiveCollection<string[]>("Severities")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
+                b.HasKey("Id");
+
+                b.ToTable("HealthSubscriptions");
             });
 
         modelBuilder.Entity("OpenIdentityStack.Infrastructure.Persistence.LocalChallenge", b =>

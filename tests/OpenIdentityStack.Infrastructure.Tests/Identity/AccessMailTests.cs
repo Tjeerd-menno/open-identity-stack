@@ -502,6 +502,162 @@ public sealed class AccessMailTests(SqliteTestFixture fixture) : IClassFixture<S
         await tx.RollbackAsync();
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task RecoveryRequiresSuccessfulDeliveryEvenWhenResolutionOverlapsMail(bool paused, bool fail)
+    {
+        await using var db = new OpenIdentityStackDbContext(new DbContextOptionsBuilder<OpenIdentityStackDbContext>()
+            .UseSqlite("Data Source=:memory:").Options);
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        db.HealthSubscriptions.Add(new HealthSubscription
+        {
+            Categories = ["providers"], Severities = ["critical"], Recipients = ["review@example.test"], Recovery = true
+        });
+        await db.SaveChangesAsync();
+        var sender = new RecordingSender { FailOnce = fail };
+        AccessMailWorker mail = this.Worker(sender);
+        IDateTimeProvider clock = Substitute.For<IDateTimeProvider>();
+        clock.UtcNow.Returns(DateTimeOffset.UtcNow);
+        var findings = new HealthFindings(db, clock, new AccessMailSettings(db, this.settings, this.testKeys, sender));
+        Task Resolve() => findings.EvaluateAsync("providers", (_, _) => Task.FromResult<List<HealthSignal>>([]), default);
+
+        this.settings.Value.Enabled = !paused;
+        await findings.EvaluateAsync("providers", (_, _) => Task.FromResult<List<HealthSignal>>(
+            [new("default", "critical", "unavailable")]), default);
+        if (paused)
+        {
+            await mail.ProcessAsync(db, default);
+            sender.Messages.ShouldBeEmpty();
+            this.settings.Value.Enabled = true;
+        }
+        else
+        {
+            sender.DuringDelivery = async () =>
+            {
+                await Resolve();
+                await mail.ProcessAsync(db, default);
+                sender.Messages.ShouldBeEmpty();
+            };
+        }
+        await mail.ProcessAsync(db, default);
+        sender.Messages.Count.ShouldBe(fail ? 0 : 1);
+        if (paused)
+        {
+            this.settings.Value.Enabled = false;
+            await Resolve();
+            this.settings.Value.Enabled = true;
+        }
+        // Expire the lease taken by the overlapping worker.
+        await db.AccessRequestEmails.Where(e => e.HealthNotice == "recovered")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(e => e.AvailableAt, 0L));
+        await mail.ProcessAsync(db, default);
+        await mail.ProcessAsync(db, default);
+        sender.Messages.Count.ShouldBe(fail ? 0 : 2);
+        if (!fail) { sender.Messages.Last().Subject.ShouldContain("recovered"); }
+    }
+
+    [Fact]
+    public async Task HealthFindings_SerializeWorkersPreserveHistoryAndRecheckDelivery()
+    {
+        DbContextOptions<OpenIdentityStackDbContext> options = new DbContextOptionsBuilder<OpenIdentityStackDbContext>()
+            .UseSqlite($"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared;Pooling=False").Options;
+        await using var db = new OpenIdentityStackDbContext(options);
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        DateTimeOffset start = DateTimeOffset.UtcNow;
+        IDateTimeProvider clock = Substitute.For<IDateTimeProvider>();
+        clock.UtcNow.Returns(start);
+        var sender = new RecordingSender();
+        AccessMailWorker mail = this.Worker(sender);
+        async Task Poll(string? threshold, string category = "credentials")
+        {
+            await using var store = new OpenIdentityStackDbContext(options);
+            var service = new HealthFindings(store, clock, new AccessMailSettings(store, this.settings, this.testKeys, sender));
+            await service.EvaluateAsync(category, (_, _) =>
+            {
+                if (threshold == "unknown") { throw new IOException("private detail"); }
+                return Task.FromResult<List<HealthSignal>>(threshold is null ? [] :
+                    [new("private-target", threshold == "7d" ? "critical" : "warning", threshold)]);
+            }, default);
+        }
+        await Poll("30d", "owners");
+        (await db.AccessRequestEmails.CountAsync()).ShouldBe(0);
+        var route = new HealthSubscription
+        {
+            Categories = ["credentials"], Severities = ["warning", "critical"], Recipients = ["review@example.test"], Recovery = true
+        };
+        db.HealthSubscriptions.Add(route);
+        await db.SaveChangesAsync();
+        await Poll("overdue", "reviews");
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task Replica() { await gate.Task; await Poll("30d"); }
+        var concurrent = Task.WhenAll(Replica(), Replica());
+        gate.SetResult();
+        await concurrent;
+        (await db.AccessRequestEmails.CountAsync()).ShouldBe(1);
+        await Poll("unknown");
+        await mail.ProcessAsync(db, default);
+        sender.Messages.ShouldBeEmpty();
+        (await db.AccessRequestEmails.AsNoTracking().SingleAsync()).Status.ShouldBe("pending");
+        await Poll("30d");
+        await mail.ProcessAsync(db, default);
+        sender.Messages.Count.ShouldBe(1);
+        HealthFinding first = await db.HealthFindings.SingleAsync(f => f.Category == "credentials");
+        first.AcknowledgedAt = start;
+        first.AcknowledgedBy = "operator";
+        first.AcknowledgedThreshold = first.Threshold;
+        await db.SaveChangesAsync();
+        clock.UtcNow.Returns(start.AddDays(1));
+        await Poll("unknown");
+        await db.Entry(first).ReloadAsync();
+        first.Unknown.ShouldBeTrue();
+        first.ResolvedAt.ShouldBeNull();
+        first.FirstSeen.ShouldBe(first.LastSeen);
+        await Poll("14d");
+        (await db.AccessRequestEmails.CountAsync()).ShouldBe(1);
+        await Poll("7d");
+        await db.Entry(first).ReloadAsync();
+        first.AcknowledgedBy.ShouldBe("operator");
+        first.Unknown.ShouldBeFalse();
+        sender.FailOnce = true;
+        await mail.ProcessAsync(db, default);
+        AccessRequestEmail failed = await db.AccessRequestEmails.AsNoTracking().SingleAsync(e => e.Status == "failed");
+        failed.LastError!.ShouldNotContain("private detail");
+        var settings = new AccessMailSettings(db, this.settings, this.testKeys, sender);
+        var health = new HealthFindings(db, clock, settings);
+        (await health.DeliveryFailedAsync(default)).ShouldBeFalse();
+        for (int attempt = 1; attempt <= 3; attempt++)
+        {
+            (await settings.RetryAsync(failed.Id, attempt, default)).IsSuccess.ShouldBeTrue();
+            if (attempt == 3) { break; }
+            sender.FailOnce = true;
+            await mail.ProcessAsync(db, default);
+        }
+        (await health.DeliveryFailedAsync(default)).ShouldBeTrue();
+        await Poll("failed", "mail");
+        (await db.AccessRequestEmails.CountAsync()).ShouldBe(2);
+        await mail.ProcessAsync(db, default);
+        (await health.DeliveryFailedAsync(default)).ShouldBeFalse();
+        await Poll(null, "mail");
+        await Poll(null);
+        await Poll(null);
+        await mail.ProcessAsync(db, default);
+        sender.Messages.Count.ShouldBe(3);
+        sender.Messages.Last().Subject.ShouldContain("recovered");
+        sender.Messages.ShouldAllBe(m => !m.Body.Contains("private-target"));
+        await Poll("7d");
+        route.Recipients = [];
+        await db.SaveChangesAsync();
+        await mail.ProcessAsync(db, default);
+        sender.Messages.Count.ShouldBe(3);
+        (await db.AccessRequestEmails.CountAsync(e => e.Status == "skipped")).ShouldBe(1);
+        (await db.HealthFindings.CountAsync(f => f.Category == "credentials")).ShouldBe(2);
+        (await db.HealthFindings.SingleAsync(f => f.Category == "credentials" && f.ResolvedAt == null)).Id.ShouldNotBe(first.Id);
+    }
+
     private OpenIdentityStackDbContext CreateContext() => new(new DbContextOptionsBuilder<OpenIdentityStackDbContext>(fixture.Options)
         .AddInterceptors(new AccessMailInterceptor(this.settings)).Options);
 

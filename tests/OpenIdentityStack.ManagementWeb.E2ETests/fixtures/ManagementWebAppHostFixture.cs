@@ -287,6 +287,10 @@ public class ManagementWebAppHostFixture : IAsyncLifetime
         GC.SuppressFinalize(this);
     }
 
+    internal async Task<OpenIdentityStackDbContext> OpenStoreAsync() =>
+        new(new DbContextOptionsBuilder<OpenIdentityStackDbContext>()
+            .UseNpgsql(await GetRequiredConnectionStringAsync("openidentitystack")).UseOpenIddict().Options);
+
     private async Task<string> GetRequiredConnectionStringAsync(string name)
     {
         if (App is null)
