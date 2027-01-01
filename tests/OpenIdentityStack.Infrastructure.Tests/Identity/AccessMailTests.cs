@@ -541,7 +541,13 @@ public sealed class AccessMailTests(SqliteTestFixture fixture) : IClassFixture<S
         gate.SetResult();
         await concurrent;
         (await db.AccessRequestEmails.CountAsync()).ShouldBe(1);
+        await Poll("unknown");
         await mail.ProcessAsync(db, default);
+        sender.Messages.ShouldBeEmpty();
+        (await db.AccessRequestEmails.AsNoTracking().SingleAsync()).Status.ShouldBe("pending");
+        await Poll("30d");
+        await mail.ProcessAsync(db, default);
+        sender.Messages.Count.ShouldBe(1);
         HealthFinding first = await db.HealthFindings.SingleAsync(f => f.Category == "credentials");
         first.AcknowledgedAt = start;
         first.AcknowledgedBy = "operator";

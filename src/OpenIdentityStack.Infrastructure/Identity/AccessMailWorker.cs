@@ -53,6 +53,7 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
         AccessMailOptions initial = await db.AccessMailSettings.AsNoTracking().SingleOrDefaultAsync(ct) ?? settings.Value;
         List<AccessRequestEmail> batch = await db.AccessRequestEmails.AsNoTracking()
             .Where(item => item.AvailableAt <= now && (item.Status == "pending" || item.Status == "failed") &&
+                (item.FindingId == null || !db.HealthFindings.Any(f => f.Id == item.FindingId && f.Unknown)) &&
                 (initial.Enabled || (item.RequestId == null && !item.AccountMail && item.ReviewId == null && item.FindingId == null)))
             .OrderBy(item => item.AvailableAt).ThenBy(item => item.QueuedAt).Take(50).ToListAsync(ct);
         foreach (AccessRequestEmail email in batch)
@@ -74,7 +75,9 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(TimeSpan.FromSeconds(30));
-                accepted = await this.DeliverAsync(db, email, options, timeout.Token);
+                bool? result = await this.DeliverAsync(db, email, options, timeout.Token);
+                if (result is null) { continue; } // The finding became unknown after selection. Retry when the lease expires.
+                accepted = result.Value;
             }
             catch (Exception error) when (!ct.IsCancellationRequested)
             {
@@ -114,12 +117,13 @@ internal sealed partial class AccessMailWorker(IServiceScopeFactory scopes, IOpt
         await db.SaveChangesAsync(ct);
     }
 
-    private async Task<bool> DeliverAsync(OpenIdentityStackDbContext db, AccessRequestEmail email, AccessMailOptions options, CancellationToken ct)
+    private async Task<bool?> DeliverAsync(OpenIdentityStackDbContext db, AccessRequestEmail email, AccessMailOptions options, CancellationToken ct)
     {
         if (email.FindingId is Guid findingId)
         {
             HealthSubscription? route = await db.HealthSubscriptions.AsNoTracking().SingleOrDefaultAsync(ct);
             HealthFinding? finding = await db.HealthFindings.AsNoTracking().SingleOrDefaultAsync(f => f.Id == findingId, ct);
+            if (finding is { Unknown: true }) { return null; }
             if (finding is null || !HealthFindings.Eligible(route, options.Enabled, options.Administrators, finding, email.Administrator, email.HealthNotice!))
             { return false; }
             MailContent alert = MailTemplates.Health(finding, email.HealthNotice!, options.ReviewUrl);
