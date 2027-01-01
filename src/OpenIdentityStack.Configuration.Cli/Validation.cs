@@ -17,8 +17,7 @@ internal static class Validation
         }
         foreach (ProviderMetadata provider in model.Providers ?? [])
         {
-            Check(Identifier(provider.Name) && provider.Name.Length <= 100, "$.providers.name", "invalid provider key.");
-            Label(provider.DisplayName, "$.providers", 256);
+            ValidateProvider(provider);
         }
         var permissions = new HashSet<string>(StringComparer.Ordinal);
         Dictionary<string, Catalog> catalogs = Index(model.Namespaces, c => c.Id, "$.namespaces");
@@ -73,6 +72,12 @@ internal static class Validation
         Label(group.Name, "$.groups.name", 128);
         Check(!group.Name.Contains('/') && group.Description.Length <= 512 && group.Description.Trim() == group.Description &&
             !group.Description.Any(char.IsControl), "$.groups", "invalid name or description.");
+    }
+
+    internal static void ValidateProvider(ProviderMetadata provider)
+    {
+        Check(Identifier(provider.Name) && provider.Name.Length <= 100, "$.providers.name", "invalid provider key.");
+        Label(provider.DisplayName, "$.providers", 256);
     }
 
     internal static void ValidateCatalog(Catalog catalog, string path)

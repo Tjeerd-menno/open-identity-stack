@@ -41,8 +41,20 @@ internal static class Inventory
         {
             ProviderConfiguration[] rows = ReadMetadata(await api.ListProviderConfigurationAsync(token), "providers");
             CheckNames(rows.Select(p => p.Name), "providers");
-            foreach (ProviderConfiguration row in rows) { observed.Add($"provider/{row.Name}", new(row.Id, row.Revision)); }
-            metadata = rows.Select(p => new ProviderMetadata(p.Name, p.DisplayName)).ToArray();
+            var portableProviders = new List<ProviderMetadata>();
+            foreach (ProviderConfiguration row in rows)
+            {
+                string key = $"provider/{row.Name}";
+                var candidate = new ProviderMetadata(row.Name, row.DisplayName);
+                if (!IsPortable(() => Validation.ValidateProvider(candidate)))
+                {
+                    excluded.Add(key);
+                    continue;
+                }
+                observed.Add(key, new(row.Id, row.Revision));
+                portableProviders.Add(candidate);
+            }
+            metadata = portableProviders.ToArray();
         }
 
         foreach (RegisteredApplication row in await PagesAsync("namespaces", api.ListRegistrationsAsync, token))

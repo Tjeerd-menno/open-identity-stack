@@ -48,23 +48,7 @@ public sealed class ConfigurationTests
     [Fact]
     public async Task Inventory_ExcludesNonportableGroupsWithoutBlockingOtherDescriptionChanges()
     {
-        var support = Guid.NewGuid();
-        using var handler = new FixtureHandler(request => request.RequestUri!.AbsolutePath switch
-        {
-            "/api/admin/groups/configuration" => Response(HttpStatusCode.OK, new GroupConfiguration[]
-            {
-                new(Guid.NewGuid(), "Sales/EMEA", "", 0, false),
-                new(Guid.NewGuid(), "Notes", "First\nSecond", 0, false),
-                new(Guid.NewGuid(), "Protected", "", 0, true),
-                new(support, "Support", "old", 3, false)
-            }),
-            "/api/admin/application-permissions/applications" => Response(HttpStatusCode.OK,
-                new PagedResult<RegisteredApplication>([], 25, 1, 0, 0)),
-            "/api/admin/applications/resources" => Response(HttpStatusCode.OK, Array.Empty<ProtectedResource>()),
-            "/api/admin/roles" => Response(HttpStatusCode.OK, new PagedResult<Role>([], 25, 1, 0, 0)),
-            "/api/admin/applications" => Response(HttpStatusCode.OK, new PagedResult<ApplicationSummary>([], 25, 1, 0, 0)),
-            _ => throw new InvalidOperationException()
-        });
+        using var handler = MetadataInventoryHandler();
         using var http = new HttpClient(handler) { BaseAddress = new Uri(issuer) };
         Snapshot live = await Inventory.ReadAsync(http, TestContext.Current.CancellationToken, groups: true);
 
@@ -77,6 +61,44 @@ public sealed class ConfigurationTests
         Manifest desired = new(Manifest.Version) { Groups = [new GroupDefinition("Support", "new")] };
         Planning.Review(issuer, desired, live, null).Steps.Single().Action.ShouldBe("update");
     }
+
+    [Fact]
+    public async Task Inventory_ExcludesNonportableProvidersWithoutBlockingOtherLabelChanges()
+    {
+        using var handler = MetadataInventoryHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri(issuer) };
+        Snapshot live = await Inventory.ReadAsync(http, TestContext.Current.CancellationToken, providers: true);
+
+        live.Manifest.Providers!.Single().Name.ShouldBe("partner");
+        live.Observed.Single().Key.ShouldBe("provider/partner");
+        live.Excluded.ShouldContain("provider/sales emea");
+        live.Excluded.ShouldContain("provider/notes");
+        Manifest desired = new(Manifest.Version) { Providers = [new ProviderMetadata("partner", "New label")] };
+        Planning.Review(issuer, desired, live, null).Steps.Single().Action.ShouldBe("update");
+    }
+
+    private static FixtureHandler MetadataInventoryHandler() => new(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/admin/groups/configuration" => Response(HttpStatusCode.OK, new GroupConfiguration[]
+            {
+                new(Guid.NewGuid(), "Sales/EMEA", "", 0, false),
+                new(Guid.NewGuid(), "Notes", "First\nSecond", 0, false),
+                new(Guid.NewGuid(), "Protected", "", 0, true),
+                new(Guid.NewGuid(), "Support", "old", 3, false)
+            }),
+            "/api/admin/providers/configuration" => Response(HttpStatusCode.OK, new ProviderConfiguration[]
+            {
+                new(Guid.NewGuid(), "sales emea", "Sales", 0),
+                new(Guid.NewGuid(), "notes", "First\nSecond", 0),
+                new(Guid.NewGuid(), "partner", "Partner", 4)
+            }),
+            "/api/admin/application-permissions/applications" => Response(HttpStatusCode.OK,
+                new PagedResult<RegisteredApplication>([], 25, 1, 0, 0)),
+            "/api/admin/applications/resources" => Response(HttpStatusCode.OK, Array.Empty<ProtectedResource>()),
+            "/api/admin/roles" => Response(HttpStatusCode.OK, new PagedResult<Role>([], 25, 1, 0, 0)),
+            "/api/admin/applications" => Response(HttpStatusCode.OK, new PagedResult<ApplicationSummary>([], 25, 1, 0, 0)),
+            _ => throw new InvalidOperationException()
+        });
 
     [Fact]
     public async Task UnsupportedMetadataAndAmbiguousNamesStopAtTheRead()
