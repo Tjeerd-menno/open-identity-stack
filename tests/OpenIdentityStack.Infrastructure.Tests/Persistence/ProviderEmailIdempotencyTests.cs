@@ -69,6 +69,41 @@ public sealed class ProviderEmailIdempotencyTests(FederationPolicyTestFixture fi
     }
 
     [Fact]
+    public async Task DuplicateBindingDoesNotOverwriteAConcurrentProviderEdit()
+    {
+        UpstreamProvider provider = UpstreamProvider.Create($"provider-{Guid.NewGuid():N}", "Provider", "https://issuer.example", "client").Value;
+        provider.SetEmailVerificationTrust(true);
+        User user = User.ProvisionFederated($"{Guid.NewGuid():N}@example.com", "User", provider.Id, provider.Name, "subject", provider.Authority).Value;
+        await using (OpenIdentityStackDbContext seed = fixture.CreateDbContext())
+        {
+            seed.Add(provider); seed.Add(user);
+            await seed.SaveChangesAsync();
+        }
+        await using OpenIdentityStackDbContext first = fixture.CreateDbContext();
+        await using OpenIdentityStackDbContext second = fixture.CreateDbContext();
+        UpstreamProvider firstProvider = await first.UpstreamProviders.SingleAsync(p => p.Id == provider.Id);
+        UpstreamProvider secondProvider = await second.UpstreamProviders.SingleAsync(p => p.Id == provider.Id);
+        User firstUser = await first.Users.SingleAsync(u => u.Id == user.Id);
+        User secondUser = await second.Users.SingleAsync(u => u.Id == user.Id);
+        firstProvider.BindIssuer(provider.Authority, provider.Authority).IsSuccess.ShouldBeTrue();
+        secondProvider.BindIssuer(provider.Authority, provider.Authority).IsSuccess.ShouldBeTrue();
+        firstUser.RecordProviderEmailVerification(firstProvider, provider.Authority, firstUser.Email, true, DateTimeOffset.UtcNow);
+        secondUser.RecordProviderEmailVerification(secondProvider, provider.Authority, secondUser.Email, true, DateTimeOffset.UtcNow);
+        firstProvider.UpdateDisplayName("Committed edit").IsSuccess.ShouldBeTrue();
+        secondProvider.UpdateDisplayName("Stale edit").IsSuccess.ShouldBeTrue();
+
+        Result winner = await new JitProvisioningPersistence(first, Audit(first)).CommitAsync(user.Id, provider.Id, false);
+        winner.IsSuccess.ShouldBeTrue();
+        Result stale = await new JitProvisioningPersistence(second, Audit(second)).CommitAsync(user.Id, provider.Id, false);
+        stale.IsSuccess.ShouldBeFalse();
+
+        await using OpenIdentityStackDbContext read = fixture.CreateDbContext();
+        UpstreamProvider persisted = await read.UpstreamProviders.SingleAsync(p => p.Id == provider.Id);
+        persisted.DisplayName.ShouldBe("Committed edit");
+        persisted.Revision.ShouldBe(firstProvider.Revision);
+    }
+
+    [Fact]
     public async Task EvidenceAuditFailureRollsBackProofAndFirstIssuerBinding()
     {
         UpstreamProvider provider = UpstreamProvider.Create($"audit-{Guid.NewGuid():N}", "Provider", "https://issuer.example", "client").Value;

@@ -106,9 +106,7 @@ public sealed class JitProvisioningPersistence(OpenIdentityStackDbContext db, IA
             && current.GetValue<bool>(nameof(UpstreamProvider.IdentityConfigurationLocked)) == providerEntry.Entity.IdentityConfigurationLocked)
         {
             // A competing callback may have committed the exact same first-binding intent along with the proof.
-            Guid identityVersion = current.GetValue<Guid>(nameof(UpstreamProvider.IdentityVersion));
-            providerEntry.Property(provider => provider.IdentityVersion).OriginalValue = identityVersion;
-            providerEntry.Property(provider => provider.IdentityVersion).CurrentValue = identityVersion;
+            ReconcileProviderBinding(providerEntry, current);
         }
 
         // A redundant proof does not require another evidence revision. Preserve any other pending evidence mutation.
@@ -127,6 +125,36 @@ public sealed class JitProvisioningPersistence(OpenIdentityStackDbContext db, IA
                 property.OriginalValue = currentUser[property.Metadata.Name];
                 property.IsModified = false;
             }
+        }
+    }
+
+    private static void ReconcileProviderBinding(EntityEntry<UpstreamProvider> entry, PropertyValues current)
+    {
+        bool firstBinding = entry.OriginalValues[nameof(UpstreamProvider.BoundIssuer)] is null
+            && entry.Entity.BoundIssuer is not null;
+        foreach (PropertyEntry property in entry.Properties)
+        {
+            if (property.Metadata.Name is nameof(UpstreamProvider.BoundIssuer)
+                or nameof(UpstreamProvider.IdentityConfigurationLocked) or nameof(UpstreamProvider.IdentityVersion))
+            {
+                // The locked row already has this binding. Do not write it or bump its revision again.
+                property.CurrentValue = current[property.Metadata.Name];
+                property.OriginalValue = current[property.Metadata.Name];
+                property.IsModified = false;
+            }
+        }
+
+        // Rebase a pending edit only over a single, binding-only write. A concurrent configuration
+        // change must still fail the original revision check rather than being silently overwritten.
+        PropertyEntry<UpstreamProvider, long> revision = entry.Property(provider => provider.Revision);
+        long committed = current.GetValue<long>(nameof(UpstreamProvider.Revision));
+        if (firstBinding && committed == revision.OriginalValue + 1
+            && entry.Properties.All(property => property.Metadata.Name == nameof(UpstreamProvider.Revision)
+                || Equals(property.OriginalValue, current[property.Metadata.Name])))
+        {
+            revision.OriginalValue = committed;
+            revision.CurrentValue = committed;
+            revision.IsModified = false;
         }
     }
 
