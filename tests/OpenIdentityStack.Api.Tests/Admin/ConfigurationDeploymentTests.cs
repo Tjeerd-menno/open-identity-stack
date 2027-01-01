@@ -1,6 +1,13 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using Regex = System.Text.RegularExpressions.Regex;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
+using OpenIddict.Validation;
 using OpenIdentityStack.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using OpenIdentityStack.Admin.Client;
@@ -21,7 +28,8 @@ public sealed class ConfigurationDeploymentTests(ITestOutputHelper log)
     [
         "applications:read", "applications:write", "application-permissions:read",
         "application-permissions:write", "roles:read", "roles:write", "roles:assign", "groups:read", "users:read",
-        "groups:write", "providers:read", "providers:write"
+        "groups:write", "providers:read", "providers:write",
+        OpenIdentityStack.Application.Authorization.Permissions.Applications.ManageCredentials
     ];
 
     [Fact]
@@ -125,6 +133,10 @@ public sealed class ConfigurationDeploymentTests(ITestOutputHelper log)
 
             var api = new AdminClient(client);
             Guid worker = (await api.ListApplicationsAsync()).RequireValue().Items.Single(a => a.ClientId == "orders-worker").Id;
+            if (!interrupt)
+            {
+                await VerifyAuthorizationAsync(fixture, client, worker, Cli.Document.Parse(exported, false));
+            }
             ResourceGrant grant = (await api.ListGrantsAsync(worker)).RequireValue().Single();
             // Change only the revision. The reviewed plan must still become stale.
             grant = (await api.ConfigureGrantAsync(worker, grant.ResourceId,
@@ -246,5 +258,77 @@ public sealed class ConfigurationDeploymentTests(ITestOutputHelper log)
         {
             temp.Delete(recursive: true);
         }
+    }
+
+    private static async Task VerifyAuthorizationAsync(AppHostFixture fixture, HttpClient browser, Guid worker, Cli.Manifest manifest)
+    {
+        string Example(string file) => RepositoryFiles.ReadAllText("contracts", "configuration", "examples", file);
+        var suite = Cli.AuthorizationSuite.Parse(Example("authorization.yaml"), true, manifest);
+        var predicted = Cli.AuthorizationReport.Evaluate(manifest, suite);
+        predicted.Failed.ShouldBe(0);
+        Cli.Manifest widened = Cli.Document.Parse(Example("identity.yaml"), true, Example("widened.yaml"), true);
+        var incorrect = Cli.AuthorizationReport.Evaluate(widened, suite);
+        incorrect.Failed.ShouldBe(2);
+        Guid reader = (await new AdminClient(browser).ListRolesAsync()).RequireValue().Items.Single(r => r.Name == "orders-reader").Id;
+        string password = $"Aa1!{Guid.NewGuid():N}";
+        string email = $"reader-{Guid.NewGuid():N}@example.test";
+        Guid user = await fixture.CreateTestUserAsync(email, "Orders reader", password);
+        await fixture.AssignRoleToUserAsync(user, reader);
+        using HttpResponseMessage credentials = await browser.PostAsJsonAsync($"/api/admin/applications/{worker}/credentials/client-secrets",
+            new { description = "Offline comparison", revokeExisting = true });
+        credentials.EnsureSuccessStatusCode();
+        string secret = (await credentials.Content.ReadFromJsonAsync<JsonObject>())!["clientSecret"]!.GetValue<string>();
+        using HttpClient client = fixture.CreateClient(allowAutoRedirect: false);
+        string machine = await fixture.GetAccessTokenAsync("orders-worker", secret, "orders.api");
+        string delegated = await GetReaderTokenAsync(client, email, password);
+        using IServiceScope scope = fixture.CreateScope();
+        OpenIddictValidationService validation = scope.ServiceProvider.GetRequiredService<OpenIddictValidationService>();
+        foreach (Cli.CaseResult test in predicted.Cases)
+        {
+            System.Security.Claims.ClaimsPrincipal principal = await validation.ValidateAccessTokenAsync(test.Principal == "machine" ? machine : delegated);
+            string[] issued = principal.FindAll("permission").Select(c => c.Value).Order(StringComparer.Ordinal).ToArray();
+            issued.ShouldBe(test.Permissions);
+            issued.ShouldNotBe(incorrect.Cases.Single(c => c.Name == test.Name).Permissions);
+        }
+        await fixture.ExecuteDbContextAsync(async db =>
+        {
+            db.RoleAssignments.Remove(await db.RoleAssignments.SingleAsync(a => a.UserId == new UserId(user)));
+            await db.SaveChangesAsync();
+        });
+    }
+
+    private static async Task<string> GetReaderTokenAsync(HttpClient client, string email, string password)
+    {
+        static string Field(string page, string name) =>
+            WebUtility.HtmlDecode(Regex.Match(page, $"name=\"{name}\"[^>]+value=\"([^\"]+)\"").Groups[1].Value);
+        string verifier = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+        const string redirect = "https://portal.example.test/callback";
+        var request = new Dictionary<string, string>
+        {
+            ["response_type"] = "code", ["client_id"] = "orders-spa", ["redirect_uri"] = redirect,
+            ["scope"] = "openid orders.api", ["code_challenge_method"] = "S256",
+            ["code_challenge"] = WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)))
+        };
+        string loginPage = await client.GetStringAsync("/Account/Login");
+        using HttpResponseMessage login = await client.PostAsync("/Account/Login", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["Email"] = email, ["Password"] = password, ["__RequestVerificationToken"] = Field(loginPage, "__RequestVerificationToken"),
+            ["returnUrl"] = "/connect/authorize?" + await new FormUrlEncodedContent(request).ReadAsStringAsync()
+        }));
+        login.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        string consent = await client.GetStringAsync(login.Headers.Location);
+        request["consent_action"] = "approve";
+        request["consent_ticket"] = Field(consent, "consent_ticket");
+        request["__RequestVerificationToken"] = Field(consent, "__RequestVerificationToken");
+        using HttpResponseMessage approved = await client.PostAsync("/connect/authorize", new FormUrlEncodedContent(request));
+        approved.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        string code = QueryHelpers.ParseQuery(approved.Headers.Location!.Query)["code"].Single()!;
+        using HttpResponseMessage token = await client.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code", ["client_id"] = "orders-spa", ["redirect_uri"] = redirect,
+            ["code"] = code, ["code_verifier"] = verifier
+        }));
+        token.EnsureSuccessStatusCode();
+        return (await token.Content.ReadFromJsonAsync<JsonObject>())!["access_token"]!.GetValue<string>();
     }
 }

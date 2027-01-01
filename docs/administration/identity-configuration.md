@@ -47,6 +47,28 @@ Omitting a top-level collection or setting it to `[]` leaves those objects unman
 
 V1 supports Web, SinglePage, Native and MachineToMachine profiles with HTTPS or loopback HTTP callbacks without credentials, queries or fragments. Use protocol scopes and declared resource scopes. Administrative access, wildcard grants, migration profiles, users, memberships, owners, credentials, operational state and approval evidence are outside this format. Keep all labels and URIs free of sensitive information. Provision worker credentials through the separate credential workflow after deployment.
 
+## Test permissions offline
+
+Run these examples from the repository root with the packaged tool. They require no issuer, user account, token or deployment credentials.
+
+```sh
+ois config test contracts/configuration/examples/identity.yaml --tests contracts/configuration/examples/authorization.yaml
+ois config test contracts/configuration/examples/identity.yaml --tests contracts/configuration/examples/authorization.json --overlay contracts/configuration/examples/widened.yaml --json
+ois config test contracts/configuration/examples/identity.yaml --tests contracts/configuration/examples/identity.json
+```
+
+The first command passes four assertions (exit 0). The second deliberately widens the reader role and delegated ceiling and adds read access to the worker. Both denials fail (exit 2). The third passes a manifest as a test suite and fails validation (exit 1). Input or evaluation errors go to standard error. A completed `--json` run writes only the `openidentitystack.io/authorization-results/v1` report to standard output, including sorted cases, configured permissions, assertion reasons and totals.
+
+Use the [authorization suite schema](https://github.com/Tjeerd-menno/open-identity-stack/blob/main/contracts/configuration/authorization-tests-v1.schema.json) with `apiVersion` set to `openidentitystack.io/authorization-tests/v1`. Each entry in `cases` needs a unique identifier in `name`, an application `clientId`, a resource `scope`, a `principal`, and explicit `roles`, `allow` and `deny` arrays. Include at least one assertion. Both expectation lists must use distinct, concrete keys from declared catalogs. A typo in either list is an error. Case indices in diagnostics start at zero.
+
+- A `delegated` case uses an authorization-code client. Assign one or more synthetic role names from the manifest. The union of their permissions is limited by the matching grant's `delegatedPermissions`.
+- A `machine` case uses a MachineToMachine client with client credentials and an empty roles list. Only `applicationPermissions` on the matching grant contribute.
+- The test uses the same base and optional overlay resolution as planning. Only catalog permissions mapped to the requested resource qualify. Testing also accepts terminal patterns such as `orders:order:*` in roles and ceilings for offline simulation. Deployment still requires concrete permissions.
+
+Review the case, client, scope and reason for each mismatch. Verify the resource mapping, role and corresponding ceiling before changing an expectation. Missing references, disabled targets, revoked or absent grants and incompatible flows require a corrected input. An explicit empty ceiling yields no permissions. The simulation assumes active catalogs and tests configured permissions only. It makes no prediction about actual sign-in, account status, consent, token issuance or downstream API policy.
+
+The Identity configuration workflow runs these examples on Windows and Linux and shows the intentional failures in its job summary. The isolated `ConfigurationDeploymentTests` fixture compares the complete permission sets with tokens from a disposable issuer. To reproduce it with a local container runtime, run `dotnet test --project tests/OpenIdentityStack.Api.Tests/OpenIdentityStack.Api.Tests.csproj -- --filter-class '*ConfigurationDeploymentTests'`.
+
 ## Resolve environment overlays
 
 Use one explicit `--overlay` with `validate`, `diff`, `plan` or `apply`. The base and overlay can each be JSON or YAML. The base supplies the API version. If supplied, the overlay version must match. These two examples share roles and select different redirect URIs.
@@ -118,7 +140,7 @@ For each business role permission change, inspect the observed delegated client 
 
 ## Drift and recovery
 
-Exit code **0** means success, **1** means failure and **2** means managed drift from `diff`. Use `--json` for machine-readable output. Review unmanaged entries separately. A plan with conflicts or protected actions is reviewable but cannot execute.
+Exit code **0** means success, **1** means an error and **2** means managed drift from `diff` or failed assertions from `test`. Use `--json` for machine-readable output. Review unmanaged entries separately. A plan with conflicts or protected actions is reviewable but cannot execute.
 
 - If a read fails, check all three read permissions and the issuer. Never infer absence from an incomplete export.
 - For a revision conflict, export again, reconcile the source and create a fresh plan. Never force a stale write.

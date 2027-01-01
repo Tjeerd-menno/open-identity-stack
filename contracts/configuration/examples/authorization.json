@@ -1,0 +1,33 @@
+{
+  "apiVersion": "openidentitystack.io/authorization-tests/v1",
+  "cases": [
+    {
+      "name": "orders-reader",
+      "clientId": "orders-spa",
+      "scope": "orders.api",
+      "principal": "delegated",
+      "roles": [
+        "orders-reader"
+      ],
+      "allow": [
+        "orders:order:read"
+      ],
+      "deny": [
+        "orders:order:process"
+      ]
+    },
+    {
+      "name": "reporting-worker",
+      "clientId": "orders-worker",
+      "scope": "orders.api",
+      "principal": "machine",
+      "roles": [],
+      "allow": [
+        "orders:order:process"
+      ],
+      "deny": [
+        "orders:order:read"
+      ]
+    }
+  ]
+}
