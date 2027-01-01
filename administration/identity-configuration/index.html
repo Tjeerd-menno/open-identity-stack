@@ -1,0 +1,3173 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="OpenIdentityStack documentation for identity operators and platform teams.">
+      
+      
+      
+        <link rel="canonical" href="https://tjeerd-menno.github.io/open-identity-stack/administration/identity-configuration/">
+      
+      
+        <link rel="prev" href="../../admin-applications/">
+      
+      
+        <link rel="next" href="../users-and-roles/">
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.6.5">
+    
+    
+      
+        <title>Identity configuration as code - OpenIdentityStack</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.8608ea7d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.06af60db.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="amber">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#identity-configuration-as-code" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="OpenIdentityStack" class="md-header__button md-logo" aria-label="OpenIdentityStack" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            OpenIdentityStack
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Identity configuration as code
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="amber"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="amber"  aria-hidden="true"  type="radio" name="__palette" id="__palette_1">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      <label class="md-header__button md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+      </label>
+      <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Tjeerd-menno/open-identity-stack" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.7.2 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2024 Fonticons, Inc.--><path d="M439.55 236.05 244 40.45a28.87 28.87 0 0 0-40.81 0l-40.66 40.63 51.52 51.52c27.06-9.14 52.68 16.77 43.39 43.68l49.66 49.66c34.23-11.8 61.18 31 35.47 56.69-26.49 26.49-70.21-2.87-56-37.34L240.22 199v121.85c25.3 12.54 22.26 41.85 9.08 55a34.34 34.34 0 0 1-48.55 0c-17.57-17.6-11.07-46.91 11.25-56v-123c-20.8-8.51-24.6-30.74-18.64-45L142.57 101 8.45 235.14a28.86 28.86 0 0 0 0 40.81l195.61 195.6a28.86 28.86 0 0 0 40.8 0l194.69-194.69a28.86 28.86 0 0 0 0-40.81"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Tjeerd-menno/open-identity-stack
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="OpenIdentityStack" class="md-nav__button md-logo" aria-label="OpenIdentityStack" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    OpenIdentityStack
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Tjeerd-menno/open-identity-stack" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.7.2 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2024 Fonticons, Inc.--><path d="M439.55 236.05 244 40.45a28.87 28.87 0 0 0-40.81 0l-40.66 40.63 51.52 51.52c27.06-9.14 52.68 16.77 43.39 43.68l49.66 49.66c34.23-11.8 61.18 31 35.47 56.69-26.49 26.49-70.21-2.87-56-37.34L240.22 199v121.85c25.3 12.54 22.26 41.85 9.08 55a34.34 34.34 0 0 1-48.55 0c-17.57-17.6-11.07-46.91 11.25-56v-123c-20.8-8.51-24.6-30.74-18.64-45L142.57 101 8.45 235.14a28.86 28.86 0 0 0 0 40.81l195.61 195.6a28.86 28.86 0 0 0 40.8 0l194.69-194.69a28.86 28.86 0 0 0 0-40.81"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Tjeerd-menno/open-identity-stack
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Home
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Getting started
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            Getting started
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/overview/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Overview
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/guided-setup/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Guided setup
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/quick-start/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Quick start
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Features
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            Features
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../features/overview/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Overview
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Installation
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            Installation
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/local/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Local development
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/containers/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Containers
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/production/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Production (Kubernetes)
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/windows-service/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Windows service
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../configuration/" class="md-nav__link ">
+              
+  
+  <span class="md-ellipsis">
+    Configuration
+    
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            Configuration
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/runtime-settings/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Runtime settings
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/environment-variables/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Environment variables
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../operations/" class="md-nav__link ">
+              
+  
+  <span class="md-ellipsis">
+    Operations
+    
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            Operations
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/health-and-observability/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Health and observability
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/database-operations/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Database operations
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operations/upgrades/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Upgrades
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../applications-migration/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Applications migration
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  <span class="md-ellipsis">
+    Administration
+    
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            Administration
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../admin-applications/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Applications
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  <span class="md-ellipsis">
+    Identity configuration as code
+    
+  </span>
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  <span class="md-ellipsis">
+    Identity configuration as code
+    
+  </span>
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#upgrade-to-conditional-writes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Upgrade to conditional writes
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#install-from-a-trusted-local-build" class="md-nav__link">
+    <span class="md-ellipsis">
+      Install from a trusted local build
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#validate-offline" class="md-nav__link">
+    <span class="md-ellipsis">
+      Validate offline
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#test-permissions-offline" class="md-nav__link">
+    <span class="md-ellipsis">
+      Test permissions offline
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#resolve-environment-overlays" class="md-nav__link">
+    <span class="md-ellipsis">
+      Resolve environment overlays
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#manage-existing-registrations-and-metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      Manage existing registrations and metadata
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#authorize-a-deployment" class="md-nav__link">
+    <span class="md-ellipsis">
+      Authorize a deployment
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#review-and-apply" class="md-nav__link">
+    <span class="md-ellipsis">
+      Review and apply
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#drift-and-recovery" class="md-nav__link">
+    <span class="md-ellipsis">
+      Drift and recovery
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../users-and-roles/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Users and roles
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../access-reviews/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Access reviews
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../groups-and-delegation/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Groups and delegation
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Client applications
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../service-accounts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Service accounts
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../federation/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Federation providers
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../provisioning/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Directory provisioning
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sessions/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Sessions
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Management Web
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            Management Web
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../management-web/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Overview
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_9" >
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../integrations/" class="md-nav__link ">
+              
+  
+  <span class="md-ellipsis">
+    Integrations
+    
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_9" id="__nav_9_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            Integrations
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../integrations/web-app-oidc/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Web app OIDC integration
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../integrations/api-protection/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    API protection
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../integrations/machine-to-machine/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Machine-to-machine access
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../integrations/verify-integration/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Verify an integration
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_10" >
+        
+          
+          <label class="md-nav__link" for="__nav_10" id="__nav_10_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Troubleshooting
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            Troubleshooting
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Overview
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/startup-failures/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Startup failures
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/database-and-migration-issues/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Database and migration issues
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/login-and-token-issues/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Login and token issues
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/certificates-and-key-issues/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Certificates and key issues
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/reverse-proxy-and-cors-issues/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Reverse proxy and CORS issues
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../troubleshooting/clients-and-service-accounts/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Clients and service accounts
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_11" >
+        
+          
+          <label class="md-nav__link" for="__nav_11" id="__nav_11_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Security
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_11">
+            <span class="md-nav__icon md-icon"></span>
+            Security
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Overview
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/oidc-iam-conformance-assessment/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    OIDC and IAM assessment
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/identity-boundary-rollout/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Identity boundary rollout
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/my-account/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    My Account
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/email-verification-evidence/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Email verification evidence
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/unrestricted-administration/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Unrestricted administration
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/administrative-client-access/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Administrative client access
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/administrator-mfa/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Administrator MFA and emergency access
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/local-authentication/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Local sign-in and recovery
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/passkeys/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Passkeys
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/identity-boundary-implementation-evidence/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Identity boundary implementation evidence
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/hardening-checklist/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Hardening checklist
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/secrets-management/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Secrets management
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/certificates-and-keys/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Certificates and keys
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../security/backup-and-recovery/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Backup and recovery
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_12" >
+        
+          
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/" class="md-nav__link ">
+              
+  
+  <span class="md-ellipsis">
+    Reference
+    
+  </span>
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_12" id="__nav_12_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12">
+            <span class="md-nav__icon md-icon"></span>
+            Reference
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_12_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_12_2" id="__nav_12_2_label" tabindex="0">
+            
+  
+  <span class="md-ellipsis">
+    Product reference
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_12_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12_2">
+            <span class="md-nav__icon md-icon"></span>
+            Product reference
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/compatibility/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Compatibility across 1.x
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/configuration-reference/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Configuration reference
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/endpoint-reference/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Endpoint reference
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/standards-and-flows/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Standards and flows
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/glossary/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Glossary
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_12_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_12_3" id="__nav_12_3_label" tabindex="0">
+            
+  
+  <span class="md-ellipsis">
+    Internal reference
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_12_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12_3">
+            <span class="md-nav__icon md-icon"></span>
+            Internal reference
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/CODE_COVERAGE_GUIDE/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Code coverage guide
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/TESTING-STRATEGY/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Testing strategy
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/GHCR-PUBLISHING/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    GHCR publishing
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/OPENIDENTITYSTACK_PRODUCTION/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Production config guide
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_12_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_12_4" id="__nav_12_4_label" tabindex="0">
+            
+  
+  <span class="md-ellipsis">
+    Architecture decisions
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_12_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12_4">
+            <span class="md-nav__icon md-icon"></span>
+            Architecture decisions
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0003-unified-release-train-for-breaking-api-changes/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Admin API release train and 1.x compatibility
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0004-management-web-opaque-access-token-permissions/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Management Web opaque access token permissions
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../adr/0005-identity-and-administrative-trust-boundaries/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Identity and administrative trust boundaries
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_12_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_12_5" id="__nav_12_5_label" tabindex="0">
+            
+  
+  <span class="md-ellipsis">
+    Certification workbench
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_12_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12_5">
+            <span class="md-nav__icon md-icon"></span>
+            Certification workbench
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../certification/oidf-negative-review-automation-plan/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    OIDC negative review automation plan
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../certification/openid-connect-certification-scope/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    OpenID Connect certification scope
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../certification/run-oidf-conformance-suite/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    OIDC conformance suite
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#upgrade-to-conditional-writes" class="md-nav__link">
+    <span class="md-ellipsis">
+      Upgrade to conditional writes
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#install-from-a-trusted-local-build" class="md-nav__link">
+    <span class="md-ellipsis">
+      Install from a trusted local build
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#validate-offline" class="md-nav__link">
+    <span class="md-ellipsis">
+      Validate offline
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#test-permissions-offline" class="md-nav__link">
+    <span class="md-ellipsis">
+      Test permissions offline
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#resolve-environment-overlays" class="md-nav__link">
+    <span class="md-ellipsis">
+      Resolve environment overlays
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#manage-existing-registrations-and-metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      Manage existing registrations and metadata
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#authorize-a-deployment" class="md-nav__link">
+    <span class="md-ellipsis">
+      Authorize a deployment
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#review-and-apply" class="md-nav__link">
+    <span class="md-ellipsis">
+      Review and apply
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#drift-and-recovery" class="md-nav__link">
+    <span class="md-ellipsis">
+      Drift and recovery
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="identity-configuration-as-code">Identity configuration as code<a class="headerlink" href="#identity-configuration-as-code" title="Permanent link">&para;</a></h1>
+<p>Use <code>ois</code> to validate portable identity configuration in a pull request, compare an installation with that configuration, and apply a reviewed plan. Only <code>apply</code> changes the installation.</p>
+<h2 id="upgrade-to-conditional-writes">Upgrade to conditional writes<a class="headerlink" href="#upgrade-to-conditional-writes" title="Permanent link">&para;</a></h2>
+<p>Back up the database and run the existing migrator through <code>20270101095752_AddConfigurationRevisions</code>. The migration initializes a revision on each application, role, group and upstream provider. It leaves credentials, assignments and settings intact. Upgrade all API instances before enabling conditional deployments. An older API instance cannot advance these revisions. Regenerate plans after upgrading or restoring a backup.</p>
+<p>Existing clients can continue to use their original 1.x requests. The application detail and list responses and the role responses now include a numeric <code>revision</code>. Send that value as <code>expectedRevision</code> to the new <code>PUT /api/admin/applications/{id}/configuration</code> or <code>PUT /api/admin/roles/{id}/configuration</code> operation. Use the registration ID returned by this issuer. A concurrent change returns HTTP 409. Reread the object before trying again. A missing revision blocks a managed update on an older issuer. The CLI never falls back to unconditional updates.</p>
+<h2 id="install-from-a-trusted-local-build">Install from a trusted local build<a class="headerlink" href="#install-from-a-trusted-local-build" title="Permanent link">&para;</a></h2>
+<p>Use the .NET 11 SDK on Windows or Linux. The source checkout must include the <a href="https://github.com/Tjeerd-menno/open-identity-stack/issues/762">Admin client</a>. From the repository root, build and install the versioned tool.</p>
+<div class="highlight"><pre><span></span><code>dotnet<span class="w"> </span>pack<span class="w"> </span>src/OpenIdentityStack.Configuration.Cli<span class="w"> </span>-c<span class="w"> </span>Release<span class="w"> </span>-o<span class="w"> </span>artifacts/tools
+dotnet<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>--global<span class="w"> </span>OpenIdentityStack.Configuration.Cli<span class="w"> </span>--source<span class="w"> </span>./artifacts/tools<span class="w"> </span>--version<span class="w"> </span><span class="m">1</span>.0.0
+ois<span class="w"> </span>config<span class="w"> </span>--help
+</code></pre></div>
+<p>For an upgrade, build or obtain the new package, review its version and run <code>dotnet tool update --global OpenIdentityStack.Configuration.Cli --source ./artifacts/tools --version &lt;new-version&gt;</code>. Pin the approved version in CI. The tool package contains its dependencies. The example workflow does not publish packages.</p>
+<h2 id="validate-offline">Validate offline<a class="headerlink" href="#validate-offline" title="Permanent link">&para;</a></h2>
+<p>The <a href="https://github.com/Tjeerd-menno/open-identity-stack/blob/main/contracts/configuration/examples/identity.yaml">YAML sample</a> and <a href="https://github.com/Tjeerd-menno/open-identity-stack/blob/main/contracts/configuration/examples/identity.json">equivalent JSON</a> describe an orders API, two permissions, a reader role, a single-page application and a confidential worker. The SPA gets a delegated read ceiling. The worker gets an application-level processing permission.</p>
+<div class="highlight"><pre><span></span><code>ois<span class="w"> </span>config<span class="w"> </span>validate<span class="w"> </span>contracts/configuration/examples/identity.yaml
+ois<span class="w"> </span>config<span class="w"> </span>validate<span class="w"> </span>contracts/configuration/examples/identity.json<span class="w"> </span>--json
+</code></pre></div>
+<p>Validation uses no issuer or credentials. The <a href="https://github.com/Tjeerd-menno/open-identity-stack/blob/main/contracts/configuration/identity-v1.schema.json">JSON Schema</a> checks structure and profile constraints. The CLI additionally checks stable keys, duplicate fields, references, permission syntax and server profile policies. Use UTF-8, one document and simple mappings and sequences. Quote numeric strings. Use lowercase booleans. YAML anchors, aliases, tags, remote references, nulls and unknown fields are unsupported. Keep the document under 4 MiB.</p>
+<p>Use <code>apiVersion: openidentitystack.io/v1</code>. Future optional fields may be introduced in newer tools. Upgrade and validate all deployment tools before using them, since older readers reject unknown fields. Incompatible changes require a new version.</p>
+<table>
+<thead>
+<tr>
+<th>Collection</th>
+<th>Stable key</th>
+<th>Managed fields</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>namespaces</code></td>
+<td><code>id</code></td>
+<td>Display name, manifest version and concrete permission keys such as <code>order:read</code> with display names</td>
+</tr>
+<tr>
+<td><code>resources</code></td>
+<td><code>scope</code></td>
+<td>Unique immutable audience, display name, namespace set and <code>enabled</code> (defaults to true)</td>
+</tr>
+<tr>
+<td><code>roles</code></td>
+<td>Lowercase <code>name</code></td>
+<td>Display name and concrete fully qualified permissions such as <code>orders:order:read</code></td>
+</tr>
+<tr>
+<td><code>applications</code></td>
+<td><code>clientId</code></td>
+<td>Display name, profile, client type, grants, scopes, redirects, PKCE and consent</td>
+</tr>
+<tr>
+<td><code>grants</code></td>
+<td><code>clientId</code> and <code>scope</code></td>
+<td>Separate delegated and application permission ceilings, plus optional <code>revoke</code> (defaults to false)</td>
+</tr>
+<tr>
+<td><code>groups</code></td>
+<td>Exact local <code>name</code></td>
+<td>Description only, with an empty string to clear it</td>
+</tr>
+<tr>
+<td><code>providers</code></td>
+<td>Provider <code>name</code></td>
+<td>Display name only</td>
+</tr>
+</tbody>
+</table>
+<p>Omitting a top-level collection or setting it to <code>[]</code> leaves those objects unmanaged. Each entry must declare its required sets, even when empty. Include referenced objects in the same document. For a managed grant, an empty permission list clears that ceiling. To revoke the association itself, set <code>revoke: true</code> with both permission lists empty. Omitting an association leaves it alone. The CLI never deletes a role, application, namespace or resource.</p>
+<p>V1 supports Web, SinglePage, Native and MachineToMachine profiles with HTTPS or loopback HTTP callbacks without credentials, queries or fragments. Use protocol scopes and declared resource scopes. Administrative access, wildcard grants, migration profiles, users, memberships, owners, credentials, operational state and approval evidence are outside this format. Keep all labels and URIs free of sensitive information. Provision worker credentials through the separate credential workflow after deployment.</p>
+<h2 id="test-permissions-offline">Test permissions offline<a class="headerlink" href="#test-permissions-offline" title="Permanent link">&para;</a></h2>
+<p>Run these examples from the repository root with the packaged tool. They require no issuer, user account, token or deployment credentials.</p>
+<div class="highlight"><pre><span></span><code>ois<span class="w"> </span>config<span class="w"> </span><span class="nb">test</span><span class="w"> </span>contracts/configuration/examples/identity.yaml<span class="w"> </span>--tests<span class="w"> </span>contracts/configuration/examples/authorization.yaml
+ois<span class="w"> </span>config<span class="w"> </span><span class="nb">test</span><span class="w"> </span>contracts/configuration/examples/identity.yaml<span class="w"> </span>--tests<span class="w"> </span>contracts/configuration/examples/authorization.json<span class="w"> </span>--overlay<span class="w"> </span>contracts/configuration/examples/widened.yaml<span class="w"> </span>--json
+ois<span class="w"> </span>config<span class="w"> </span><span class="nb">test</span><span class="w"> </span>contracts/configuration/examples/identity.yaml<span class="w"> </span>--tests<span class="w"> </span>contracts/configuration/examples/identity.json
+</code></pre></div>
+<p>The first command passes four assertions (exit 0). The second deliberately widens the reader role and delegated ceiling and adds read access to the worker. Both denials fail (exit 2). The third passes a manifest as a test suite and fails validation (exit 1). Input or evaluation errors go to standard error. A completed <code>--json</code> run writes only the <code>openidentitystack.io/authorization-results/v1</code> report to standard output, including sorted cases, configured permissions, assertion reasons and totals.</p>
+<p>Use the <a href="https://github.com/Tjeerd-menno/open-identity-stack/blob/main/contracts/configuration/authorization-tests-v1.schema.json">authorization suite schema</a> with <code>apiVersion</code> set to <code>openidentitystack.io/authorization-tests/v1</code>. Each entry in <code>cases</code> needs a unique identifier in <code>name</code>, an application <code>clientId</code>, a resource <code>scope</code>, a <code>principal</code>, and explicit <code>roles</code>, <code>allow</code> and <code>deny</code> arrays. Include at least one assertion. Both expectation lists must use distinct, concrete keys from declared catalogs. A typo in either list is an error. Case indices in diagnostics start at zero.</p>
+<ul>
+<li>A <code>delegated</code> case uses an authorization-code client. Assign one or more synthetic role names from the manifest. The union of their permissions is limited by the matching grant's <code>delegatedPermissions</code>.</li>
+<li>A <code>machine</code> case uses a MachineToMachine client with client credentials and an empty roles list. Only <code>applicationPermissions</code> on the matching grant contribute.</li>
+<li>The test uses the same base and optional overlay resolution as planning. Only catalog permissions mapped to the requested resource qualify. Testing also accepts terminal patterns such as <code>orders:order:*</code> in roles and ceilings for offline simulation. Deployment still requires concrete permissions.</li>
+</ul>
+<p>Review the case, client, scope and reason for each mismatch. Verify the resource mapping, role and corresponding ceiling before changing an expectation. Missing references, disabled targets, revoked or absent grants and incompatible flows require a corrected input. An explicit empty ceiling yields no permissions. The simulation assumes active catalogs and tests configured permissions only. It makes no prediction about actual sign-in, account status, consent, token issuance or downstream API policy.</p>
+<p>The Identity configuration workflow runs these examples on Windows and Linux and shows the intentional failures in its job summary. The isolated <code>ConfigurationDeploymentTests</code> fixture compares the complete permission sets with tokens from a disposable issuer. To reproduce it with a local container runtime, run <code>dotnet test --project tests/OpenIdentityStack.Api.Tests/OpenIdentityStack.Api.Tests.csproj -- --filter-class '*ConfigurationDeploymentTests'</code>.</p>
+<h2 id="resolve-environment-overlays">Resolve environment overlays<a class="headerlink" href="#resolve-environment-overlays" title="Permanent link">&para;</a></h2>
+<p>Use one explicit <code>--overlay</code> with <code>validate</code>, <code>diff</code>, <code>plan</code> or <code>apply</code>. The base and overlay can each be JSON or YAML. The base supplies the API version. If supplied, the overlay version must match. These two examples share roles and select different redirect URIs.</p>
+<div class="highlight"><pre><span></span><code>ois<span class="w"> </span>config<span class="w"> </span>validate<span class="w"> </span>contracts/configuration/examples/identity.yaml<span class="w"> </span>--overlay<span class="w"> </span>contracts/configuration/examples/staging.yaml<span class="w"> </span>--json
+ois<span class="w"> </span>config<span class="w"> </span>validate<span class="w"> </span>contracts/configuration/examples/identity.json<span class="w"> </span>--overlay<span class="w"> </span>contracts/configuration/examples/production.json<span class="w"> </span>--json
+</code></pre></div>
+<p>Collections merge by the stable keys above. Fields supplied for a matching object replace the base values. A list replaces the entire previous list. For example, <code>permissions: []</code> removes every managed role permission and requires explicit reduction confirmation. A new key requires a complete entry. Duplicate keys, forbidden fields and unresolved references fail before contacting the issuer. Omitting a collection from the overlay or supplying an empty top-level array preserves the base objects. Anything omitted from both files remains unmanaged. The CLI never rewrites either file.</p>
+<p>Use the same inputs for each operation. Review the resolved values and their impact before the last command.</p>
+<div class="highlight"><pre><span></span><code>ois<span class="w"> </span>config<span class="w"> </span>plan<span class="w"> </span>contracts/configuration/examples/identity.yaml<span class="w"> </span>--overlay<span class="w"> </span>contracts/configuration/examples/staging.yaml<span class="w"> </span>--issuer<span class="w"> </span>https://issuer.example.test/<span class="w"> </span>--token-env<span class="w"> </span>OIS_ADMIN_TOKEN<span class="w"> </span>--out<span class="w"> </span>staging-plan.json
+ois<span class="w"> </span>config<span class="w"> </span>apply<span class="w"> </span>contracts/configuration/examples/identity.yaml<span class="w"> </span>--overlay<span class="w"> </span>contracts/configuration/examples/staging.yaml<span class="w"> </span>--issuer<span class="w"> </span>https://issuer.example.test/<span class="w"> </span>--token-env<span class="w"> </span>OIS_ADMIN_TOKEN<span class="w"> </span>--plan<span class="w"> </span>staging-plan.json
+ois<span class="w"> </span>config<span class="w"> </span>diff<span class="w"> </span>contracts/configuration/examples/identity.yaml<span class="w"> </span>--overlay<span class="w"> </span>contracts/configuration/examples/staging.yaml<span class="w"> </span>--issuer<span class="w"> </span>https://issuer.example.test/<span class="w"> </span>--token-env<span class="w"> </span>OIS_ADMIN_TOKEN
+</code></pre></div>
+<h2 id="manage-existing-registrations-and-metadata">Manage existing registrations and metadata<a class="headerlink" href="#manage-existing-registrations-and-metadata" title="Permanent link">&para;</a></h2>
+<p>The application operation updates the display name and OAuth settings together. Client ID, profile and client type must match. It preserves description, credentials, certificates and other unmanaged fields. It rejects inactive registrations and those needing migration review. The business role operation validates the complete set of concrete application permissions and updates it with the display name. Assignments survive. System roles, platform grants and wildcards require separate administration.</p>
+<p>Use <code>ois config export --include-metadata --issuer https://issuer.example.test/ --token-env OIS_ADMIN_TOKEN</code> to include groups and providers. The default export keeps the original read permissions. See <code>contracts/configuration/examples/metadata.yaml</code>. Provision the named groups and providers first. Resolve missing or case-ambiguous names on the target. An unsupported metadata read stops the deployment before writes.</p>
+<p>The narrow reads are <code>GET /api/admin/groups/configuration</code> and <code>GET /api/admin/providers/configuration</code>. Use <code>PUT /api/admin/groups/{id}/configuration</code> with <code>name</code>, <code>description</code> and <code>expectedRevision</code>, or <code>PUT /api/admin/providers/{id}/configuration</code> with <code>name</code>, <code>displayName</code> and <code>expectedRevision</code>. Both return HTTP 204 on success. A stale revision or name returns HTTP 409. Directory-linked groups and groups with registry management authority are protected. Keep names and descriptions free of confidential information. Memberships, mappings, issuer URLs, credentials, trust and provisioning settings never belong in the manifest.</p>
+<h2 id="authorize-a-deployment">Authorize a deployment<a class="headerlink" href="#authorize-a-deployment" title="Permanent link">&para;</a></h2>
+<p>Select a trusted HTTPS issuer and have a secret manager inject a short-lived access token into a named environment variable such as <code>OIS_ADMIN_TOKEN</code>. Pass the variable <strong>name</strong> to <code>--token-env</code>. Never place a token in a command, file, log or plan. The tool does not follow redirects or sign in. The token must target the Admin API with the <code>ois.admin</code> scope and the appropriate grant ceiling.</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Required authority</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Validate</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Export, diff, plan and apply preflight</td>
+<td><code>applications:read</code>, <code>application-permissions:read</code>, <code>roles:read</code></td>
+</tr>
+<tr>
+<td>Create a namespace</td>
+<td>Also <code>application-permissions:write</code> and an authorized delegated registry actor</td>
+</tr>
+<tr>
+<td>Create a role</td>
+<td>Also <code>roles:write</code></td>
+</tr>
+<tr>
+<td>Create or update an application or change a business resource or grant</td>
+<td>Also <code>applications:write</code></td>
+</tr>
+<tr>
+<td>Replace a business role's display name and permissions</td>
+<td>Also <code>roles:write</code> and <code>roles:assign</code></td>
+</tr>
+<tr>
+<td>Read per-permission impact</td>
+<td>Also <code>users:read</code> and <code>groups:read</code></td>
+</tr>
+<tr>
+<td>Read or update group metadata</td>
+<td>Also <code>groups:read</code> and, for changes, <code>groups:write</code></td>
+</tr>
+<tr>
+<td>Read or update provider metadata</td>
+<td>Also <code>providers:read</code> and, for changes, <code>providers:write</code></td>
+</tr>
+</tbody>
+</table>
+<p>For a new namespace, supply a real target-local owning group GUID with <code>--owner-group</code> on both plan and apply. Verify that group separately. The group is recorded in the plan and omitted from export. A machine token alone cannot supply the delegated registry actor. For unattended deployments, arrange for an authorized human to provision namespaces first, then replan and grant the deployment identity only the remaining rights.</p>
+<h2 id="review-and-apply">Review and apply<a class="headerlink" href="#review-and-apply" title="Permanent link">&para;</a></h2>
+<p>Replace the example issuer and group with the disposable target's values. Use a fresh plan filename each time. The CLI refuses to overwrite a file.</p>
+<div class="highlight"><pre><span></span><code>ois<span class="w"> </span>config<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--issuer<span class="w"> </span>https://issuer.example.test/<span class="w"> </span>--token-env<span class="w"> </span>OIS_ADMIN_TOKEN<span class="w"> </span>&gt;<span class="w"> </span>before.json
+ois<span class="w"> </span>config<span class="w"> </span>diff<span class="w"> </span>contracts/configuration/examples/identity.yaml<span class="w"> </span>--issuer<span class="w"> </span>https://issuer.example.test/<span class="w"> </span>--token-env<span class="w"> </span>OIS_ADMIN_TOKEN
+ois<span class="w"> </span>config<span class="w"> </span>plan<span class="w"> </span>contracts/configuration/examples/identity.yaml<span class="w"> </span>--issuer<span class="w"> </span>https://issuer.example.test/<span class="w"> </span>--token-env<span class="w"> </span>OIS_ADMIN_TOKEN<span class="w"> </span>--owner-group<span class="w"> </span><span class="m">11111111</span>-1111-1111-1111-111111111111<span class="w"> </span>--out<span class="w"> </span>review.json
+</code></pre></div>
+<p>Check the export exit status before using the file. Export writes canonical JSON to standard output. Exclusion notices go to standard error. A denied or inconsistent page fails the command. Validate the export before committing. For a second installation, compare its export with the first using a file comparison. Generated installation IDs and credentials are excluded.</p>
+<p>Review <code>review.json</code> in a trusted workspace. Check the target, owner, actions, before and after values, additions and removals. Store the reviewed file and manifest in protected CI storage. The plan binds normalized content, the issuer, observed identities and revisions. It is not a signature. Protect the review process against simultaneous replacement of the plan and manifest.</p>
+<div class="highlight"><pre><span></span><code>ois<span class="w"> </span>config<span class="w"> </span>apply<span class="w"> </span>contracts/configuration/examples/identity.yaml<span class="w"> </span>--issuer<span class="w"> </span>https://issuer.example.test/<span class="w"> </span>--token-env<span class="w"> </span>OIS_ADMIN_TOKEN<span class="w"> </span>--owner-group<span class="w"> </span><span class="m">11111111</span>-1111-1111-1111-111111111111<span class="w"> </span>--plan<span class="w"> </span>review.json
+ois<span class="w"> </span>config<span class="w"> </span>plan<span class="w"> </span>contracts/configuration/examples/identity.yaml<span class="w"> </span>--issuer<span class="w"> </span>https://issuer.example.test/<span class="w"> </span>--token-env<span class="w"> </span>OIS_ADMIN_TOKEN<span class="w"> </span>--out<span class="w"> </span>repeat.json
+ois<span class="w"> </span>config<span class="w"> </span>apply<span class="w"> </span>contracts/configuration/examples/identity.yaml<span class="w"> </span>--issuer<span class="w"> </span>https://issuer.example.test/<span class="w"> </span>--token-env<span class="w"> </span>OIS_ADMIN_TOKEN<span class="w"> </span>--plan<span class="w"> </span>repeat.json
+</code></pre></div>
+<p>The first apply creates seven objects or associations on a clean installation. The next plan reports unchanged entries and the next apply skips every write. Apply always rereads live state and recomputes the plan. A changed issuer, edited plan, stale revision, replaced object or changed manifest requires a new review. Add <code>--confirm-reductions</code> only after explicitly reviewing reduced access, disabled resources or grant revocations.</p>
+<p>For each business role permission change, inspect the observed delegated client ceilings and the estimated number of principals affected. These are individual previews against the current installation. Counts can overlap. A retained count shows how many people keep the permission through another path. Missing evidence is reported as unknown or JSON null. Inspect protected or excluded clients separately. A display-only edit has no permission delta.</p>
+<h2 id="drift-and-recovery">Drift and recovery<a class="headerlink" href="#drift-and-recovery" title="Permanent link">&para;</a></h2>
+<p>Exit code <strong>0</strong> means success, <strong>1</strong> means an error and <strong>2</strong> means managed drift from <code>diff</code> or failed assertions from <code>test</code>. Use <code>--json</code> for machine-readable output. Review unmanaged entries separately. A plan with conflicts or protected actions is reviewable but cannot execute.</p>
+<ul>
+<li>If a read fails, check all three read permissions and the issuer. Never infer absence from an incomplete export.</li>
+<li>For a revision conflict, export again, reconcile the source and create a fresh plan. Never force a stale write.</li>
+<li>Profile or audience changes require a separate migration. Review permission changes and assignment impact in the registry. Remove references to a namespace before detaching it from a resource.</li>
+<li>Protected actions stop the entire plan before mutation. Complete any privileged approval separately through the existing administrative workflow with human authentication no older than five minutes. The CLI never supplies approval evidence or refreshes it for an operator.</li>
+<li>Apply stops at the first failure. Check the reported HTTP status and correlation ID. Earlier successful operations remain committed. An unknown outcome means a response was lost or unreadable. Check live state and audit records before replanning. Resolve the cause and apply only a newly reviewed plan. Unchanged entries are skipped.</li>
+</ul>
+<p>For an apply that reaches execution, <code>--json</code> emits <code>openidentitystack.io/deployment/v1</code> with one result per stable key. The statuses are <code>completed</code> (console <code>applied</code>), <code>skipped</code>, <code>failed</code>, <code>unknown</code> and <code>unattempted</code> (console <code>pending</code>). HTTP statuses and safe correlation identifiers are included when available. Preflight errors exit before execution.</p>
+<p>After an interruption, save the report. Compare <code>export</code> and <code>diff</code> with the same target and resolved input, including any overlay. Correlate unknown outcomes with the audit trail before retrying. Address conflicts, produce a new plan under a fresh filename and check that previously completed entries are skipped. Apply that reviewed plan and verify that <code>diff</code> exits with 0.</p>
+<p>The <a href="https://github.com/Tjeerd-menno/open-identity-stack/blob/main/.github/workflows/identity-configuration.yml">example workflow</a> installs the package on Windows and Linux and validates the environment overlays and metadata sample. Its integration job exercises the same command handler against two disposable issuers. It checks matching exports, denial audit, concurrent edits, partial failure and recovery. No production issuer, publishing credential or deployment token is configured.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    <script id="__config" type="application/json">{"base": "../..", "features": ["navigation.indexes", "navigation.sections", "navigation.expand", "search.highlight", "search.suggest", "content.code.copy"], "search": "../../assets/javascripts/workers/search.f8cc74c7.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.f1b6f286.min.js"></script>
+      
+    
+  </body>
+</html>
