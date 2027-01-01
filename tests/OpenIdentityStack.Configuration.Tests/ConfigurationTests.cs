@@ -48,7 +48,7 @@ public sealed class ConfigurationTests
     [Fact]
     public async Task Inventory_ExcludesNonportableGroupsWithoutBlockingOtherDescriptionChanges()
     {
-        using var handler = MetadataInventoryHandler();
+        using FixtureHandler handler = MetadataInventoryHandler();
         using var http = new HttpClient(handler) { BaseAddress = new Uri(issuer) };
         Snapshot live = await Inventory.ReadAsync(http, TestContext.Current.CancellationToken, groups: true);
 
@@ -65,7 +65,7 @@ public sealed class ConfigurationTests
     [Fact]
     public async Task Inventory_ExcludesNonportableProvidersWithoutBlockingOtherLabelChanges()
     {
-        using var handler = MetadataInventoryHandler();
+        using FixtureHandler handler = MetadataInventoryHandler();
         using var http = new HttpClient(handler) { BaseAddress = new Uri(issuer) };
         Snapshot live = await Inventory.ReadAsync(http, TestContext.Current.CancellationToken, providers: true);
 
