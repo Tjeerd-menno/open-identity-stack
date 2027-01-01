@@ -13,9 +13,7 @@ internal static class Validation
         Index(model.Providers ?? [], p => p.Name.ToUpperInvariant(), "$.providers");
         foreach (GroupDefinition group in model.Groups ?? [])
         {
-            Label(group.Name, "$.groups.name", 128);
-            Check(!group.Name.Contains('/') && group.Description.Length <= 512 && group.Description.Trim() == group.Description &&
-                !group.Description.Any(char.IsControl), "$.groups", "invalid name or description.");
+            ValidateGroup(group);
         }
         foreach (ProviderMetadata provider in model.Providers ?? [])
         {
@@ -68,6 +66,13 @@ internal static class Validation
             Applications = model.Applications.OrderBy(a => a.ClientId, StringComparer.Ordinal).ToArray(),
             Grants = model.Grants.OrderBy(g => g.ClientId, StringComparer.Ordinal).ThenBy(g => g.Scope, StringComparer.Ordinal).ToArray()
         };
+    }
+
+    internal static void ValidateGroup(GroupDefinition group)
+    {
+        Label(group.Name, "$.groups.name", 128);
+        Check(!group.Name.Contains('/') && group.Description.Length <= 512 && group.Description.Trim() == group.Description &&
+            !group.Description.Any(char.IsControl), "$.groups", "invalid name or description.");
     }
 
     internal static void ValidateCatalog(Catalog catalog, string path)

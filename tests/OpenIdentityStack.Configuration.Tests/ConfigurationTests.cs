@@ -46,6 +46,39 @@ public sealed class ConfigurationTests
     }
 
     [Fact]
+    public async Task Inventory_ExcludesNonportableGroupsWithoutBlockingOtherDescriptionChanges()
+    {
+        Guid support = Guid.NewGuid();
+        using var handler = new FixtureHandler(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/admin/groups/configuration" => Response(HttpStatusCode.OK, new GroupConfiguration[]
+            {
+                new(Guid.NewGuid(), "Sales/EMEA", "", 0, false),
+                new(Guid.NewGuid(), "Notes", "First\nSecond", 0, false),
+                new(Guid.NewGuid(), "Protected", "", 0, true),
+                new(support, "Support", "old", 3, false)
+            }),
+            "/api/admin/application-permissions/applications" => Response(HttpStatusCode.OK,
+                new PagedResult<RegisteredApplication>([], 25, 1, 0, 0)),
+            "/api/admin/applications/resources" => Response(HttpStatusCode.OK, Array.Empty<ProtectedResource>()),
+            "/api/admin/roles" => Response(HttpStatusCode.OK, new PagedResult<Role>([], 25, 1, 0, 0)),
+            "/api/admin/applications" => Response(HttpStatusCode.OK, new PagedResult<ApplicationSummary>([], 25, 1, 0, 0)),
+            _ => throw new InvalidOperationException()
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri(issuer) };
+        Snapshot live = await Inventory.ReadAsync(http, TestContext.Current.CancellationToken, groups: true);
+
+        live.Manifest.Groups!.Single().Name.ShouldBe("Support");
+        live.Observed.Single().Key.ShouldBe("group/Support");
+        foreach (string key in new[] { "group/Sales/EMEA", "group/Notes", "group/Protected" })
+        {
+            live.Excluded.ShouldContain(key);
+        }
+        Manifest desired = new(Manifest.Version) { Groups = [new GroupDefinition("Support", "new")] };
+        Planning.Review(issuer, desired, live, null).Steps.Single().Action.ShouldBe("update");
+    }
+
+    [Fact]
     public async Task UnsupportedMetadataAndAmbiguousNamesStopAtTheRead()
     {
         foreach (bool missing in new[] { true, false })

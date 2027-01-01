@@ -22,12 +22,20 @@ internal static class Inventory
         {
             GroupConfiguration[] rows = ReadMetadata(await api.ListGroupConfigurationAsync(token), "groups");
             CheckNames(rows.Select(g => g.Name), "groups");
+            var portableGroups = new List<GroupDefinition>();
             foreach (GroupConfiguration row in rows)
             {
-                if (row.Protected) { excluded.Add($"group/{row.Name}"); }
-                else { observed.Add($"group/{row.Name}", new(row.Id, row.Revision)); }
+                string key = $"group/{row.Name}";
+                var candidate = new GroupDefinition(row.Name, row.Description);
+                if (row.Protected || !IsPortable(() => Validation.ValidateGroup(candidate)))
+                {
+                    excluded.Add(key);
+                    continue;
+                }
+                observed.Add(key, new(row.Id, row.Revision));
+                portableGroups.Add(candidate);
             }
-            definitions = rows.Where(g => !g.Protected).Select(g => new GroupDefinition(g.Name, g.Description)).ToArray();
+            definitions = portableGroups.ToArray();
         }
         if (providers)
         {
