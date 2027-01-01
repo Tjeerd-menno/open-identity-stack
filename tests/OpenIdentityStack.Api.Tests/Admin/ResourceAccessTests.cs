@@ -94,6 +94,14 @@ public sealed class ResourceAccessTests(AppHostFixture fixture)
         JsonObject body = (await introspection.Content.ReadFromJsonAsync<JsonObject>())!;
         body["active"]!.GetValue<bool>().ShouldBeTrue();
         body["permissions"]!.AsArray().Select(static value => value!.GetValue<string>()).ShouldBe([$"{permissionNamespace}:invoice:read"]);
+        string inventory = $"/api/admin/applications/resources/{resource.Id}/effective-access";
+        string query = $"?permission={permissionNamespace}:invoice:read&principalType=machine";
+        EffectiveAccessReport report = (await admin.GetFromJsonAsync<EffectiveAccessReport>(inventory + query))!;
+        report.Items.Single().PrincipalId.ShouldBe(applicationId);
+        report.Items.Single().Paths.Single().Source.ShouldBe("application");
+        (await admin.GetFromJsonAsync<EffectiveAccessReport>(inventory + $"?permission={permissionNamespace}:invoice:write"))!.Items.ShouldBeEmpty();
+        using HttpResponseMessage export = await admin.PostAsync(inventory + "/export" + query + "&revision=" + report.Revision, null);
+        (await export.Content.ReadFromJsonAsync<EffectiveAccessReport>())!.Items.Single().GrantId.ShouldBe(report.Items.Single().GrantId);
         using HttpResponseMessage stale = await admin.PutAsJsonAsync($"/api/admin/applications/{applicationId}/resource-grants/{resource.Id}",
             new ClientResourceGrantConfiguration([], [], saved.Revision + 1));
         stale.StatusCode.ShouldBe(HttpStatusCode.Conflict);
@@ -118,6 +126,7 @@ public sealed class ResourceAccessTests(AppHostFixture fixture)
         using HttpResponseMessage revoked = await admin.DeleteAsync(
             $"/api/admin/applications/{applicationId}/resource-grants/{resource.Id}?expectedRevision={narrowedGrant.Revision}");
         revoked.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await admin.GetFromJsonAsync<EffectiveAccessReport>(inventory + query))!.Items.ShouldBeEmpty();
         (await admin.GetFromJsonAsync<ClientResourceGrantDto[]>($"/api/admin/applications/{applicationId}/resource-grants")).ShouldBeEmpty();
         await fixture.ExecuteDbContextAsync(async db =>
             (await db.AuditLogEntries.AnyAsync(entry => entry.Action == "ClientResourceGrantRevoked")).ShouldBeTrue());

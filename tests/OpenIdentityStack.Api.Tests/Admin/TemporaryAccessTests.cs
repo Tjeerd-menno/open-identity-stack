@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OpenIdentityStack.Api.Admin;
 using OpenIdentityStack.Api.Tests.Fixtures;
+using OpenIdentityStack.Application.Resources;
+using OpenIdentityStack.Domain.Resources;
 using OpenIdentityStack.Domain.Roles;
 using SharedKernel;
 
@@ -99,6 +101,15 @@ public sealed class TemporaryAccessTests(AppHostFixture fixture)
         HumanAdministrativeSession operatorSession = await HumanAdministrativeSession.SignInAsync(fixture, recipient, password, ["system:metrics"]);
         using HttpClient reader = operatorSession.Client;
         operatorSession.ExpiresIn.ShouldBeInRange(1L, 300L);
+        Guid registration = default;
+        await fixture.ExecuteDbContextAsync(async db =>
+            registration = (await db.Applications.SingleAsync(a => a.ClientId == operatorSession.ClientId)).Id.Value);
+        string inventory = $"/api/admin/applications/resources/{ProtectedResource.AdministrativeResourceId}/effective-access";
+        string filter = $"?permission=system:metrics&applicationId={registration}&expiry=temporary";
+        EffectiveAccessReport eligible = (await client.GetFromJsonAsync<EffectiveAccessReport>(inventory + filter))!;
+        eligible.Items.ShouldContain(item => item.PrincipalId == userId);
+        using HttpResponseMessage export = await client.PostAsync(inventory + "/export" + filter + "&revision=" + eligible.Revision, null);
+        (await export.Content.ReadFromJsonAsync<EffectiveAccessReport>())!.Items.ShouldContain(item => item.PrincipalId == userId);
         IdentityHealthReport? report = await reader.GetFromJsonAsync<IdentityHealthReport>("/api/admin/identity-health");
         report.ShouldNotBeNull();
         report.TemporaryRoles.ShouldBeGreaterThan(0);
@@ -111,6 +122,7 @@ public sealed class TemporaryAccessTests(AppHostFixture fixture)
         report.Checks.Select(item => item.Id).ShouldContain("signing");
         using HttpResponseMessage removed = await client.DeleteAsync(path);
         removed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.GetFromJsonAsync<EffectiveAccessReport>(inventory + filter))!.Items.ShouldNotContain(item => item.PrincipalId == userId);
         using HttpResponseMessage revoked = await reader.GetAsync("/api/admin/identity-health");
         revoked.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }

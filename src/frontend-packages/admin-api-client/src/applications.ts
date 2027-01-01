@@ -159,7 +159,46 @@ export type AddApplicationCertificateResponse = {
   credentialId: string;
 };
 
+export type EffectiveAccessFilter = {
+  permission: string;
+  applicationId?: string;
+  principalType?: string;
+  source?: string;
+  expiry?: string;
+};
+export type EffectiveAccessPath = {
+  source: 'direct' | 'manual' | 'oidc' | 'scim' | 'application';
+  roleId?: string | null;
+  role?: string | null;
+  groupId?: string | null;
+  group?: string | null;
+  mappingId?: string | null;
+  directory?: string | null;
+  directoryGroupId?: string | null;
+  expiresAt?: string | null;
+};
+export type EffectivePrincipal = {
+  applicationId: string;
+  clientId: string;
+  grantId: string;
+  principalType: 'user' | 'machine';
+  principalId: string;
+  displayName: string;
+  paths: EffectiveAccessPath[];
+};
+export type EffectiveAccessReport = {
+  resourceId: string;
+  permission: string;
+  evaluatedAt: string;
+  revision: string;
+  blocker?: string | null;
+  totalCount: number;
+  items: EffectivePrincipal[];
+};
+
 export type ApplicationsContract = {
+  listEffectiveAccess: (resourceId: string, filter: EffectiveAccessFilter, page: number, revision?: string) => Promise<EffectiveAccessReport>;
+  exportEffectiveAccess: (resourceId: string, filter: EffectiveAccessFilter, revision: string) => Promise<EffectiveAccessReport>;
   previewDelegatedAccess: (applicationId: string, resourceId: string, userId: string, change: AssignmentChange, targetId: string) => Promise<AccessPreview>;
   explainDelegatedAccess: (applicationId: string, resourceId: string, userId: string) => Promise<AccessExplanation>;
   listProtectedResources: () => Promise<ProtectedResource[]>;
@@ -185,6 +224,10 @@ export type ApplicationsContract = {
 
 export function createApplicationsContract(client: AdminApiClient): ApplicationsContract {
   return {
+    listEffectiveAccess: (resourceId, filter, page, revision) => client.get<EffectiveAccessReport>(
+      `/api/admin/applications/resources/${encodeURIComponent(resourceId)}/effective-access`, { ...filter, page, revision }),
+    exportEffectiveAccess: (resourceId, filter, revision) => client.request<EffectiveAccessReport>(
+      `/api/admin/applications/resources/${encodeURIComponent(resourceId)}/effective-access/export`, { method: 'POST' }, { ...filter, revision }),
     previewDelegatedAccess: (applicationId, resourceId, userId, change, targetId) => client.get<AccessPreview>(`/api/admin/applications/${applicationId}/resources/${resourceId}/access-preview`, { userId, change, targetId }),
     explainDelegatedAccess: (applicationId, resourceId, userId) => client.get<AccessExplanation>(`/api/admin/applications/${applicationId}/resources/${resourceId}/access-explanation`, { userId }),
     listProtectedResources: () => client.get<ProtectedResource[]>('/api/admin/applications/resources'),

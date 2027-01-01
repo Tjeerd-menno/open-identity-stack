@@ -12,13 +12,13 @@ import { UnsavedChanges } from '@/components/UnsavedChanges';
 
 const lines = (value: string) => [...new Set(value.split(/[\n,]/).map((item) => item.trim()).filter(Boolean))];
 
-type ResourceAccessProps = { applicationId: string; clientId: string; canWrite: boolean };
+type ResourceAccessProps = { applicationId: string; clientId: string; canWrite: boolean; onExplore?: (id: string) => void };
 
 export function ResourceAccessPanel(props: ResourceAccessProps) {
   return <ResourceAccessPanelForApplication key={props.applicationId} {...props} />;
 }
 
-function ResourceAccessPanelForApplication({ applicationId, clientId, canWrite }: ResourceAccessProps) {
+function ResourceAccessPanelForApplication({ applicationId, clientId, canWrite, onExplore }: ResourceAccessProps) {
   const queryClient = useQueryClient();
   const resources = useQuery({ queryKey: ['protected-resources'], queryFn: () => api.applications.listProtectedResources() });
   const grants = useQuery({ queryKey: ['application', applicationId, 'resource-grants'], queryFn: () => api.applications.listClientResourceGrants(applicationId) });
@@ -74,6 +74,7 @@ function ResourceAccessPanelForApplication({ applicationId, clientId, canWrite }
       <ConfirmModal opened={nextResource !== null} title="Discard unsaved changes?"
         message={`Switching resources will discard your changes to the grant for ${resource?.displayName}.`}
         confirmLabel="Discard changes" onConfirm={() => choose(nextResource)} onClose={() => setNextResource(null)} />
+      {resource && onExplore && <Button variant="light" onClick={() => onExplore(resource.id)}>View effective access across applications</Button>}
       {resource && <SelectedResourceGrant
         resource={resource}
         canWrite={canWrite}

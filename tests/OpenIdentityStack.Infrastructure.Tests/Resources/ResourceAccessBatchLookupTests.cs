@@ -3,6 +3,11 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using OpenIddict.Abstractions;
+using OpenIdentityStack.Application.Resources;
+using OpenIdentityStack.Domain.Applications;
+using OpenIdentityStack.Domain.ApplicationPermissions;
+using OpenIdentityStack.Domain.Roles;
+using OpenIdentityStack.Domain.Users;
 using OpenIdentityStack.Domain.Resources;
 using OpenIdentityStack.Infrastructure.Persistence;
 using OpenIdentityStack.Infrastructure.Resources;
@@ -152,6 +157,74 @@ public sealed class ResourceAccessBatchLookupTests : IAsyncLifetime
             loaded.Single(grant => grant.ResourceId == this.orders.Id).DelegatedPermissions.ShouldBe(["orders:invoice:read"]);
             loaded.Single(grant => grant.ResourceId == this.payroll.Id).ApplicationPermissions.ShouldBe(["payroll:salary:read"]);
             observer.Commands.Count(command => command.Contains("ClientResourceGrants", StringComparison.Ordinal)).ShouldBe(1);
+        }
+    }
+
+    [Fact]
+    public async Task Inventory_MachineGrantRequiresActiveClientAndResourceAndDeduplicatesOverlaps()
+    {
+        IDateTimeProvider clock = Substitute.For<IDateTimeProvider>();
+        clock.UtcNow.Returns(DateTimeOffset.UtcNow);
+        await using OpenIdentityStackDbContext db = new(this.options);
+        db.Add(RegisteredApplication.Register("orders", "Orders", null, "operator", OwnerType.User,
+            [("invoice:read", "Read", null, null), ("invoice:write", "Write", null, null)], "operator", clock).Value);
+        ClientResourceGrant grant = await db.ClientResourceGrants.SingleAsync(g => g.ResourceId == this.orders.Id);
+        grant.Configure(["orders:invoice:read"], ["orders:invoice:*", "orders:invoice:write"]).IsSuccess.ShouldBeTrue();
+        await db.SaveChangesAsync();
+        var reader = new EffectiveAccessReader(db);
+        var filter = new EffectiveAccessFilter(this.orders.Id, "orders:invoice:write", PrincipalType: "machine");
+        (await reader.ReadAsync(filter, 1, 25, default)).Items.Single().GrantId.ShouldBe(grant.Id);
+        ClientApplication app = await db.Applications.SingleAsync(a => a.Id == this.client.Id);
+        app.Disable(clock).IsSuccess.ShouldBeTrue();
+        await db.SaveChangesAsync();
+        (await reader.ReadAsync(filter, 1, 25, default)).Items.ShouldBeEmpty();
+        app.Enable(clock).IsSuccess.ShouldBeTrue();
+        ProtectedResource resource = await db.ProtectedResources.SingleAsync(r => r.Id == this.orders.Id);
+        resource.Configure("Orders", ["orders"], false).IsSuccess.ShouldBeTrue();
+        await db.SaveChangesAsync();
+        (await reader.ReadAsync(filter, 1, 25, default)).Items.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Inventory_UsesOneClockAndBatchQueriesAcrossPages()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        IDateTimeProvider clock = Substitute.For<IDateTimeProvider>();
+        clock.UtcNow.Returns(now);
+        ClientApplication app = ClientApplication.Create("web-orders", "Orders", null, ApplicationProfile.Web,
+            OAuthClientType.Confidential, ["authorization_code"], ["orders-batch"], ["https://example.test/return"], [], true, false, clock).Value;
+        Role role = Role.Create("reader", null).Value;
+        role.SetPermissions(["orders:invoice:*"]);
+        await using (OpenIdentityStackDbContext writer = new(this.options))
+        {
+            writer.AddRange(app, role, ClientResourceGrant.Create(app.Id, this.orders.Id, ["orders:invoice:read"], []).Value,
+                RegisteredApplication.Register("orders", "Orders", null, "operator", OwnerType.User,
+                    [("invoice:read", "Read", null, null)], "operator", clock).Value);
+            for (int i = 0; i < 30; i++)
+            {
+                User user = User.CreateFederated($"user{i}@example.test", "Identical name", clock).Value;
+                writer.AddRange(user, RoleAssignment.Create(user.Id, role.Id, now, 5).Value);
+            }
+            await writer.SaveChangesAsync();
+        }
+        (_, OpenIdentityStackDbContext db, SelectObserver observer) = this.OpenReader();
+        await using (db)
+        {
+            db.AssignmentClock = Substitute.For<TimeProvider>();
+            db.AssignmentClock.GetUtcNow().Returns(now);
+            var reader = new EffectiveAccessReader(db);
+            var filter = new EffectiveAccessFilter(this.orders.Id, "orders:invoice:read", app.Id.Value);
+            EffectiveAccessReport first = await reader.ReadAsync(filter, 1, 25, default);
+            first.TotalCount.ShouldBe(30);
+            first.EvaluatedAt.ShouldBe(now);
+            observer.Commands.Count.ShouldBeLessThanOrEqualTo(10);
+            EffectiveAccessReport last = await reader.ReadAsync(filter, 2, 25, default);
+            last.Revision.ShouldBe(first.Revision);
+            last.Items.Count.ShouldBe(5);
+            first.Items.Concat(last.Items).Select(x => x.PrincipalId).Distinct().Count().ShouldBe(30);
+            db.AssignmentClock.GetUtcNow().Returns(DateTimeOffset.FromUnixTimeSeconds(now.ToUnixTimeSeconds() + 300));
+            (await reader.ReadAsync(filter, 1, 25, default)).TotalCount.ShouldBe(0);
+            db.ChangeTracker.Entries().ShouldBeEmpty();
         }
     }
 

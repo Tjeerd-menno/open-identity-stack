@@ -50,6 +50,28 @@ The resource API contract is recorded in `contracts/openapi/identity-resource-ac
 5. Copy client secrets once when they are displayed.
 6. Disable or delete Applications that are no longer used.
 
+### Effective access
+
+Use **Applications → an application → Effective access** to find who could receive one permission in a new token. To start from a resource, select it under **Resource access** and choose **View effective access across applications**. Both views require all five permissions `applications:read`, `users:read`, `roles:read`, `groups:read` and `application-permissions:read`. The existing Admin API authorization rules apply on every request.
+
+1. Select the protected resource. Choose the current application or all applications. Enter a concrete registered permission such as `orders:invoice:read` and choose **Find access**. Wildcards in assignments and client grants are expanded against active permissions.
+2. Filter by user or machine, assignment source and expiry. Each result represents one principal through one application. A user needs an active role path and an authorization code client whose delegated ceiling includes the permission. Machine results require a client credentials grant with explicit application permissions. Both flows require an active application, the resource scope and an enabled resource.
+3. Choose **View paths** to inspect all contributing assignments, including alternatives outside the source and expiry filters. A temporary direct role can expire while a group still grants the same permission. A directory group ID and source distinguish contributions from different directories.
+4. Choose **Preview removal** to recheck the result and see which paths would remain for this permission. Removing one membership in the preview excludes every role mapping from that membership. The preview changes nothing. Manage direct roles, manual memberships and application grants locally. Change synchronized membership at its named source.
+5. **Export CSV** checks the selection again and downloads all matching pages, with one row per contributing path. The file includes evaluation time, stable identifiers, source and expiry. Several rows can describe one principal. Treat the file as sensitive identity data and limit distribution. Spreadsheet formula prefixes are escaped. The server audits exports and authorization denials.
+
+The evaluation does not issue a token, check credentials or sign-in, establish consent, inspect existing tokens or account for rules enforced by the destination API. If there is no active grant, check application status, scope and resource grants. An empty result with a valid grant means no principal matched the permission and filters. Refresh after changing a role, grant or directory mapping.
+
+![Synthetic Admin API inventory showing two users eligible for users:read through the management client](security/images/identity-boundaries/effective-access.png)
+
+#### Inventory API
+
+Use `GET /api/admin/applications/resources/{resourceId}/effective-access?permission=orders:invoice:read`. Add `applicationId` to restrict the result to one registration. Optional filters are `principalType` (user or machine), `source` (direct, manual, scim, oidc or application) and `expiry` (temporary or permanent). The first page is 1 and the default page size is 25, with a maximum of 100. Include the first response's `revision` on later pages.
+
+For a complete JSON report, send `POST` to the same path with `/export` appended before the query string. Supply the original filters and `revision`. Management Web converts this response to CSV. A changed selection returns HTTP 409. Discard partial results, repeat the first query and review the new selection before retrying. On HTTP 403, check all five read permissions. An unsuccessful read must never be treated as evidence of absent access.
+
+These endpoints are additive in 1.2. Deploy the API before Management Web. No migration or additional settings are required. See the [resource access contract](https://github.com/Tjeerd-menno/open-identity-stack/blob/main/contracts/openapi/identity-resource-access.yaml).
+
 ### Access Explorer
 
 Open **Applications → an application → Access Explorer**. Search for a user, select the account and choose a protected resource. The tab and API require all five read permissions `applications:read`, `users:read`, `roles:read`, `groups:read` and `application-permissions:read`.
